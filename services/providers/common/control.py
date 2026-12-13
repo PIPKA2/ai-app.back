@@ -1,0 +1,136 @@
+import asyncio
+from time import monotonic
+from typing import TypeVar
+from uuid import UUID
+
+from pydantic import BaseModel, SecretStr, ValidationError
+
+from ai_errors.http import RequestError, ResponseError
+from ai_http.base import BaseHTTPClient
+from ai_types.dtos.v1.registry import InstanceHeartbeat, InstanceLease, RegisterInstance
+
+from .constants import (
+    CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
+    CONTROL_REGISTER, CONTROL_STATUS_ERRORS, CONTROL_TIMEOUT, CONTROL_UNREGISTER,
+)
+from .errors import ControlUnauthorized, ControlUnavailable
+from .types.control import ServiceTokens, UnregisterInstance
+
+
+ResponseType = TypeVar('ResponseType', bound=BaseModel)
+
+
+class ControlClient:
+    """One service session per worker, separate from the provider's HTTP client.
+
+    No automatic retries of exchange or refresh. A lost refresh reply discards
+    the entire local session instead of replaying a possibly consumed token.
+    """
+
+    def __init__(self, *, http: BaseHTTPClient, service_id: UUID,
+                 bootstrap_secret: SecretStr) -> None:
+        self._http = http
+        self._service_id = service_id
+        self._bootstrap_secret = bootstrap_secret
+        self._tokens: ServiceTokens | None = None
+        self._access_until = 0.0
+        self._refresh_until = 0.0
+        self._lock = asyncio.Lock()
+
+    @property
+    def service_id(self) -> UUID:
+        return self._service_id
+
+    def _forget(self) -> None:
+        self._tokens = None
+        self._access_until = self._refresh_until = 0.0
+
+    async def _request(self, *, path: str, payload: dict[str, object],
+                       response_type: type[ResponseType] | None,
+                       access: SecretStr | None = None) -> ResponseType | None:
+        headers = {'Authorization': f'Bearer {access.get_secret_value()}'} if access else {}
+        try:
+            async with asyncio.timeout(CONTROL_TIMEOUT):
+                response = await self._http.request('POST', path, json=payload, headers=headers)
+        except (RequestError, TimeoutError):
+            raise ControlUnavailable() from None
+        except ResponseError as exc:
+            raise CONTROL_STATUS_ERRORS.get(exc.status_code, ControlUnavailable)() from None
+        if response_type is None:
+            if response.status_code != 204:
+                raise ControlUnavailable()
+            return None
+        try:
+            return response_type.model_validate_json(response.content)
+        except (ValidationError, ValueError):
+            raise ControlUnavailable() from None
+
+    def _install(self, tokens: ServiceTokens | None, *, started: float) -> SecretStr:
+        if tokens is None:
+            raise ControlUnavailable()
+        access = tokens.access_token.get_secret_value()
+        refresh = tokens.refresh_token.get_secret_value()
+        if (not access.startswith('svc_') or not refresh.startswith('svr_')
+                or started + tokens.expires_in <= monotonic()):
+            raise ControlUnavailable()
+        self._tokens = tokens
+        self._access_until = started + tokens.expires_in
+        self._refresh_until = started + tokens.refresh_expires_in
+        return tokens.access_token
+
+    async def authenticate(self) -> None:
+        async with self._lock:
+            if self._tokens is not None:
+                raise ControlUnauthorized()
+            started = monotonic()
+            tokens = await self._request(
+                path=CONTROL_EXCHANGE,
+                payload={'service_id': str(self.service_id),
+                         'bootstrap_secret': self._bootstrap_secret.get_secret_value()},
+                response_type=ServiceTokens,
+            )
+            self._install(tokens, started=started)
+
+    async def _access(self) -> SecretStr:
+        async with self._lock:
+            tokens = self._tokens
+            if tokens is None:
+                raise ControlUnauthorized()
+            if monotonic() + CONTROL_REFRESH_MARGIN < self._access_until:
+                return tokens.access_token
+            # Clear before the I/O: cancellation, timeout or malformed reply cannot
+            # leave a token pair available for another refresh attempt.
+            refresh_until = self._refresh_until
+            self._forget()
+            started = monotonic()
+            if started >= refresh_until:
+                raise ControlUnauthorized()
+            rotated = await self._request(
+                path=CONTROL_REFRESH,
+                payload={'refresh_token': tokens.refresh_token.get_secret_value()},
+                response_type=ServiceTokens,
+            )
+            return self._install(rotated, started=started)
+
+    async def register(self, request: RegisterInstance) -> InstanceLease:
+        lease = await self._request(path=CONTROL_REGISTER, payload=request.model_dump(mode='json'),
+                                    response_type=InstanceLease, access=await self._access())
+        if lease is None:
+            raise ControlUnavailable()
+        return lease
+
+    async def heartbeat(self, request: InstanceHeartbeat) -> InstanceLease:
+        lease = await self._request(path=CONTROL_HEARTBEAT, payload=request.model_dump(mode='json'),
+                                    response_type=InstanceLease, access=await self._access())
+        if lease is None:
+            raise ControlUnavailable()
+        return lease
+
+    async def unregister(self, *, instance_id: UUID) -> None:
+        await self._request(path=CONTROL_UNREGISTER,
+                            payload=UnregisterInstance(instance_id=instance_id).model_dump(mode='json'),
+                            response_type=None, access=await self._access())
+
+    async def forget(self) -> None:
+        async with self._lock:
+            self._forget()

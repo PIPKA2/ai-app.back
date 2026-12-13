@@ -20,3 +20,27 @@ class ProviderUnauthorized(ProviderError):
 
 class ProviderRateLimited(ProviderError):
     pass
+
+
+class ControlError(Exception):
+    """Safe internal control failure without HTTP bodies or credentials."""
+
+
+class ControlUnauthorized(ControlError):
+    pass
+
+
+class ControlRejected(ControlError):
+    pass
+
+
+class ControlConflict(ControlError):
+    pass
+
+
+class ControlUnavailable(ControlError):
+    pass
+
+
+class WorkerLeaseLost(ControlError):
+    pass

@@ -223,3 +223,10 @@ map results, and own transactional boundaries. ORM unit-of-work writes remain
 `session.add()`/tracked entity changes. SQL migration definitions remain local
 and immutable. Redis Lua scripts remain in `scripts.py`; registry reply mappings
 are operation-specific in `config/constants.py` (unknown replies fail closed).
+
+### Stage 07 — Worker runtime (part 3)
+
+Provider SDK now has a dedicated service-authenticated Control client and an
+explicit single-incarnation worker lifecycle. See [Worker runtime](docs/contracts/worker-runtime-v1.md).
+Registration starts not ready; heartbeat failure or an ambiguous refresh response
+stops local admission. RabbitMQ consumer integration and durable claims remain pending.

@@ -1,0 +1,22 @@
+from types import MappingProxyType
+
+from .errors import ControlConflict, ControlRejected, ControlUnauthorized
+
+CONTROL_EXCHANGE = '/internal/v1/auth/exchange'
+CONTROL_REFRESH = '/internal/v1/auth/refresh'
+CONTROL_REGISTER = '/internal/v1/registry/register'
+CONTROL_HEARTBEAT = '/internal/v1/registry/heartbeat'
+CONTROL_UNREGISTER = '/internal/v1/registry/unregister'
+CONTROL_TIMEOUT = 5.0
+CONTROL_REFRESH_MARGIN = 20.0
+WORKER_HEARTBEAT_INTERVAL = 10.0
+WORKER_LEASE_TTL = 30.0
+WORKER_LEASE_MARGIN = 5.0
+CONTROL_STATUS_ERRORS = MappingProxyType({
+    400: ControlRejected,
+    401: ControlUnauthorized,
+    403: ControlUnauthorized,
+    404: ControlRejected,
+    409: ControlConflict,
+    422: ControlRejected,
+})
