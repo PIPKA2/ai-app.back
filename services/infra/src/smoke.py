@@ -4,7 +4,7 @@ from os import environ
 from uuid import uuid4
 
 from ai_clickhouse.connection import ClickHouseConnection, ClickHouseOptions
-from ai_postgresql.connection import PostgreSQLConnection, PostgreSQLOptions, ping
+from libs.datasources.postgresql.connection import PostgreSQLConnection, PostgreSQLOptions, ping
 from ai_rabbitmq.connection import RabbitMQConnection, RabbitMQOptions
 from ai_rabbitmq.publisher import RabbitMQPublisher
 from ai_redis.connection import RedisConnection, RedisOptions

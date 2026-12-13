@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from ai_postgresql.session import PostgreSQLSessionFactory
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from ..protocols.readiness import Readiness
 if TYPE_CHECKING:
     from redis.asyncio import Redis

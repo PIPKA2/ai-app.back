@@ -13,5 +13,5 @@ jobs:
       - run: uv python install 3.12
       - run: uv sync --locked --all-packages --no-editable
       - run: uv run --locked ruff check .
-      - run: uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p ai_postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
+      - run: uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p libs.datasources.postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
       - run: uv run --locked pytest

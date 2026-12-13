@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ai_postgresql.base import Base
+from libs.datasources.postgresql.base import Base
 
 
 class ProviderModel(Base):

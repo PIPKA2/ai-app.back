@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ai_postgresql.base import Base
+from libs.datasources.postgresql.base import Base
 
 
 class WalletModel(Base):

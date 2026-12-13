@@ -1,0 +1,3 @@
+# ADR 0011 — PostgreSQL technical package namespace
+
+The distribution is `libs-datasources-postgresql` and its import is `libs.datasources.postgresql`, matching the directory. It is a local uv workspace member, not a database driver. SQLAlchemy 2 and asyncpg remain the actual ORM and driver. The package owns connection lifecycle, session factory and declarative base only; service ORM models and repositories stay in the API. No compatibility alias is retained. Other workspace namespaces are unchanged in this iteration. Namespace parents are implicit (PEP 420); wheel and editable installations must both work outside the repository.

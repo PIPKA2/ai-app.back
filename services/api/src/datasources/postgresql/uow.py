@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from ai_postgresql.session import PostgreSQLSessionFactory
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 from .repositories import (
     UserRepository,

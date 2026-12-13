@@ -15,7 +15,7 @@ from ai_api.errors.billing import InsufficientCredits
 from ai_api.services.billing import WalletService
 from ai_api.types.dataclasses.wallet import WalletBalance
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
-from ai_postgresql.session import PostgreSQLSessionFactory
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 
 @pytest.mark.asyncio

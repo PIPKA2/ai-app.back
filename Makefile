@@ -5,7 +5,7 @@ test:
 	uv run --locked pytest
 lint:
 	uv run --locked ruff check .
-	uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p ai_postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
+	uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p libs.datasources.postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
 gateway:
 	uv run --package ai-api ai-gateway
 control:

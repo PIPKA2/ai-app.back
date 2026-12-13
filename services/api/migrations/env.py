@@ -5,8 +5,8 @@ from alembic import context
 from sqlalchemy.engine import Connection
 
 from ai_config.options import PostgreSQLOptions
-from ai_postgresql.connection import PostgreSQLConnection
-from ai_postgresql.base import Base
+from libs.datasources.postgresql.connection import PostgreSQLConnection
+from libs.datasources.postgresql.base import Base
 from ai_api.datasources.postgresql import models  # noqa: F401 - register service-owned metadata
 
 

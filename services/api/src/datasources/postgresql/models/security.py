@@ -5,7 +5,7 @@ from sqlalchemy import DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.dialects.postgresql import BYTEA
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ai_postgresql.base import Base
+from libs.datasources.postgresql.base import Base
 
 from ....config.constants import CREDENTIAL_ALGORITHM
 

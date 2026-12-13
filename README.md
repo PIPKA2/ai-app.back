@@ -186,3 +186,5 @@ and immutable `ApplicationConfig` router tuples. The shared middleware and
 exception handler mapping are registered once in `app.py`; every Gateway or
 Control instance receives its own lifespan resource scope and DI overrides.
 No connections are stored on a shared factory or in `app.state`.
+
+PostgreSQL shared infrastructure is imported from `libs.datasources.postgresql` (local workspace distribution `libs-datasources-postgresql`); SQLAlchemy and asyncpg remain the database dependencies. Service-owned repositories remain under `services/api/src/datasources/postgresql`.

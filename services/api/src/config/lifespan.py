@@ -2,8 +2,8 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, AbstractAsyncContextManager, asynccontextmanager
 
-from ai_postgresql.connection import PostgreSQLConnection, ping
-from ai_postgresql.session import PostgreSQLSessionFactory
+from libs.datasources.postgresql.connection import PostgreSQLConnection, ping
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from ai_redis.connection import RedisConnection
 from fastapi import FastAPI
 

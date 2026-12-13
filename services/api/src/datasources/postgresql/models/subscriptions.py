@@ -5,7 +5,7 @@ from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Text,
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ai_postgresql.base import Base
+from libs.datasources.postgresql.base import Base
 
 
 class SubscriptionPlanModel(Base):

@@ -1,5 +1,5 @@
 [project]
-name = "ai-postgresql"
+name = "libs-datasources-postgresql"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = ["ai-config", 'sqlalchemy[asyncio]>=2.0.36,<2.1', 'asyncpg>=0.30,<1']
@@ -12,8 +12,8 @@ requires = ["setuptools>=75,<83"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-package-dir = {ai_postgresql = "."}
-packages = ["ai_postgresql"]
+package-dir = {"libs.datasources.postgresql" = "."}
+packages = ["libs.datasources.postgresql"]
 
 [tool.setuptools.package-data]
-ai_postgresql = ["py.typed"]
+"libs.datasources.postgresql" = ["py.typed"]

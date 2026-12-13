@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.datasources.postgresql.models import UserAccountModel, WalletModel
 from ai_api.datasources.postgresql.repositories import UserRepository, WalletRepository
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
-from ai_postgresql.base import Base
-from ai_postgresql.session import PostgreSQLSessionFactory
+from libs.datasources.postgresql.base import Base
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 
 ROOT = Path(__file__).resolve().parents[1]
