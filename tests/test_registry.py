@@ -120,3 +120,31 @@ async def test_ready_filters_drain_wrong_version_expired_and_deduplicates():
     redis.scan = AsyncMock(side_effect=OSError("unavailable"))
     with pytest.raises(RegistryUnavailable):
         await RedisInstanceRegistry(redis_runtime=redis).ready(provider="mock", manifest_digest=good.manifest_digest)
+
+
+@pytest.mark.parametrize('raw', [True, False, 1.0, '1', b'1', None, [], 42])
+@pytest.mark.asyncio
+async def test_registry_rejects_unexpected_register_and_unregister_codes(raw):
+    owner = identity()
+    value = lease(owner=owner)
+    redis = MagicMock()
+    redis.eval = AsyncMock(return_value=raw)
+    store = RedisInstanceRegistry(redis_runtime=redis)
+    with pytest.raises(RegistryUnavailable):
+        await store.register(value)
+    with pytest.raises(RegistryUnavailable):
+        await store.unregister(identity=owner, instance_id=value.instance_id)
+
+
+@pytest.mark.asyncio
+async def test_registry_zero_is_operation_specific():
+    owner = identity()
+    value = lease(owner=owner)
+    redis = MagicMock()
+    redis.eval = AsyncMock(return_value=0)
+    store = RedisInstanceRegistry(redis_runtime=redis)
+    with pytest.raises(RegistryUnavailable):
+        await store.register(value)
+    with pytest.raises(RegistryLeaseExpired):
+        await store.heartbeat(identity=owner, heartbeat=InstanceHeartbeat(instance_id=value.instance_id, ready=True))
+    await store.unregister(identity=owner, instance_id=value.instance_id)

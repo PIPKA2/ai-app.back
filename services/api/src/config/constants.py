@@ -17,7 +17,7 @@ from ..errors.identity import (
     ResourceNotFound,
 )
 from ..errors.registry import (
-    InvalidManifest, RegistryConflict, RegistryLeaseExpired, RegistryPermissionDenied, RegistryUnavailable,
+    InvalidManifest, RegistryConflict, RegistryError, RegistryLeaseExpired, RegistryPermissionDenied, RegistryUnavailable,
 )
 from ..errors.service_auth import (
     InvalidServiceCredentials, InvalidServiceSession, ServiceAuthUnavailable, ServiceRateLimited,
@@ -167,3 +167,17 @@ REGISTRY_MAX_INSTANCES = 1000
 REGISTRY_MANIFEST_MAX_BYTES = 128 * 1024
 REGISTRY_SCHEMA_MAX_DEPTH = 16
 REGISTRY_SCHEMA_MAX_NODES = 4096
+
+# Lua return codes are operation-specific (zero is not always a failure).
+REGISTRY_REGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
+    -1: RegistryConflict,
+})
+REGISTRY_HEARTBEAT_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
+    -1: RegistryConflict,
+    0: RegistryLeaseExpired,
+})
+REGISTRY_UNREGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
+    -1: RegistryConflict,
+})
+REGISTRY_REGISTER_SUCCESS = frozenset({1})
+REGISTRY_UNREGISTER_SUCCESS = frozenset({0, 1})
