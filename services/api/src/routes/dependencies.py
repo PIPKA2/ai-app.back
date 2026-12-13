@@ -4,6 +4,7 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from ..lifespan import Readiness, Resources
+from ..uow import UnitOfWorkFactory
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,3 +36,10 @@ def get_readiness(resources: ResourcesDep) -> Readiness:
 
 
 ReadinessDep = Annotated[Readiness, Depends(get_readiness)]
+
+
+def get_uow(resources: ResourcesDep) -> UnitOfWorkFactory:
+    return UnitOfWorkFactory(sessions=resources.sessions)
+
+
+UnitOfWorkDep = Annotated[UnitOfWorkFactory, Depends(get_uow)]

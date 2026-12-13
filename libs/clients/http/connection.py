@@ -1,31 +1,43 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import cached_property
 
-import httpx
+from httpx import (
+    AsyncClient,
+    Limits,
+    Timeout,
+)
 
-from .options import HTTPOptions
+from ai_config.options import HTTPOptions
 
 
 class HTTPConnection:
-    def __init__(self, *, options: HTTPOptions) -> None:
+    def __init__(
+        self,
+        *,
+        options: HTTPOptions,
+    ) -> None:
         self._options = options
 
-    @asynccontextmanager
-    async def open(self) -> AsyncIterator[httpx.AsyncClient]:
+    @cached_property
+    def client(self) -> AsyncClient:
         options = self._options
-        async with httpx.AsyncClient(
-            base_url=options.base_url,
-            timeout=httpx.Timeout(
-                connect=options.connect_timeout,
-                read=options.read_timeout,
-                write=options.write_timeout,
-                pool=options.pool_timeout,
-            ),
-            limits=httpx.Limits(
-                max_connections=options.max_connections,
-                max_keepalive_connections=options.max_keepalive_connections,
-            ),
+
+        return AsyncClient(
+            base_url=str(options.base_url),
+            timeout=Timeout(**options.timeout.model_dump()),
+            limits=Limits(**options.limits.model_dump()),
             follow_redirects=False,
             trust_env=False,
-        ) as client:
-            yield client
+        )
+
+    async def aclose(self) -> None:
+        if "client" in self.__dict__:
+            await self.client.aclose()
+
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[AsyncClient]:
+        try:
+            yield self.client
+        finally:
+            await self.aclose()

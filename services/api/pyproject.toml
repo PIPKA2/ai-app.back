@@ -3,6 +3,8 @@ name = "ai-api"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "ai-config",
+    "alembic>=1.14,<2",
     "ai-types",
     "ai-postgresql",
     "ai-redis",
@@ -15,6 +17,7 @@ ai-gateway = "ai_api.cli.gateway:main"
 ai-control = "ai_api.cli.control:main"
 
 [tool.uv.sources]
+ai-config = { workspace = true }
 ai-types = { workspace = true }
 ai-postgresql = { workspace = true }
 ai-redis = { workspace = true }
@@ -28,7 +31,8 @@ package-dir = {ai_api = "src"}
 packages = [
     "ai_api", "ai_api.cli", "ai_api.config", "ai_api.handlers",
     "ai_api.middleware", "ai_api.routes", "ai_api.domain",
-    "ai_api.domain.billing", "ai_api.domain.generation",
+    "ai_api.domain.billing", "ai_api.domain.generation", "ai_api.domain.identity",
+    "ai_api.models", "ai_api.repositories",
 ]
 
 [tool.setuptools.package-data]

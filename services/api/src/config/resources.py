@@ -1,35 +1,51 @@
-from dataclasses import dataclass
-from os import environ
+from typing import Self
 
-from ai_postgresql.connection import PostgreSQLOptions
-from ai_redis.connection import RedisOptions
+from pydantic import (
+    Field,
+    SecretStr,
+    model_validator,
+)
+
+from ai_config import BSettings
+from ai_config.options import (
+    PostgreSQLOptions,
+    RedisOptions,
+)
 
 
-def required(name: str) -> str:
-    value = environ.get(name)
-    if not value:
-        raise RuntimeError(f"Missing required setting: {name}")
-    return value
+class ResourceConfig(BSettings):
+    postgres_host: str = Field(min_length=1)
+    postgres_db: str = Field(min_length=1)
+    postgres_core_user: str = Field(min_length=1)
+    postgres_core_password: SecretStr = Field(min_length=1)
+    redis_auth_host: str = Field(min_length=1)
+    redis_auth_password: SecretStr = Field(min_length=1)
+    redis_runtime_host: str = Field(min_length=1)
+    redis_runtime_password: SecretStr = Field(min_length=1)
 
+    @property
+    def postgres(self) -> PostgreSQLOptions:
+        return PostgreSQLOptions(
+            host=self.postgres_host,
+            database=self.postgres_db,
+            username=self.postgres_core_user,
+            password=self.postgres_core_password,
+        )
 
-@dataclass(frozen=True, slots=True)
-class ResourceConfig:
-    postgres: PostgreSQLOptions
-    redis_auth: RedisOptions
-    redis_runtime: RedisOptions
+    @property
+    def redis_auth(self) -> RedisOptions:
+        return RedisOptions(host=self.redis_auth_host, password=self.redis_auth_password)
+
+    @property
+    def redis_runtime(self) -> RedisOptions:
+        return RedisOptions(host=self.redis_runtime_host, password=self.redis_runtime_password)
+
+    @model_validator(mode="after")
+    def validate_instances(self) -> Self:
+        if self.redis_auth_host == self.redis_runtime_host:
+            raise ValueError("Redis Auth and Runtime require separate instances")
+        return self
 
     @classmethod
-    def from_env(cls) -> "ResourceConfig":
-        auth = RedisOptions(host=required("REDIS_AUTH_HOST"),
-                            password=required("REDIS_AUTH_PASSWORD"))
-        runtime = RedisOptions(host=required("REDIS_RUNTIME_HOST"),
-                               password=required("REDIS_RUNTIME_PASSWORD"))
-        if auth.host == runtime.host:
-            raise RuntimeError("Redis Auth and Runtime require separate instances")
-        return cls(
-            postgres=PostgreSQLOptions(
-                host=required("POSTGRES_HOST"), database=required("POSTGRES_DB"),
-                username=required("POSTGRES_CORE_USER"), password=required("POSTGRES_CORE_PASSWORD"),
-            ),
-            redis_auth=auth, redis_runtime=runtime,
-        )
+    def from_env(cls) -> Self:
+        return cls()  # type: ignore[call-arg]  # BaseSettings loads required fields from env.

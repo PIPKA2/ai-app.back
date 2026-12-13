@@ -19,7 +19,8 @@ following steps require a real lockfile; this snapshot does not contain one.
    `generation-network` if absent, and starts the six infrastructure containers.
    Wait for their startup health or inspect status without printing rendered
    Compose configuration (which can contain secrets).
-4. `make api-up`, then `curl -fsS http://127.0.0.1:8000/health/live` and
+4. `make migrate` applies the first two revisions using the migration role.
+   Then `make api-up`, then `curl -fsS http://127.0.0.1:8000/health/live` and
    `curl -fsS http://127.0.0.1:8000/health/ready`. Control is private (port 8001).
 5. `make infra-smoke` after all infrastructure is started. It exits nonzero if
    any probe fails; output contains only component names and OK/FAILED. S3
@@ -31,5 +32,5 @@ following steps require a real lockfile; this snapshot does not contain one.
 Acceptance still needed: verify image pulls, Compose config and build, smoke
 against real infrastructure, restart persistence, network isolation, and
 readiness failure/recovery. Verify Redis SIGTERM, AOF restoration, PostgreSQL
-roles and broker confirm/unroutable semantics. No migration or business tables
-exist yet, so the core role has only database CONNECT and no business grants.
+roles and broker confirm/unroutable semantics. Before migration the core role
+has only CONNECT; the first two revisions grant specific table permissions.

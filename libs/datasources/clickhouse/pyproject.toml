@@ -2,7 +2,10 @@
 name = "ai-clickhouse"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ['clickhouse-connect>=0.8.3,<1']
+dependencies = ["ai-config", 'clickhouse-connect>=0.8.3,<1']
+
+[tool.uv.sources]
+ai-config = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]

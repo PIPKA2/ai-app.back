@@ -2,7 +2,10 @@
 name = "ai-rabbitmq"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ['aio-pika>=9.5,<10']
+dependencies = ["ai-config", 'aio-pika>=9.5,<10']
+
+[tool.uv.sources]
+ai-config = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]

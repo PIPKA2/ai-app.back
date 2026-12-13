@@ -9,6 +9,7 @@ package = false
 
 [tool.uv.workspace]
 members = [
+    "libs/config",
     "libs/datasources/postgresql",
     "libs/datasources/redis",
     "libs/datasources/clickhouse",

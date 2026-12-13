@@ -1,5 +1,5 @@
-from pydantic import BaseModel, ConfigDict
+from ..interfaces import BModel
 
 
-class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class Contract(BModel):
+    """Strict versioned wire contract."""

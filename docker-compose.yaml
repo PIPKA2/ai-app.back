@@ -99,6 +99,21 @@ services:
       interval: 10s
       timeout: 6s
       retries: 10
+  migrate:
+    profiles: [migration]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: [/app/.venv/bin/alembic, -c, /app/services/api/alembic.ini, upgrade, head]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ai_app
+      POSTGRES_MIGRATION_USER: ai_migration
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?runtime bootstrap required}
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
   smoke:
     profiles: [test]
     build:

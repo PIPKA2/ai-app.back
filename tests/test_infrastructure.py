@@ -9,6 +9,7 @@ from ai_api.lifespan import DependencyReadiness, Resources
 from ai_postgresql.connection import PostgreSQLOptions
 from ai_redis.lease import RedisLease
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 class FakeRedis:
@@ -98,5 +99,7 @@ def test_redis_instances_must_be_distinct(monkeypatch: pytest.MonkeyPatch) -> No
         monkeypatch.setenv(key, "redis")
     for key in ("REDIS_AUTH_PASSWORD", "REDIS_RUNTIME_PASSWORD"):
         monkeypatch.setenv(key, "fixture")
-    with pytest.raises(RuntimeError, match="separate instances"):
+    for key in ("POSTGRES_HOST", "POSTGRES_DB", "POSTGRES_CORE_USER", "POSTGRES_CORE_PASSWORD"):
+        monkeypatch.setenv(key, "fixture")
+    with pytest.raises(ValidationError, match="separate instances"):
         ResourceConfig.from_env()

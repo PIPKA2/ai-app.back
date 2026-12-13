@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = {ai_types = "."}
-packages = ["ai_types", "ai_types._types", "ai_types.dtos", "ai_types.dtos.v1", "ai_types.enums", "ai_types.schemas"]
+packages = ["ai_types", "ai_types._types", "ai_types.dtos", "ai_types.dtos.v1", "ai_types.enums", "ai_types.schemas", "ai_types.interfaces", "ai_types.protocols"]
 
 [tool.setuptools.package-data]
 ai_types = ["py.typed"]

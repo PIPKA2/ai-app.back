@@ -1,13 +1,14 @@
 # AI App Backend
 
-Stage 01: infrastructure foundation (implementation, acceptance pending). Python 3.12, uv workspace, hybrid DDD monolith +
-independent microservices. No live provider integrations or business persistence yet.
+Stage 02 (partial): reference-style refactor + Identity/Wallet persistence foundation. Python 3.12, uv workspace, hybrid DDD monolith +
+independent microservices. No live provider integrations or business mutation endpoints yet.
 
 ## Layout
 
 ```text
 libs/
-  clients/http/           # HTTP client and connection lifecycle
+  config/options/         # BSettings, BOptions, validated shared configuration
+  clients/http/           # HTTPConnection and BaseHTTPClient
   datasources/            # PostgreSQL, Redis, ClickHouse connections
   errors/                 # Safe shared exceptions
   tools/                  # Technical protocols/helpers
@@ -21,7 +22,11 @@ services/
       middleware/
       routes/
       domain/
+      models/
+      repositories/
+      uow.py
       app.py
+    migrations/
     main.py
     Dockerfile
   infra/                  # Infrastructure smoke runner; future background processes
@@ -57,16 +62,23 @@ for trusted runtime bootstrap and `make infra-up`, `make api-up`,
 through lifespan; `/health/live` is process-only, `/health/ready` checks
 PostgreSQL and both Redis instances. ClickHouse is outside the critical path.
 
+## Persistence (stage 02, partial)
+
+`make migrate` runs Alembic as the migration role, not the API role. The first
+revisions are `0001` (identity accounts, API keys, limits, auth audit) and
+`0002` (wallets). Run `make migration-sql` to inspect generated SQL before
+applying it. Migrations are immutable snapshots, not imports of current ORM
+models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
+
 ## Verification / limitations
 
-- 15 unit/architecture tests passed on local Python 3.13, including injected
-  readiness failure, lifespan cleanup and simulated Redis lease ownership.
-- YAML/TOML parsed and shell syntax checked. New distributions installed
-  without external dependencies. This is not an infrastructure integration test.
-- Stage 00 and 01 acceptance remain open: no network access to resolve uv.lock,
-  no Docker engine or target Python 3.12; Ruff/mypy not run. External drivers
-  asyncpg, redis, aio-pika and clickhouse-connect are unavailable locally.
-- No Alembic migrations, actual database-backed business operations, provider
-  workers, credential broker or auth token storage yet. Local bootstrap
-  identities are not production ACLs. See ADR 0004 and original implementation
-  guide before advancing to stage 02.
+- 21 unit/architecture/offline migration tests passed on Python 3.13; repository
+  and UoW tests use mocks, not PostgreSQL. Actual DDL application is unverified.
+- Workspace package installation used local build tools and existing dependencies;
+  uv lock cannot resolve Alembic from its offline cache. No fabricated lockfile.
+- Stages 00 and 01 acceptance remain open: Docker, target Python 3.12, Ruff/mypy,
+  actual driver connectivity, persistence and network isolation not verified.
+- Stage 02 is partial: migrations 0003–0009, remaining ORM models/repositories,
+  database integration tests, and credential encryption are not implemented.
+  No register/login, ledger mutations, generation execution or real vendor
+  integrations yet. No changes were pushed to GitHub (repository access 404).
