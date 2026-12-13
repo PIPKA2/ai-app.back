@@ -1037,6 +1037,7 @@ MEDIA_LOCK_GENERATION = text('''
       AND res.status = 'held' AND h.status = 'held'
       AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
           WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     ORDER BY a.lease_expires_at NULLS FIRST, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
@@ -1062,6 +1063,7 @@ MEDIA_LOCK_ATTEMPT = text('''
       AND res.status = 'held' AND h.status = 'held'
       AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
           WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
@@ -1072,6 +1074,7 @@ MEDIA_BIND_ATTEMPT = text('''
         fence = fence + 1, media_claimed_at = clock_timestamp(), poll_claimed_at = NULL,
         lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
     WHERE id = :attempt_id AND status = 'uploading' AND external_task_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = generation_attempts.id AND mr.fence = generation_attempts.fence)
       AND EXISTS (SELECT 1 FROM generation.poll_observations obs
           WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded') AND fence < 9223372036854775807
       AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
@@ -1121,4 +1124,69 @@ MEDIA_STAGE_INSERT = text('''
         output_index, object_key, content_type, byte_size, sha256)
     VALUES (:attempt_id, :generation_id, :user_id, :fence,
         :output_index, :object_key, :content_type, :byte_size, :sha256)
+''')
+
+
+# A complete immutable receipt batch is durable evidence; no live worker is required.
+SETTLEMENT_DUE = text('''
+    SELECT g.id AS generation_id, g.user_id FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    WHERE g.status = 'uploading' AND a.status = 'uploading'
+      AND EXISTS (SELECT 1 FROM generation.media_receipts mr
+          WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
+    ORDER BY g.updated_at, g.id LIMIT :limit
+''')
+SETTLEMENT_LOCK_GENERATION = text('''
+    SELECT status, operation FROM generation.generations
+    WHERE id = :generation_id AND user_id = :user_id FOR UPDATE
+''')
+SETTLEMENT_LOCK_ATTEMPT = text('''
+    SELECT a.id AS attempt_id, a.fence, a.account_id, a.estimated_cost, a.cost_unit,
+        (SELECT obs.result_count FROM generation.poll_observations obs
+         WHERE obs.attempt_id = a.id AND obs.state = 'succeeded'
+         ORDER BY obs.fence DESC LIMIT 1) AS result_count
+    FROM generation.generation_attempts a
+    WHERE a.generation_id = :generation_id AND a.status = 'uploading'
+      AND a.external_task_id IS NOT NULL AND a.media_claimed_at IS NOT NULL
+    FOR UPDATE OF a
+''')
+SETTLEMENT_RECEIPTS = text('''
+    SELECT output_index, object_key, content_type, byte_size, sha256
+    FROM generation.media_receipts WHERE generation_id = :generation_id
+      AND user_id = :user_id AND attempt_id = :attempt_id AND fence = :fence
+    ORDER BY output_index
+''')
+SETTLEMENT_LOCK_ACCOUNT = text('''
+    SELECT id FROM providers.provider_accounts WHERE id = :account_id FOR UPDATE
+''')
+SETTLEMENT_RELEASE_RESERVATION = text('''
+    UPDATE generation.account_reservations SET status = 'released', released_at = clock_timestamp()
+    WHERE attempt_id = :attempt_id AND account_id = :account_id AND status = 'held'
+      AND estimated_cost = :estimated_cost AND cost_unit = :cost_unit RETURNING id
+''')
+SETTLEMENT_RELEASE_ACCOUNT = text('''
+    UPDATE providers.provider_accounts SET active_tasks = active_tasks - 1,
+        reserved_balance = reserved_balance - :estimated_cost,
+        balance_checked_at = NULL, updated_at = clock_timestamp()
+    WHERE id = :account_id AND active_tasks > 0 AND balance_unit = :cost_unit
+      AND reserved_balance <> 'NaN'::numeric AND reserved_balance >= :estimated_cost
+    RETURNING id
+''')
+SETTLEMENT_INSERT_ASSET = text('''
+    INSERT INTO generation.assets (id, user_id, generation_id, attempt_id, output_index,
+        kind, object_key, content_type, byte_size, sha256, storage_state)
+    VALUES (:id, :user_id, :generation_id, :attempt_id, :output_index,
+        :kind, :object_key, :content_type, :byte_size, :sha256, 'ready')
+''')
+SETTLEMENT_FINISH_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = 'succeeded', finished_at = clock_timestamp(),
+        lease_expires_at = NULL, next_poll_at = NULL
+    WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
+      AND status = 'uploading' RETURNING id
+''')
+SETTLEMENT_FINISH_GENERATION = text('''
+    UPDATE generation.generations SET status = 'completed', finished_at = clock_timestamp(),
+        updated_at = clock_timestamp(), state_version = state_version + 1
+    WHERE id = :generation_id AND user_id = :user_id AND status = 'uploading'
+    RETURNING state_version
 ''')

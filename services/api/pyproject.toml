@@ -27,6 +27,7 @@ ai-control = "ai_api.cli.control:main"
 ai-dispatch-once = "ai_api.cli.dispatcher:main"
 ai-outbox-once = "ai_api.cli.outbox:main"
 ai-recover-intents-once = "ai_api.cli.recovery:main"
+ai-settle-once = "ai_api.cli.settlement:main"
 
 [tool.uv.sources]
 ai-config = { workspace = true }

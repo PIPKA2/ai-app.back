@@ -199,8 +199,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 await staging.authorize(identity=service, lease=media_winner, request=stage_request(media_claim))
             request = stage_request(renewed)
             target = await staging.authorize(identity=service, lease=renewed_winner, request=request)
-            stored = (StoredMedia(key=f'users/{target.user_id}/generations/{request.generation_id}/attempts/{request.attempt_id}/0.png',
-                content_type='image/png', size=82, sha256='a' * 64),)
+            stored = (StoredMedia(key=f'users/{target.user_id}/generations/{request.generation_id}/attempts/{request.attempt_id}/0.mp4',
+                content_type='video/mp4', size=82, sha256='a' * 64),)
             records = await asyncio.gather(*(staging.record(identity=service, lease=renewed_winner,
                 request=request, target=target, stored=stored) for _ in range(10)))
             assert records.count(True) == 1 and records.count(False) == 9
@@ -208,6 +208,29 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (await conn.execute(text("SELECT count(*) FROM generation.media_receipts WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 1
                 assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
                 assert (await conn.execute(text("SELECT count(*) FROM generation.assets WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 0
+            from ai_api.datasources.postgresql.uow import SettlementUnitOfWorkFactory
+            from ai_api.services.settlement import SettlementService
+            from ai_api.types.dataclasses.settlement import SettlementCandidate
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+            assert await media.claim(identity=service, lease=renewed_winner) is None
+            settlement = SettlementService(uow=SettlementUnitOfWorkFactory(sessions=PostgreSQLSessionFactory(engine=engine)))
+            settled = SettlementCandidate(generation_id=result.generation_id, user_id=user)
+            results = await asyncio.gather(*(settlement.complete(candidate=settled) for _ in range(10)))
+            assert results.count(True) == 1 and results.count(False) == 9
+            async with engine.connect() as conn:
+                assert (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one() == 'completed'
+                assert (await conn.execute(text("SELECT status,actual_cost FROM generation.generation_attempts WHERE id=:id"), {'id': result.attempt_id})).one() == ('succeeded', None)
+                assert (await conn.execute(text("SELECT status,captured_amount FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).one() == ('captured', 30)
+                assert (await conn.execute(text("SELECT available_balance,reserved_balance FROM billing.user_wallets WHERE id=:wallet"), params)).one() == (0, 270)
+                assert (await conn.execute(text("SELECT active_tasks,reserved_balance,balance_checked_at FROM providers.provider_accounts WHERE id=:account"), params)).one() == (0, 0, None)
+                assert (await conn.execute(text("SELECT status FROM generation.account_reservations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 'released'
+                for statement in (
+                    "SELECT count(*) FROM generation.assets WHERE generation_id=:id AND storage_state='ready'",
+                    "SELECT count(*) FROM billing.wallet_ledger WHERE generation_id=:id AND entry_type='capture'",
+                    "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND event_type='generation.completed'",
+                ):
+                    assert (await conn.execute(text(statement), {'id': result.generation_id})).scalar_one() == 1
             return
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})

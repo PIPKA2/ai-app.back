@@ -13,15 +13,11 @@ from ai_config.options import (
 )
 
 
-class ResourceConfig(BSettings):
+class PostgreSQLCoreConfig(BSettings):
     postgres_host: str = Field(min_length=1)
     postgres_db: str = Field(min_length=1)
     postgres_core_user: str = Field(min_length=1)
     postgres_core_password: SecretStr = Field(min_length=1)
-    redis_auth_host: str = Field(min_length=1)
-    redis_auth_password: SecretStr = Field(min_length=1)
-    redis_runtime_host: str = Field(min_length=1)
-    redis_runtime_password: SecretStr = Field(min_length=1)
 
     @property
     def postgres(self) -> PostgreSQLOptions:
@@ -31,6 +27,17 @@ class ResourceConfig(BSettings):
             username=self.postgres_core_user,
             password=self.postgres_core_password,
         )
+
+    @classmethod
+    def from_env(cls) -> Self:
+        return cls()  # type: ignore[call-arg]  # BaseSettings loads required fields from env.
+
+
+class ResourceConfig(PostgreSQLCoreConfig):
+    redis_auth_host: str = Field(min_length=1)
+    redis_auth_password: SecretStr = Field(min_length=1)
+    redis_runtime_host: str = Field(min_length=1)
+    redis_runtime_password: SecretStr = Field(min_length=1)
 
     @property
     def redis_auth(self) -> RedisOptions:
@@ -45,7 +52,3 @@ class ResourceConfig(BSettings):
         if self.redis_auth_host == self.redis_runtime_host:
             raise ValueError("Redis Auth and Runtime require separate instances")
         return self
-
-    @classmethod
-    def from_env(cls) -> Self:
-        return cls()  # type: ignore[call-arg]  # BaseSettings loads required fields from env.

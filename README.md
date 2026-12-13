@@ -357,3 +357,15 @@ claim, rechecks it after S3, and records immutable per-output receipts (migratio
 0022). This is an internal service, not a registered HTTP endpoint or an automatic
 worker. Financial settlement, public assets, isolated production decoder runtime,
 transport and orphan cleanup remain pending. See [media receipts contract](docs/contracts/media-receipts-v1.md).
+
+### Stage 12 — Successful generation settlement (part 4)
+
+`ai-settle-once` processes immutable current-fence media receipts through a
+PostgreSQL-only transaction. Ready assets, completion state, provider reservation
+release, capture of the original user hold and `generation.completed` outbox
+record commit together. Replays cannot create another capture. Provider balance
+freshness is invalidated rather than inventing actual upstream cost. Existing
+receipts prevent a new media claim; expired worker leases do not prevent trusted
+settlement. See [settlement contract](docs/contracts/settlement-v1.md).
+Failure/cancellation release, public download URLs, media transport, automatic
+runtime and live infrastructure acceptance remain open.
