@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0010"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0011"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -59,7 +59,7 @@ def test_migrations_offline() -> None:
 def test_migrations_downgrade_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    command.downgrade(config, "0010:base", sql=True)
+    command.downgrade(config, "0011:base", sql=True)
     sql = buffer.getvalue()
     assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
     assert "DROP TABLE identity.user_accounts" in sql
@@ -70,7 +70,7 @@ async def test_repository_mapping_and_row_lock() -> None:
     user_id = uuid4()
     account = UserAccountModel(
         id=user_id, email="fixture@example.test", role="user", status="active",
-        password_hash="fixture-hash",
+        password_hash="fixture-hash", auth_version=0,
     )
     session = MagicMock(spec=AsyncSession)
     session.execute = AsyncMock(return_value=MagicMock())

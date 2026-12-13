@@ -66,9 +66,9 @@ PostgreSQL and both Redis instances. ClickHouse is outside the critical path.
 ## Persistence (stage 02, partial)
 
 `make migrate` runs Alembic as the migration role, not the API role. The first
-revisions `0001`–`0010` cover identity, wallets, catalog, providers, security,
+revisions `0001`–`0011` cover identity, wallets, catalog, providers, security,
 generation, holds/ledger, integration, operational cost/refund facts,
-subscriptions and output metadata. Run `make migration-sql` to inspect generated SQL before
+subscriptions, output metadata and the identity authentication version. Run `make migration-sql` to inspect generated SQL before
 applying it. Migrations are immutable snapshots, not imports of current ORM
 models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
 
@@ -84,9 +84,19 @@ and `make storage-init` for the telemetry tables and private local media bucket.
 Media keys are deterministic per user/generation/attempt/output index. Actual
 media uploads and downloads remain stage 12 work.
 
+## Identity and Redis Auth (stage 03, part 1)
+
+Gateway routes: `POST /v1/auth/register`, `/v1/auth/login`, `/v1/auth/refresh`,
+`/v1/auth/logout`, and `GET /v1/me`. Registration creates a zero-credit wallet
+in the same PostgreSQL transaction. Passwords use Argon2id in a bounded thread
+pool. User session tokens are opaque random strings; Redis Auth stores only
+SHA-256 digests and session metadata. See the
+[identity runbook](docs/runbooks/stage-03-identity.md) for rotation, replay,
+logout, TTLs and open acceptance checks.
+
 ## Verification / limitations
 
-- 38 unit/architecture/offline migration tests passed on Python 3.13; repository
+- 42 unit/architecture/offline migration and API tests passed on Python 3.13; one live Redis test skipped. Repository
   and UoW tests use mocks, not PostgreSQL. Actual DDL application is unverified.
 - Workspace package installation used local build tools and existing dependencies;
   uv lock cannot resolve Alembic from its offline cache. No fabricated lockfile.
@@ -94,10 +104,11 @@ media uploads and downloads remain stage 12 work.
   actual driver connectivity, persistence and network isolation not verified.
 - Stage 02 is partial: remaining ORM models/repositories,
   database integration tests, and credential encryption are not implemented.
-  No register/login, ledger mutations, generation execution or real vendor
-  integrations yet. GitHub publication is explicitly authorized even with public visibility,
-  but the integration returned HTTP 403 on the first write. Direct git transport
-  also failed DNS resolution. No remote commit was confirmed.
+  Stage 03 implementation has begun in parallel; neither stage has passed
+  infrastructure acceptance. User API keys, admin invalidation operations,
+  internal service auth, ledger mutations, generation execution and real vendor
+  integrations remain unimplemented. GitHub publication uses Git Data API with
+  verified tree hashes because direct git transport is unavailable.
 
 ## PixVerse discovery (stage 15 preparation)
 

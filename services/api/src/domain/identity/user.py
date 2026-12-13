@@ -9,3 +9,4 @@ class UserAccount:
     status: str
     role: str
     display_name: str | None = None
+    auth_version: int = 0

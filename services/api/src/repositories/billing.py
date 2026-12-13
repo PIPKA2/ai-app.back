@@ -19,6 +19,8 @@ class WalletSnapshot:
 
 
 class WalletRepositoryProtocol(Protocol):
+    async def create(self, *, user_id: UUID, wallet_id: UUID) -> None: ...
+
     async def get(
         self, user_id: UUID, *, unit: str = "CREDIT", for_update: bool = False,
     ) -> WalletSnapshot | None: ...
@@ -55,3 +57,6 @@ class WalletRepository:
             balance=WalletBalance(row.available_balance, row.reserved_balance),
             version=row.version,
         )
+
+    async def create(self, *, user_id: UUID, wallet_id: UUID) -> None:
+        self._session.add(WalletModel(id=wallet_id, user_id=user_id, unit="CREDIT"))

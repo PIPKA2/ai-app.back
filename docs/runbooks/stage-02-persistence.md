@@ -28,8 +28,8 @@ and separate migration entrypoint remain. Offline upgrade/downgrade SQL and mock
 tests are not proof PostgreSQL constraints/permissions work.
 
 Pending: remaining ORM models/repositories, real PG integration, auxiliary
-notification/retention policy, and credential encryption. Stage 02 acceptance remains open; stage 03 should not
-be marked started until the schema gate is satisfied.
+notification/retention policy, and credential encryption. Stage 02 acceptance remains open; stage 03 code may be prepared in parallel,
+but neither stage may be accepted before the real schema gate is satisfied.
 
 Storage and telemetry foundation: `make storage-init` creates the local private
 media bucket; `make clickhouse-migrate` applies generation/worker event DDL.

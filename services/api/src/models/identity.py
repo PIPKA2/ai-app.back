@@ -22,6 +22,7 @@ class UserAccountModel(Base):
     __table_args__ = (
         CheckConstraint("status IN ('active','suspended','deleted')", name="status"),
         CheckConstraint("role IN ('user','support','admin')", name="role"),
+        CheckConstraint("auth_version >= 0", name="auth_version"),
         {"schema": "identity"},
     )
 
@@ -30,6 +31,7 @@ class UserAccountModel(Base):
     password_hash: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
     role: Mapped[str] = mapped_column(Text, server_default="user")
+    auth_version: Mapped[int] = mapped_column(BigInteger, server_default="0")
     display_name: Mapped[str | None] = mapped_column(Text)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
