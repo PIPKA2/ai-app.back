@@ -188,3 +188,12 @@ Control instance receives its own lifespan resource scope and DI overrides.
 No connections are stored on a shared factory or in `app.state`.
 
 PostgreSQL shared infrastructure is imported from `libs.datasources.postgresql` (local workspace distribution `libs-datasources-postgresql`); SQLAlchemy and asyncpg remain the database dependencies. Service-owned repositories remain under `services/api/src/datasources/postgresql`.
+
+### Stage 06 — Registry foundation (part 1)
+
+Internal registry service, immutable PostgreSQL discovery snapshots (migration 0015),
+validated manifest digests and atomic Redis Runtime instance leases. Ready candidates
+are scoped to an exact manifest digest; discovery does not approve catalog routes.
+See [registry runbook](docs/runbooks/stage-06-registry.md). Service authentication,
+Control API registration routes, actual worker lifecycle and live infrastructure
+acceptance are still open.

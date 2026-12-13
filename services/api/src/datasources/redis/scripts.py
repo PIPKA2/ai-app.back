@@ -86,3 +86,41 @@ for i = 1, #KEYS do
 end
 return 1
 """
+
+
+# All mutations are fenced by the authenticated service identity. Heartbeat never
+# creates a missing key and draining cannot be reversed on the same instance.
+REGISTRY_REGISTER = """
+local new = cjson.decode(ARGV[1])
+local raw = redis.call('GET', KEYS[1])
+if raw then
+    local old = cjson.decode(raw)
+    if old.service_id ~= new.service_id or old.manifest_digest ~= new.manifest_digest
+       or old.adapter_version ~= new.adapter_version or old.draining then
+        return -1
+    end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return 1
+"""
+
+REGISTRY_HEARTBEAT = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local old = cjson.decode(raw)
+if old.service_id ~= ARGV[1] then return -1 end
+if old.draining and ARGV[3] ~= '1' then return -1 end
+old.draining = ARGV[3] == '1'
+old.ready = ARGV[2] == '1' and not old.draining
+local value = cjson.encode(old)
+redis.call('SET', KEYS[1], value, 'EX', ARGV[4])
+return value
+"""
+
+REGISTRY_UNREGISTER = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+if cjson.decode(raw).service_id ~= ARGV[1] then return -1 end
+redis.call('DEL', KEYS[1])
+return 1
+"""

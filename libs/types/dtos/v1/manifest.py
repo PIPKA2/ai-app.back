@@ -22,7 +22,7 @@ class ProviderManifest(Contract):
 
     provider: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")
     protocol_version: Literal[1]
-    manifest_version: int = Field(ge=1)
+    manifest_version: int = Field(ge=1, le=2**31 - 1)
     models: tuple[ModelCapability, ...] = Field(max_length=256)
 
     @model_validator(mode="after")

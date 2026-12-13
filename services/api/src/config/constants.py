@@ -126,3 +126,15 @@ ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
         status_code=503, code="AUTH_UNAVAILABLE", message="Authentication unavailable",
     ),
 })
+
+
+# Live registry; TTLs are enforced by Redis Runtime rather than worker clocks.
+REGISTRY_PREFIX = "registry:v1:instances:"
+REGISTRY_TTL = 30
+REGISTRY_HEARTBEAT_INTERVAL = 10
+REGISTRY_SCAN_COUNT = 100
+REGISTRY_MAX_SCAN_PAGES = 100
+REGISTRY_MAX_INSTANCES = 1000
+REGISTRY_MANIFEST_MAX_BYTES = 128 * 1024
+REGISTRY_SCHEMA_MAX_DEPTH = 16
+REGISTRY_SCHEMA_MAX_NODES = 4096
