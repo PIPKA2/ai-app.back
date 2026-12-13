@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0002"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0009"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -36,7 +36,32 @@ def test_migrations_offline() -> None:
     assert "UNIQUE (user_id, unit)" in sql
     assert "GRANT SELECT, INSERT ON TABLE identity.user_auth_events TO ai_core" in sql
     assert "access_token" not in sql
-    assert len(Base.metadata.tables) == 5
+    assert len(Base.metadata.tables) == 5  # ORM coverage remains partial.
+    for table in (
+        "catalog.models", "catalog.provider_models", "providers.provider_accounts",
+        "security.provider_credentials", "security.service_identities",
+        "generation.generations", "generation.generation_attempts",
+        "generation.account_reservations", "generation.assets", "billing.wallet_holds",
+        "billing.wallet_ledger", "billing.payment_orders", "integration.outbox",
+        "integration.inbox", "security.audit_log", "billing.provider_cost_events",
+    ):
+        assert f"CREATE TABLE {table}" in sql
+    assert "FOREIGN KEY (provider_model_id, provider_id, model_id, operation)" in sql
+    assert "FOREIGN KEY (attempt_id, account_id)" in sql
+    assert "FOREIGN KEY (generation_id, user_id)" in sql
+    assert "GRANT SELECT, INSERT ON TABLE billing.wallet_ledger TO ai_core" in sql
+    assert "GRANT SELECT, INSERT, UPDATE ON TABLE billing.wallet_ledger" not in sql
+    assert "WHERE status IN ('reserved','submitting','processing','uploading','unknown')" in sql
+    assert "one_active_credential_per_purpose" in sql
+
+
+def test_migrations_downgrade_offline() -> None:
+    buffer = StringIO()
+    config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
+    command.downgrade(config, "0009:base", sql=True)
+    sql = buffer.getvalue()
+    assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
+    assert "DROP TABLE identity.user_accounts" in sql
 
 
 @pytest.mark.asyncio

@@ -19,11 +19,14 @@ create tables, delete audit rows or update audit rows. Test rollback and
 concurrent wallet operations against real PostgreSQL in later gates, not SQLite.
 `alembic downgrade` here drops data; do not use for normal production rollback.
 
-Completed: 0001 identity, 0002 wallet, domain mapping, read/lock repositories,
-UoW factory, typed dependency and separate migration entrypoint. Offline SQL
-and mock tests are not proof PostgreSQL constraints/permissions work.
+Delivered: revisions 0001–0009 covering identity, wallet, catalog, providers,
+security, generation, holds/ledger, outbox/inbox and operational accounting facts.
+Composite constraints bind attempts to the same model/operation/provider and
+credential account, assets to the owner, and holds/ledger to the wallet owner.
+Identity/wallet ORM models, read/lock repositories, UoW factory, typed dependency
+and separate migration entrypoint remain. Offline upgrade/downgrade SQL and mock
+tests are not proof PostgreSQL constraints/permissions work.
 
-Pending: 0003–0009 (catalog, provider accounts, security, generation, holds,
-ledger, outbox/inbox, cross-context constraints), real PG integration and
-credential encryption. Stage 02 acceptance remains open; stage 03 should not
+Pending: remaining ORM models/repositories, real PG integration, auxiliary
+notification/retention policy, and credential encryption. Stage 02 acceptance remains open; stage 03 should not
 be marked started until the schema gate is satisfied.

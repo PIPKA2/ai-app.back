@@ -1,6 +1,6 @@
 # AI App Backend
 
-Stage 02 (partial): reference-style refactor + Identity/Wallet persistence foundation. Python 3.12, uv workspace, hybrid DDD monolith +
+Stage 02 (partial): nine migration revisions + reference-style persistence foundation. Python 3.12, uv workspace, hybrid DDD monolith +
 independent microservices. No live provider integrations or business mutation endpoints yet.
 
 ## Layout
@@ -34,7 +34,7 @@ services/
     common/               # Shared provider SDK (installable package)
     mock-upstream/        # Test-only HTTP server
     pika/                 # Reserved; not implemented
-    pixverse/             # Reserved; not implemented
+    pixverse/             # Private route JSON and draft manifest; disabled
     higgsfield/           # Reserved; not implemented
 docs/
 tests/
@@ -65,20 +65,20 @@ PostgreSQL and both Redis instances. ClickHouse is outside the critical path.
 ## Persistence (stage 02, partial)
 
 `make migrate` runs Alembic as the migration role, not the API role. The first
-revisions are `0001` (identity accounts, API keys, limits, auth audit) and
-`0002` (wallets). Run `make migration-sql` to inspect generated SQL before
+revisions `0001`–`0009` cover identity, wallets, catalog, providers, security,
+generation, holds/ledger, integration and operational cost/refund facts. Run `make migration-sql` to inspect generated SQL before
 applying it. Migrations are immutable snapshots, not imports of current ORM
 models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
 
 ## Verification / limitations
 
-- 23 unit/architecture/offline migration tests passed on Python 3.13; repository
+- 33 unit/architecture/offline migration tests passed on Python 3.13; repository
   and UoW tests use mocks, not PostgreSQL. Actual DDL application is unverified.
 - Workspace package installation used local build tools and existing dependencies;
   uv lock cannot resolve Alembic from its offline cache. No fabricated lockfile.
 - Stages 00 and 01 acceptance remain open: Docker, target Python 3.12, Ruff/mypy,
   actual driver connectivity, persistence and network isolation not verified.
-- Stage 02 is partial: migrations 0003–0009, remaining ORM models/repositories,
+- Stage 02 is partial: remaining ORM models/repositories,
   database integration tests, and credential encryption are not implemented.
   No register/login, ledger mutations, generation execution or real vendor
   integrations yet. No changes were pushed to GitHub: access was restored, but the target
@@ -86,6 +86,8 @@ models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
 
 ## PixVerse discovery (stage 15 preparation)
 
-The [vendor contract](services/providers/pixverse/vendor-contract.md) maps the
-legacy client to documented Platform v2 capabilities. The independent workspace
-package contains endpoint and status enums only; no vendor execution is enabled.
+The [vendor contract](services/providers/pixverse/vendor-contract.md) records the
+operator-supplied private API paths. All 14 routes are in versioned JSON, loaded
+through a typed registry shared by provider workers. The separate capability
+manifest contains no unverified model IDs. No vendor execution is enabled.
+See [ADR 0006](docs/adr/0006-provider-endpoint-config.md).
