@@ -282,3 +282,15 @@ Uncertain deliveries retry the original message ID after expiry/backoff. See
 The relay is explicitly operator-triggered; production topology/ACL provisioning,
 durable consumer claims and inbox, cost/limit administration, verified account
 health and scheduler/recovery are pending. No exactly-once guarantee is asserted.
+
+### Stage 10 — FastStream consumer and durable claim (part 2)
+
+Provider SDK includes a FastStream RabbitMQ subscriber factory and an explicit
+manual ACK transport boundary. The existing confirmed aio-pika outbox publisher
+remains unchanged. The internal claim service validates the original outbox
+command and atomically binds the reserved attempt to an authenticated worker
+and records its inbox receipt. No new migration is needed. See
+[consumer and claim contract](docs/contracts/consumer-claims-v1.md).
+The consumer is not started and the internal claim HTTP endpoint is not exposed
+until durable submit intent, lease recovery, credentials and lifecycle wiring
+are implemented. Actual FastStream/RabbitMQ and PostgreSQL tests are opt-in.

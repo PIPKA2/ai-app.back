@@ -1,7 +1,9 @@
 from typing import Protocol
+from uuid import UUID
 
 from ai_types.dtos.v1.manifest import ProviderManifest
-from ai_types.dtos.v1.messages import SubmitPayload
+from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
+from ai_types.enums.claims import ClaimDisposition
 
 from .dtos import AccountResult, CredentialContext, PollResult, SubmitResult
 
@@ -18,3 +20,29 @@ class ProviderAdapter(Protocol):
     async def check_account(self, credential: CredentialContext) -> AccountResult: ...
 
     def manifest(self) -> ProviderManifest: ...
+
+
+class DurableCommandHandler(Protocol):
+    async def accept(self, *, command: SubmitCommand, instance_id: UUID) -> ClaimDisposition:
+        """Return CLAIMED/DUPLICATE only after a durable Control-side handoff."""
+        ...
+
+
+class CommandDelivery(Protocol):
+    @property
+    def body(self) -> bytes: ...
+
+    @property
+    def message_id(self) -> str | None: ...
+
+    @property
+    def exchange(self) -> str: ...
+
+    @property
+    def routing_key(self) -> str | None: ...
+
+    async def ack(self) -> None: ...
+
+    async def reject(self, *, requeue: bool) -> None: ...
+
+    async def nack(self, *, requeue: bool) -> None: ...

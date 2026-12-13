@@ -10,6 +10,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
+from ai_api.datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
+from ai_api.types.dataclasses.registry import ServiceIdentity
+from ai_types.dtos.v1.messages import SubmitCommand
+from ai_types.dtos.v1.registry import InstanceLease
+from ai_types.enums.claims import ClaimDisposition
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 
@@ -72,5 +77,22 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             events = (await conn.execute(text('SELECT event_type FROM integration.outbox WHERE aggregate_id=:id'), {'id': result.generation_id})).scalars().all()
             assert sorted(events) == ['attempt.submit', 'generation.dispatched']
             assert await repository.reserve(generation_id=result.generation_id, route=candidate) is None
+            payload = (await conn.execute(text("SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND event_type='attempt.submit'"), {'id': result.generation_id})).scalar_one()
+        command = SubmitCommand.model_validate(payload)
+        service = ServiceIdentity(id=identity, provider_id=provider, provider=slug, auth_version=1)
+        claims = AttemptClaimRepository(sessions=PostgreSQLSessionFactory(engine=engine))
+        leases = [InstanceLease(instance_id=uuid4(), service_id=identity, provider=slug, adapter_version='1.0',
+            manifest_version=1, manifest_digest='a'*64, auth_version=1, ready=True, draining=False) for _ in range(10)]
+        tampered = command.model_copy(update={'account_id': uuid4()})
+        assert await claims.claim(identity=service, lease=leases[0], command=tampered) is ClaimDisposition.REJECT
+        outcomes = await asyncio.gather(*(claims.claim(identity=service, lease=lease, command=command) for lease in leases))
+        assert outcomes.count(ClaimDisposition.CLAIMED) == 1
+        assert outcomes.count(ClaimDisposition.DUPLICATE) == 9
+        winner = leases[outcomes.index(ClaimDisposition.CLAIMED)]
+        async with engine.connect() as conn:
+            owner = (await conn.execute(text("SELECT worker_instance_id,worker_service_id,status FROM generation.generation_attempts WHERE id=:id"), {'id': result.attempt_id})).one()
+            assert owner == (str(winner.instance_id), identity, 'reserved')
+            assert (await conn.execute(text("SELECT count(*) FROM integration.inbox WHERE message_id=:id"), {'id': command.message_id})).scalar_one() == 1
+        assert await claims.claim(identity=service, lease=leases[-1], command=command) is ClaimDisposition.DUPLICATE
     finally:
         await engine.dispose()

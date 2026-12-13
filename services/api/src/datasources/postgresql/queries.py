@@ -689,3 +689,64 @@ OUTBOX_DEFER = text('''
       AND lease_until > clock_timestamp()
     RETURNING id
 ''')
+
+
+# First durable command handoff. The outbox is authoritative even if its ACK
+# has not yet been recorded. All commands must match the original JSON exactly.
+CLAIM_COMMAND = text('''
+    SELECT 1 FROM integration.outbox
+    WHERE id = :message_id AND aggregate_id = :generation_id
+      AND event_type = 'attempt.submit' AND exchange_name = 'generation.commands.v1'
+      AND routing_key = :routing_key AND payload = :payload
+''').bindparams(bindparam('payload', type_=JSONB))
+CLAIM_LOCK_GENERATION = text('''
+    SELECT status, deadline_at > clock_timestamp() AS within_deadline
+    FROM generation.generations WHERE id = :generation_id FOR UPDATE
+''')
+CLAIM_LOCK_ATTEMPT = text('''
+    SELECT a.status, a.fence, a.worker_service_id, a.external_task_id,
+           r.manifest_version, d.manifest_digest
+    FROM generation.generation_attempts a
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN catalog.provider_models r ON r.id = a.provider_model_id
+    JOIN catalog.provider_manifests d ON d.provider_id = p.id
+        AND d.manifest_version = r.manifest_version
+    WHERE a.id = :attempt_id AND a.generation_id = :generation_id
+      AND a.provider_id = :provider_id AND p.slug = :provider
+      AND a.account_id = :account_id
+    FOR UPDATE OF a
+''')
+CLAIM_INBOX_EXISTS = text('''
+    SELECT 1 FROM integration.inbox WHERE consumer_name = :consumer AND message_id = :message_id
+''')
+CLAIM_AUTHORIZE = text('''
+    SELECT 1 FROM generation.generation_attempts a
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = p.id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id AND pa.provider_id = p.id
+    JOIN security.provider_credentials c ON c.id = a.credential_id AND c.account_id = pa.id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.models cm ON cm.id = a.model_id
+    JOIN providers.account_model_access ma ON ma.account_id = pa.id
+        AND ma.provider_model_id = pm.id AND ma.provider_id = p.id
+    JOIN generation.account_reservations res ON res.attempt_id = a.id AND res.account_id = pa.id
+    JOIN billing.wallet_holds h ON h.generation_id = a.generation_id
+    WHERE a.id = :attempt_id AND p.enabled AND s.enabled AND s.auth_version = :auth_version
+      AND pa.status = 'active' AND pa.health_status = 'healthy'
+      AND c.status = 'active' AND c.purpose = 'generation' AND c.auth_type = 'api_key'
+      AND c.encryption_alg = 'AES-256-GCM' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND pm.enabled AND cm.enabled AND ma.enabled AND res.status = 'held' AND h.status = 'held'
+    FOR SHARE OF p, s, pa, c, pm, cm, ma, res, h
+''')
+CLAIM_BIND_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET worker_service_id = :service_id,
+        worker_auth_version = :auth_version, worker_instance_id = :instance_id,
+        lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
+    WHERE id = :attempt_id AND status = 'reserved' AND fence = :fence
+      AND worker_service_id IS NULL AND external_task_id IS NULL
+    RETURNING id
+''')
+CLAIM_INSERT_INBOX = text('''
+    INSERT INTO integration.inbox (consumer_name, message_id) VALUES (:consumer, :message_id)
+    ON CONFLICT (consumer_name, message_id) DO NOTHING RETURNING message_id
+''')

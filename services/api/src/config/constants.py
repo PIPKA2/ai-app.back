@@ -242,3 +242,7 @@ OUTBOX_MAX_BODY_BYTES = 128 * 1024
 OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
 OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
 OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched'})
+
+# Claim ownership is durable, but no upstream submit is allowed until intent.
+ATTEMPT_CLAIM_LEASE_SECONDS = 30
+ATTEMPT_INBOX_CONSUMER = 'attempt.submit.v1'

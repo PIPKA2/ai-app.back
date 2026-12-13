@@ -20,3 +20,9 @@ CONTROL_STATUS_ERRORS = MappingProxyType({
     409: ControlConflict,
     422: ControlRejected,
 })
+
+# Consumer transport: operator-provisioned quorum queues and bounded delivery.
+COMMAND_EXCHANGE = 'generation.commands.v1'
+COMMAND_MAX_BODY_BYTES = 128 * 1024
+COMMAND_PREFETCH = 4
+COMMAND_GRACEFUL_TIMEOUT = 10.0
