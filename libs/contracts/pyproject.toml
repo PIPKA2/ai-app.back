@@ -10,5 +10,9 @@ dependencies = [
 requires = ["setuptools>=75,<83"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+package-dir = {ai_contracts = "."}
+packages = ["ai_contracts", "ai_contracts.v1"]
+
+[tool.setuptools.package-data]
+ai_contracts = ["py.typed"]

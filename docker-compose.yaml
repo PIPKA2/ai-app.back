@@ -1,0 +1,22 @@
+# Stage 00 only: no business persistence or external provider calls.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+  control:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["/app/.venv/bin/ai-control"]
+    environment:
+      PORT: "8001"
+  mock-upstream:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: services/providers/mock-upstream/Dockerfile
+    ports:
+      - "127.0.0.1:8002:8000"

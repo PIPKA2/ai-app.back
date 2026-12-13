@@ -6,9 +6,9 @@ from pydantic import ValidationError
 from ai_contracts.v1.messages import SubmitPayload
 from ai_http.client import BaseHTTPClient
 from ai_http.exceptions import ResponseError
-from platform_core.api.dependencies.health import ProcessInfo, gateway_info
-from platform_core.bootstrap.apps import create_control, create_gateway
-from platform_core.modules.billing.domain.wallet import InsufficientCredits, WalletBalance
+from ai_api.routes.dependencies import ProcessInfo, gateway_info
+from ai_api.app import create_control, create_gateway
+from ai_api.domain.billing.wallet import InsufficientCredits, WalletBalance
 
 
 def test_wallet() -> None:
@@ -56,3 +56,17 @@ async def test_http_no_retry_and_safe_error() -> None:
         assert error.value.status_code == 503
         assert "test-secret" not in str(error.value)
         assert calls == 1
+
+
+def test_validation_error_does_not_echo_input() -> None:
+    app = create_gateway()
+
+    @app.get("/test")
+    async def probe(number: int) -> dict[str, int]:
+        return {"number": number}
+
+    with TestClient(app) as client:
+        response = client.get("/test", params={"number": "secret-fixture"})
+        assert response.status_code == 422
+        assert "secret-fixture" not in response.text
+        assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]

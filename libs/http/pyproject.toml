@@ -10,5 +10,9 @@ dependencies = [
 requires = ["setuptools>=75,<83"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+package-dir = {ai_http = "."}
+packages = ["ai_http"]
+
+[tool.setuptools.package-data]
+ai_http = ["py.typed"]

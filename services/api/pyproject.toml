@@ -1,0 +1,33 @@
+[project]
+name = "ai-api"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "ai-common",
+    "ai-contracts",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+ai-gateway = "ai_api.cli.gateway:main"
+ai-control = "ai_api.cli.control:main"
+
+[tool.uv.sources]
+ai-common = { workspace = true }
+ai-contracts = { workspace = true }
+
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {ai_api = "src"}
+packages = [
+    "ai_api", "ai_api.cli", "ai_api.config", "ai_api.handlers",
+    "ai_api.middleware", "ai_api.routes", "ai_api.domain",
+    "ai_api.domain.billing", "ai_api.domain.generation",
+]
+
+[tool.setuptools.package-data]
+ai_api = ["py.typed"]
