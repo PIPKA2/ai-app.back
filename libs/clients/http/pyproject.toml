@@ -2,9 +2,10 @@
 name = "ai-http"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = [
-    "httpx>=0.28,<1",
-]
+dependencies = ["httpx>=0.28,<1", "ai-errors"]
+
+[tool.uv.sources]
+ai-errors = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]

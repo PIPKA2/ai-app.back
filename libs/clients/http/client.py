@@ -2,7 +2,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from .exceptions import RequestError, ResponseError
+from ai_errors.http import RequestError, ResponseError
 
 
 class HTTPClientProtocol(Protocol):

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from ai_contracts.v1.messages import SubmitPayload
+from ai_types.dtos.v1.messages import SubmitPayload
 
 
 class CredentialContext(BaseModel):

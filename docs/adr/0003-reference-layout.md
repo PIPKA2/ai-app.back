@@ -1,0 +1,3 @@
+# ADR 0003 — User reference layout
+
+Accepted directory convention for foundation: `libs/clients`, `libs/datasources`, `libs/types`, `libs/tools`, `libs/errors`; provider SDK lives under `services/providers/common`. Each real distribution remains explicitly registered in uv workspace. Directories reserved for future work are not workspace packages until implemented. API retains `src`, CLI, config, handlers, middleware, routes and domain rules. No `sys.path` manipulation or generic `src` imports. The supplied reference archive is mostly empty; preserve working implementation rather than copying its empty .env and Dockerfiles. No secrets in files. This ADR supersedes earlier directory trees, not business contracts or data ownership.

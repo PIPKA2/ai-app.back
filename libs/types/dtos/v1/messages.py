@@ -1,12 +1,10 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, Field
 
 
-class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+from ai_types.schemas.base import Contract
 
 class SubmitPayload(Contract):
     operation: str = Field(min_length=1, max_length=64)

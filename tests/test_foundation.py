@@ -3,9 +3,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from ai_contracts.v1.messages import SubmitPayload
+from ai_types.dtos.v1.messages import SubmitPayload
 from ai_http.client import BaseHTTPClient
-from ai_http.exceptions import ResponseError
+from ai_errors.http import ResponseError
 from ai_api.routes.dependencies import ProcessInfo, gateway_info
 from ai_api.app import create_control, create_gateway
 from ai_api.domain.billing.wallet import InsufficientCredits, WalletBalance

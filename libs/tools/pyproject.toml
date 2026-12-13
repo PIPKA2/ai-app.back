@@ -1,17 +1,16 @@
 [project]
-name = "ai-common"
+name = "ai-tools"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = [
-]
+dependencies = []
 
 [build-system]
 requires = ["setuptools>=75,<83"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-package-dir = {ai_common = "."}
-packages = ["ai_common"]
+package-dir = {ai_tools = "."}
+packages = ["ai_tools"]
 
 [tool.setuptools.package-data]
-ai_common = ["py.typed"]
+ai_tools = ["py.typed"]
