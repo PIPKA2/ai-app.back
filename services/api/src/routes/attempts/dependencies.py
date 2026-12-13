@@ -4,9 +4,13 @@ from fastapi import Depends
 
 from ...datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
 from ...datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
+from ...datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
+from ...datasources.postgresql.repositories.credential_broker import PostgreSQLCredentialClaims
+from ...services.credential_broker import CredentialBroker
+from ...services.credentials import CredentialCipher
 from ...datasources.redis.repositories.registry import RedisInstanceRegistry
 from ...dependencies.resources import ResourcesDep
-from ...services.attempt_claims import AttemptClaimService, SubmitIntentService
+from ...services.attempt_claims import AttemptClaimService, SubmitIntentService, SubmitReceiptService
 from ...types.protocols.registry import RegistryRedis
 from ..service_auth.dependencies import ServiceIdentityDep
 
@@ -24,4 +28,18 @@ def get_intent_service(resources: ResourcesDep) -> SubmitIntentService:
 ClaimServiceDep = Annotated[AttemptClaimService, Depends(get_claim_service)]
 IntentServiceDep = Annotated[SubmitIntentService, Depends(get_intent_service)]
 
-__all__ = ['ClaimServiceDep', 'IntentServiceDep', 'ServiceIdentityDep']
+def get_receipt_service(resources: ResourcesDep) -> SubmitReceiptService:
+    return SubmitReceiptService(repository=PostgreSQLSubmitReceipts(sessions=resources.sessions),
+        leases=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)))
+
+
+def get_credential_broker(resources: ResourcesDep) -> CredentialBroker:
+    cipher = CredentialCipher(keys=resources.credential_keys) if resources.credential_keys else None
+    return CredentialBroker(claims=PostgreSQLCredentialClaims(sessions=resources.sessions),
+        leases=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)), cipher=cipher)
+
+
+ReceiptServiceDep = Annotated[SubmitReceiptService, Depends(get_receipt_service)]
+CredentialBrokerDep = Annotated[CredentialBroker, Depends(get_credential_broker)]
+
+__all__ = ['ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']

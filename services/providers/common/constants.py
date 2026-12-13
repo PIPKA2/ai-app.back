@@ -29,3 +29,9 @@ COMMAND_GRACEFUL_TIMEOUT = 10.0
 
 CONTROL_CLAIM = '/internal/v1/attempts/claim'
 CONTROL_SUBMIT_INTENT = '/internal/v1/attempts/submit-intent'
+CONTROL_SUBMIT_CREDENTIALS = '/internal/v1/attempts/submit-credentials'
+CONTROL_SUBMIT_RECEIPT = '/internal/v1/attempts/submit-receipt'
+
+# Conservative bound relative to the 30-second server submit lease.
+SUBMIT_EXECUTION_BUDGET = 25.0
+SUBMIT_UPSTREAM_TIMEOUT = 10.0

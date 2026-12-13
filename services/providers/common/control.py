@@ -7,13 +7,16 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from ai_errors.http import RequestError, ResponseError
 from ai_http.base import BaseHTTPClient
-from ai_types.dtos.v1.attempts import ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse
+from ai_types.dtos.v1.attempts import (
+    ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse,
+    SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
+)
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.enums.claims import ClaimDisposition
 from ai_types.dtos.v1.registry import InstanceHeartbeat, InstanceLease, RegisterInstance
 
 from .constants import (
-    CONTROL_CLAIM, CONTROL_SUBMIT_INTENT, CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
+    CONTROL_SUBMIT_CREDENTIALS, CONTROL_SUBMIT_RECEIPT, CONTROL_CLAIM, CONTROL_SUBMIT_INTENT, CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
     CONTROL_REGISTER, CONTROL_STATUS_ERRORS, CONTROL_TIMEOUT, CONTROL_UNREGISTER,
 )
 from .errors import ControlUnauthorized, ControlUnavailable
@@ -147,6 +150,20 @@ class ControlClient:
         result = await self._request(path=CONTROL_SUBMIT_INTENT,
             payload=request.model_dump(mode='json'), response_type=SubmitIntentResponse,
             access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
+
+    async def submit_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse:
+        result = await self._request(path=CONTROL_SUBMIT_CREDENTIALS, payload=request.model_dump(mode='json'),
+            response_type=SubmitCredentialResponse, access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
+
+    async def record_submission(self, request: SubmitReceiptRequest) -> SubmitReceiptResponse:
+        result = await self._request(path=CONTROL_SUBMIT_RECEIPT, payload=request.model_dump(mode='json'),
+            response_type=SubmitReceiptResponse, access=await self._access())
         if result is None:
             raise ControlUnavailable()
         return result

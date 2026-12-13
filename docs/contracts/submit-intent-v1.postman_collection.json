@@ -2,7 +2,7 @@
   "info": {
     "name": "Control API / attempt intent v1",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Disposable environment only. Pre-provision a fresh reserved attempt, live registered worker, matching service session and exact original outbox command. First claim must be claimed; intent is one-shot, so run tests against a new attempt. Do not persist secrets or use production."
+    "description": "Disposable environment only. Pre-provision a fresh reserved attempt, live registered worker, matching service session and exact original outbox command. First claim must be claimed; intent is one-shot, so run tests against a new attempt. Do not persist secrets or use production. Receipt check requires a valid test task ID from an authorized submit. Never use real account credentials or log credential responses."
   },
   "variable": [
     {
@@ -38,6 +38,11 @@
     {
       "key": "fence",
       "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "external_task_id",
+      "value": "",
       "type": "string"
     }
   ],
@@ -133,6 +138,70 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"No second grant\", () => { pm.response.to.have.status(409); pm.expect(pm.response.json().error.code).to.eql(\"SUBMIT_INTENT_DENIED\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Record confirmed test task",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{control_url}}/internal/v1/attempts/submit-receipt",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"generation_id\":\"{{generation_id}}\",\"attempt_id\":\"{{attempt_id}}\",\"instance_id\":\"{{instance_id}}\",\"fence\":{{fence}},\"external_task_id\":\"{{external_task_id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Receipt committed\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().recorded).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Replay same test receipt",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{control_url}}/internal/v1/attempts/submit-receipt",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"generation_id\":\"{{generation_id}}\",\"attempt_id\":\"{{attempt_id}}\",\"instance_id\":\"{{instance_id}}\",\"fence\":{{fence}},\"external_task_id\":\"{{external_task_id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Receipt replay is read-only\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().recorded).to.eql(false); });"
             ]
           }
         }

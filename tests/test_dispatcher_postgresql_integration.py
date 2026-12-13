@@ -13,7 +13,9 @@ from ai_api.datasources.postgresql.repositories.dispatcher import DispatchReposi
 from ai_api.datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
 from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
 from ai_api.errors.attempt_claims import SubmitIntentDenied
-from ai_types.dtos.v1.attempts import SubmitIntentRequest
+from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitReceiptRequest
+from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
+from ai_api.errors.attempt_claims import SubmitReceiptDenied
 from ai_api.types.dataclasses.registry import ServiceIdentity
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.dtos.v1.registry import InstanceLease
@@ -23,7 +25,8 @@ from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv('TEST_BILLING_DATABASE_URL'), reason='disposable PG not configured')
-async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity():
+@pytest.mark.parametrize('confirm_submission', [False, True])
+async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(confirm_submission):
     engine = create_async_engine(os.environ['TEST_BILLING_DATABASE_URL'])
     repository = DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
     user, wallet, model, price, provider, route, account, credential, identity = (uuid4() for _ in range(9))
@@ -104,6 +107,21 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                                              for _ in range(10)), return_exceptions=True)
         assert permissions.count(str(result.attempt_id)) == 1
         assert sum(isinstance(item, SubmitIntentDenied) for item in permissions) == 9
+        if confirm_submission:
+            receipts = PostgreSQLSubmitReceipts(sessions=PostgreSQLSessionFactory(engine=engine))
+            receipt = SubmitReceiptRequest(**intent.model_dump(), external_task_id=str(uuid4()))
+            confirmations = await asyncio.gather(*(receipts.record(identity=service, lease=winner, request=receipt)
+                                                   for _ in range(10)))
+            assert confirmations.count(True) == 1 and confirmations.count(False) == 9
+            with pytest.raises(SubmitReceiptDenied):
+                await receipts.record(identity=service, lease=winner,
+                    request=receipt.model_copy(update={'external_task_id': 'conflicting-task'}))
+            async with engine.connect() as conn:
+                state = (await conn.execute(text("SELECT status,external_task_id,next_poll_at IS NOT NULL FROM generation.generation_attempts WHERE id=:id"), {'id': result.attempt_id})).one()
+                assert state == ('processing', receipt.external_task_id, True)
+                assert (await conn.execute(text("SELECT count(*) FROM generation.generation_events WHERE generation_id=:id AND event_type='generation.processing'"), {'id': result.generation_id})).scalar_one() == 1
+                assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+            return
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
         # Scope assertion to this fixture; a disposable database may contain other expired intents.

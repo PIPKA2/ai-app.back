@@ -1,6 +1,10 @@
 from typing import Protocol
 from uuid import UUID
 
+from ai_types.dtos.v1.attempts import (
+    SubmitIntentRequest, SubmitIntentResponse, SubmitCredentialRequest,
+    SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
+)
 from ai_types.dtos.v1.manifest import ProviderManifest
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
 from ai_types.enums.claims import ClaimDisposition
@@ -46,3 +50,11 @@ class CommandDelivery(Protocol):
     async def reject(self, *, requeue: bool) -> None: ...
 
     async def nack(self, *, requeue: bool) -> None: ...
+
+
+class SubmitControl(Protocol):
+    async def begin_submit(self, request: SubmitIntentRequest) -> SubmitIntentResponse: ...
+
+    async def submit_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+
+    async def record_submission(self, request: SubmitReceiptRequest) -> SubmitReceiptResponse: ...

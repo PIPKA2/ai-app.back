@@ -3,7 +3,10 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied
+from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied, SubmitReceiptDenied
+from ..errors.credential_broker import (
+    AccountAuthenticationRequired, CredentialBrokerUnavailable, CredentialClaimDenied,
+)
 from ..errors.generation import (
     InvalidGeneration, GenerationConflict, GenerationUnavailable, GenerationLimitReached, QuoteChanged,
 )
@@ -115,6 +118,10 @@ INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Inte
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
     AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
+    SubmitReceiptDenied: ErrorSpec(status_code=409, code="SUBMIT_RECEIPT_DENIED", message="Receipt not accepted"),
+    CredentialClaimDenied: ErrorSpec(status_code=403, code="CREDENTIAL_CLAIM_DENIED", message="Credential claim denied"),
+    AccountAuthenticationRequired: ErrorSpec(status_code=409, code="ACCOUNT_AUTH_REQUIRED", message="Account authentication required"),
+    CredentialBrokerUnavailable: ErrorSpec(status_code=503, code="CREDENTIAL_UNAVAILABLE", message="Credentials unavailable"),
     SubmitIntentDenied: ErrorSpec(status_code=409, code="SUBMIT_INTENT_DENIED", message="No new submission permission"),
     InvalidCatalogOperation: ErrorSpec(status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"),
     CatalogConflict: ErrorSpec(status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"),
@@ -244,7 +251,7 @@ OUTBOX_MAX_BACKOFF_EXPONENT = 8
 OUTBOX_MAX_BODY_BYTES = 128 * 1024
 OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
 OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
-OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.needs_reconciliation'})
+OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.needs_reconciliation'})
 
 # Claim ownership is durable, but no upstream submit is allowed until intent.
 ATTEMPT_CLAIM_LEASE_SECONDS = 30
@@ -253,3 +260,6 @@ ATTEMPT_INBOX_CONSUMER = 'attempt.submit.v1'
 # A bounded intent lease; expired uncertain submissions are quarantined.
 ATTEMPT_SUBMIT_LEASE_SECONDS = 30
 ATTEMPT_RECOVERY_BATCH_SIZE = 20
+
+# A confirmed task is eligible for its first status check after this delay.
+ATTEMPT_FIRST_POLL_SECONDS = 5

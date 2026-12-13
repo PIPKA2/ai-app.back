@@ -1,13 +1,13 @@
 from uuid import UUID
 
-from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitIntentResponse
+from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitIntentResponse, SubmitReceiptRequest, SubmitReceiptResponse
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.enums.claims import ClaimDisposition
 
-from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied
+from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied, SubmitReceiptDenied
 from ..errors.registry import RegistryError
 from ..types.dataclasses.registry import ServiceIdentity
-from ..types.protocols.attempt_claims import AttemptClaimRepository, SubmitIntentRepository
+from ..types.protocols.attempt_claims import AttemptClaimRepository, SubmitIntentRepository, SubmitReceiptRepository
 from ..types.protocols.credential_broker import LiveLeaseLookup
 
 
@@ -59,3 +59,22 @@ class SubmitIntentService:
         if current != lease:
             raise SubmitIntentDenied()
         return SubmitIntentResponse(external_idempotency_key=key)
+
+
+class SubmitReceiptService:
+    def __init__(self, *, repository: SubmitReceiptRepository, leases: LiveLeaseLookup) -> None:
+        self._repository = repository
+        self._leases = leases
+
+    async def record(self, *, identity: ServiceIdentity, request: SubmitReceiptRequest) -> SubmitReceiptResponse:
+        try:
+            lease = await self._leases.get_live(identity=identity, instance_id=request.instance_id)
+        except RegistryError:
+            raise AttemptClaimUnavailable() from None
+        # Draining workers may still report the result of a previously authorized call.
+        if (lease is None or lease.instance_id != request.instance_id
+                or lease.provider != identity.provider or lease.service_id != identity.id
+                or lease.auth_version != identity.auth_version):
+            raise SubmitReceiptDenied()
+        recorded = await self._repository.record(identity=identity, lease=lease, request=request)
+        return SubmitReceiptResponse(recorded=recorded)

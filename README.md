@@ -303,3 +303,15 @@ lease/identity/fence/manifest mismatch fails closed. A bounded operator command
 reserves or automatically resubmitting. See [internal attempt contract](docs/contracts/submit-intent-v1.md).
 No upstream I/O, credential grant HTTP, external task result persistence or automatic
 consumer startup yet. Reserved-claim recovery and production integration remain open.
+
+### Stage 11 — Submit credential and receipt (part 2)
+
+Control-only API-key credential delivery is tied to an authorized submit intent.
+Confirmed external task IDs transition the generation and attempt to `processing`,
+record the event/outbox and schedule the first poll timestamp atomically. Identical
+receipts are read-only replays under the same valid binding. `SubmitExecutor`
+connects intent, credential delivery, one upstream request and receipt recording;
+only the receipt can be retried. See [submit receipt contract](docs/contracts/submit-receipt-v1.md).
+The executor is not enabled in the consumer until reserved-claim recovery and
+poll scheduling exist. No production KMS or password/OAuth account authentication
+is configured. The default resource factory has no credential key provider.

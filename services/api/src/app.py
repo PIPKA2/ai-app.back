@@ -7,6 +7,7 @@ from .config.application import ApplicationFactory
 from .config.lifespan import ResourceFactory, open_resources
 from .errors.attempt_claims import AttemptClaimError
 from .errors.billing import BillingError
+from .errors.credential_broker import CredentialBrokerError
 from .errors.catalog_admin import CatalogAdminError
 from .errors.generation import GenerationError
 from .errors.identity import IdentityError
@@ -38,6 +39,7 @@ _FACTORY = ApplicationFactory(
         RequestValidationError: validation_error,
         IdentityError: identity_error,
         AttemptClaimError: identity_error,
+        CredentialBrokerError: identity_error,
         BillingError: identity_error,
         CatalogAdminError: identity_error,
         GenerationError: identity_error,

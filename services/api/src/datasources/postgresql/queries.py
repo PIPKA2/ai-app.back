@@ -356,17 +356,18 @@ AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
         AND ma.provider_model_id = a.provider_model_id AND ma.provider_id = a.provider_id
     JOIN generation.account_reservations AS res ON res.attempt_id = a.id
         AND res.account_id = a.account_id
+    JOIN billing.wallet_holds h ON h.generation_id = a.generation_id
     WHERE a.id = :attempt_id AND a.provider_id = :provider_id AND p.slug = :provider
       AND a.worker_service_id = :service_id AND s.enabled
       AND s.auth_version = :auth_version AND a.worker_auth_version = :auth_version
       AND a.worker_instance_id = :instance_id AND a.fence = :fence
-      AND a.lease_expires_at > clock_timestamp() AND res.status = 'held'
+      AND a.lease_expires_at > clock_timestamp() AND res.status = 'held' AND h.status = 'held'
       AND p.enabled AND c.purpose = 'generation' AND c.encryption_alg = 'AES-256-GCM'
       AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
       AND (
         (:phase = 'submit' AND a.status = 'submitting' AND g.status = 'submitting'
          AND a.external_task_id IS NULL AND g.deadline_at > clock_timestamp()
-         AND pa.status = 'active' AND c.status = 'active'
+         AND pa.status = 'active' AND pa.health_status = 'healthy' AND c.status = 'active'
          AND pm.enabled AND cm.enabled AND ma.enabled)
         OR
         (:phase IN ('poll', 'cancel') AND a.status IN ('processing', 'unknown')
@@ -375,7 +376,7 @@ AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
          AND ((:phase = 'poll' AND g.status IN ('processing', 'cancel_requested', 'needs_reconciliation'))
               OR (:phase = 'cancel' AND g.status = 'cancel_requested')))
       )
-    FOR SHARE OF a, g, p, s, pa, c, pm, cm, ma, res
+    FOR SHARE OF a, g, p, s, pa, c, pm, cm, ma, res, h
 """)
 
 
@@ -813,6 +814,46 @@ INTENT_QUARANTINE_ATTEMPT = text('''
 INTENT_QUARANTINE_GENERATION = text('''
     UPDATE generation.generations SET status = 'needs_reconciliation',
         error_code = 'SUBMIT_OUTCOME_UNKNOWN', state_version = state_version + 1,
+        updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
+    RETURNING state_version
+''')
+
+
+# A receipt records an upstream task, not success or a financial settlement.
+# Lock in the same order as intent/recovery. A repeated receipt is read-only.
+RECEIPT_LOCK_GENERATION = text('''
+    SELECT status, state_version FROM generation.generations
+    WHERE id = :generation_id AND status IN ('submitting', 'processing')
+    FOR UPDATE
+''')
+RECEIPT_LOCK_ATTEMPT = text('''
+    SELECT a.status, a.external_task_id FROM generation.generation_attempts a
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN catalog.provider_models r ON r.id = a.provider_model_id
+    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version = r.manifest_version
+    WHERE a.id = :attempt_id AND a.generation_id = :generation_id
+      AND a.provider_id = :provider_id AND p.slug = :provider
+      AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
+      AND s.enabled AND s.auth_version = :auth_version
+      AND a.worker_instance_id = :instance_id AND a.fence = :fence
+      AND a.lease_expires_at > clock_timestamp()
+      AND r.manifest_version = :manifest_version AND d.manifest_digest = :manifest_digest
+      AND a.status IN ('submitting', 'processing')
+    FOR UPDATE OF a FOR SHARE OF s
+''')
+RECEIPT_UPDATE_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = 'processing',
+        external_task_id = :external_task_id, submitted_at = clock_timestamp(),
+        next_poll_at = clock_timestamp() + make_interval(secs => :poll_seconds)
+    WHERE id = :attempt_id AND status = 'submitting' AND fence = :fence
+      AND external_task_id IS NULL AND submitted_at IS NULL
+      AND lease_expires_at > clock_timestamp()
+    RETURNING id
+''')
+RECEIPT_UPDATE_GENERATION = text('''
+    UPDATE generation.generations SET status = 'processing', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
     RETURNING state_version
