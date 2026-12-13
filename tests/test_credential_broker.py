@@ -109,6 +109,8 @@ async def test_draining_worker_can_poll_but_not_submit():
     assert (await broker.issue(identity=identity, claim=claim)).credential_version == 5
     with pytest.raises(CredentialClaimDenied):
         await broker.issue(identity=identity, claim=replace(claim, phase=CredentialPhase.SUBMIT))
+    with pytest.raises(CredentialClaimDenied):
+        await broker.issue(identity=identity, claim=replace(claim, phase=CredentialPhase.MEDIA))
 
 
 @pytest.mark.asyncio

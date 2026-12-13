@@ -20,3 +20,7 @@ class PollClaimDenied(AttemptClaimError):
 
 class PollReceiptDenied(AttemptClaimError):
     pass
+
+
+class MediaClaimDenied(AttemptClaimError):
+    pass

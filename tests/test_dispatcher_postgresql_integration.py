@@ -175,6 +175,21 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (await conn.execute(text("SELECT count(*) FROM generation.poll_observations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 1
                 assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
                 assert (await conn.execute(text("SELECT status FROM generation.account_reservations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 'held'
+            from ai_api.datasources.postgresql.repositories.media import PostgreSQLMediaClaims
+            media = PostgreSQLMediaClaims(sessions=PostgreSQLSessionFactory(engine=engine))
+            media_claims = await asyncio.gather(*(media.claim(identity=service, lease=lease) for lease in leases))
+            assert sum(item is not None for item in media_claims) == 1
+            media_claim = next(item for item in media_claims if item is not None)
+            assert media_claim.fence == next_poll.fence + 1
+            assert media_claim.result_count == 1 and media_claim.external_task_id == receipt.external_task_id
+            media_winner = leases[media_claims.index(media_claim)]
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+            renewed = await media.claim(identity=service, lease=next(lease for lease in leases if lease.instance_id != media_winner.instance_id))
+            assert renewed is not None and renewed.fence == media_claim.fence + 1
+            async with engine.connect() as conn:
+                assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+                assert (await conn.execute(text("SELECT count(*) FROM generation.assets WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 0
             return
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})

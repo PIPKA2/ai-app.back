@@ -6,7 +6,7 @@ from types import MappingProxyType
 from ai_types.enums.polling import PollState
 
 from ..types.dataclasses.polling import PollTransition
-from ..errors.attempt_claims import AttemptClaimUnavailable, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
+from ..errors.attempt_claims import AttemptClaimUnavailable, MediaClaimDenied, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
 from ..errors.credential_broker import (
     AccountAuthenticationRequired, CredentialBrokerUnavailable, CredentialClaimDenied,
 )
@@ -121,6 +121,7 @@ INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Inte
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
     AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
+    MediaClaimDenied: ErrorSpec(status_code=409, code="MEDIA_CLAIM_DENIED", message="Media claim not authorized"),
     PollClaimDenied: ErrorSpec(status_code=409, code="POLL_CLAIM_DENIED", message="Poll claim not authorized"),
     PollReceiptDenied: ErrorSpec(status_code=409, code="POLL_RECEIPT_DENIED", message="Poll receipt not accepted"),
     SubmitReceiptDenied: ErrorSpec(status_code=409, code="SUBMIT_RECEIPT_DENIED", message="Receipt not accepted"),
@@ -271,6 +272,7 @@ ATTEMPT_FIRST_POLL_SECONDS = 5
 
 # Read-only poll leases. No financial settlement on observation.
 POLL_LEASE_SECONDS = 30
+MEDIA_LEASE_SECONDS = 60
 POLL_INTERVAL_SECONDS = 10
 
 POLL_TRANSITIONS = MappingProxyType({

@@ -5,12 +5,13 @@ from ai_types.dtos.v1.attempts import (
     SubmitIntentRequest, SubmitIntentResponse, SubmitCredentialRequest,
     SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse
 from ai_types.dtos.v1.manifest import ProviderManifest
 from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
 from ai_types.enums.claims import ClaimDisposition
 
-from .dtos import AccountResult, CredentialContext, PollResult, SubmitResult
+from .dtos import AccountResult, CredentialContext, DownloadedMedia, PollResult, SubmitResult
 
 
 class ProviderAdapter(Protocol):
@@ -67,3 +68,16 @@ class PollControl(Protocol):
     async def poll_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
 
     async def record_poll(self, request: PollReceiptRequest) -> PollReceiptResponse: ...
+
+
+class MediaControl(Protocol):
+    async def claim_media(self, request: MediaClaimRequest) -> MediaClaimResponse: ...
+
+    async def media_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+
+
+class MediaProviderAdapter(Protocol):
+    async def poll(self, external_task_id: str, credential: CredentialContext) -> PollResult: ...
+
+    async def download_result(self, *, external_task_id: str, output_index: int,
+                              credential: CredentialContext, max_bytes: int) -> DownloadedMedia: ...

@@ -5,10 +5,11 @@ from ...errors.credential_broker import CredentialBrokerUnavailable
 from ...types.dataclasses.credential_broker import CredentialClaim, CredentialGrant
 from ...types.enums.credential_broker import CredentialPhase
 
-from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep, PollServiceDep
+from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep, PollServiceDep, MediaClaimServiceDep
 from .dto import (
     ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse,
     PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse,
+    MediaClaimRequest, MediaClaimResponse,
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 
@@ -81,3 +82,20 @@ async def poll_receipt(body: PollReceiptRequest, identity: ServiceIdentityDep,
     result = await service.record(identity=identity, request=body)
     response.headers['Cache-Control'] = 'no-store'
     return result
+
+
+@router.post('/media-claim')
+async def media_claim(body: MediaClaimRequest, identity: ServiceIdentityDep,
+                      service: MediaClaimServiceDep, response: Response) -> MediaClaimResponse:
+    result = await service.claim(identity=identity, request=body)
+    response.headers['Cache-Control'] = 'no-store'
+    return result
+
+
+@router.post('/media-credentials', response_model=SubmitCredentialResponse)
+async def media_credentials(body: SubmitCredentialRequest, identity: ServiceIdentityDep,
+                            broker: CredentialBrokerDep) -> Response:
+    grant = await broker.issue(identity=identity, claim=CredentialClaim(
+        attempt_id=body.attempt_id, instance_id=body.instance_id, fence=body.fence,
+        phase=CredentialPhase.MEDIA))
+    return _credential_response(grant)

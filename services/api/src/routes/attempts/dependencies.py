@@ -9,6 +9,8 @@ from ...datasources.postgresql.repositories.submit_receipts import PostgreSQLSub
 from ...datasources.postgresql.repositories.credential_broker import PostgreSQLCredentialClaims
 from ...services.credential_broker import CredentialBroker
 from ...services.polling import PollService
+from ...services.media import MediaClaimService
+from ...datasources.postgresql.repositories.media import PostgreSQLMediaClaims
 from ...services.credentials import CredentialCipher
 from ...datasources.redis.repositories.registry import RedisInstanceRegistry
 from ...dependencies.resources import ResourcesDep
@@ -51,4 +53,11 @@ def get_poll_service(resources: ResourcesDep) -> PollService:
 
 PollServiceDep = Annotated[PollService, Depends(get_poll_service)]
 
-__all__ = ['PollServiceDep', 'ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']
+def get_media_service(resources: ResourcesDep) -> MediaClaimService:
+    return MediaClaimService(repository=PostgreSQLMediaClaims(sessions=resources.sessions),
+        leases=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)))
+
+
+MediaClaimServiceDep = Annotated[MediaClaimService, Depends(get_media_service)]
+
+__all__ = ['MediaClaimServiceDep', 'PollServiceDep', 'ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']

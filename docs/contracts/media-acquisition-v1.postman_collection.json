@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Control Media Acquisition v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Disposable environment with a registered ready worker and uploading attempt. Keep service tokens local."
+  },
+  "variable": [
+    {
+      "key": "control_url",
+      "value": "http://localhost:8001"
+    },
+    {
+      "key": "instance_id",
+      "value": ""
+    },
+    {
+      "key": "attempt_id",
+      "value": ""
+    },
+    {
+      "key": "generation_id",
+      "value": ""
+    },
+    {
+      "key": "fence",
+      "value": "2"
+    },
+    {
+      "key": "service_access_token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Claim media",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{service_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{control_url}}/internal/v1/attempts/media-claim",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"instance_id\": \"{{instance_id}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));",
+              "const claim = pm.response.json().claim;",
+              "if (claim) pm.test(\"Expected outputs\", () => pm.expect(claim.result_count).to.be.within(1, 16));",
+              "if (claim) { for (const key of [\"generation_id\", \"attempt_id\", \"instance_id\", \"fence\"]) pm.collectionVariables.set(key, claim[key]); }",
+              "if (!claim) pm.execution.setNextRequest(null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Media credentials",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{service_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{control_url}}/internal/v1/attempts/media-credentials",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"attempt_id\": \"{{attempt_id}}\",\n  \"instance_id\": \"{{instance_id}}\",\n  \"fence\": {{fence}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from ai_provider_sdk.client import BaseProviderClient
 from ai_provider_sdk.errors import ProviderRejected, ProviderUnauthorized
-from ai_provider_sdk.types.dtos import AccountResult, CredentialContext, PollResult, SubmitResult
+from ai_provider_sdk.types.dtos import AccountResult, CredentialContext, DownloadedMedia, PollResult, SubmitResult
 from ai_types.dtos.v1.manifest import ProviderManifest
 from ai_types.dtos.v1.messages import SubmitPayload
 from ai_types.enums import HTTPMethod
@@ -49,6 +49,15 @@ class MockAdapter:
     async def check_account(self, credential: CredentialContext) -> AccountResult:
         return await self._client.request(method=HTTPMethod.GET, path="/v1/account",
                                           response_type=AccountResult, headers=self._headers(credential))
+
+    async def download_result(self, *, external_task_id: str, output_index: int,
+                              credential: CredentialContext, max_bytes: int) -> DownloadedMedia:
+        if output_index != 0:
+            raise ProviderRejected()
+        data, content_type = await self._client.download_media(
+            path=self._path(external_task_id) + '/result', headers=self._headers(credential),
+            max_bytes=max_bytes)
+        return DownloadedMedia(data=data, content_type=content_type)
 
     def manifest(self) -> ProviderManifest:
         return self._manifest

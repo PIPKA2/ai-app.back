@@ -1,3 +1,4 @@
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse
 from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 
 from ai_types.dtos.v1.attempts import (
@@ -5,5 +6,5 @@ from ai_types.dtos.v1.attempts import (
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 
-__all__ = ['PollClaimRequest', 'PollClaimResponse', 'PollReceiptRequest', 'PollReceiptResponse', 'ClaimRequest', 'ClaimResponse', 'SubmitIntentRequest', 'SubmitIntentResponse',
+__all__ = ['MediaClaimRequest', 'MediaClaimResponse', 'PollClaimRequest', 'PollClaimResponse', 'PollReceiptRequest', 'PollReceiptResponse', 'ClaimRequest', 'ClaimResponse', 'SubmitIntentRequest', 'SubmitIntentResponse',
            'SubmitCredentialRequest', 'SubmitCredentialResponse', 'SubmitReceiptRequest', 'SubmitReceiptResponse']

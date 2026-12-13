@@ -370,6 +370,12 @@ AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
          AND pa.status = 'active' AND pa.health_status = 'healthy' AND c.status = 'active'
          AND pm.enabled AND cm.enabled AND ma.enabled)
         OR
+        (:phase = 'media' AND a.status = 'uploading' AND g.status = 'uploading'
+         AND a.media_claimed_at IS NOT NULL AND a.external_task_id IS NOT NULL
+         AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+         AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+                     WHERE obs.attempt_id = a.id AND obs.state = 'succeeded'))
+        OR
         (:phase IN ('poll', 'cancel') AND (:phase <> 'poll' OR a.poll_claimed_at IS NOT NULL) AND a.status IN ('processing', 'unknown')
          AND a.external_task_id IS NOT NULL AND pa.status IN ('active', 'draining')
          AND c.status IN ('active', 'retiring')
@@ -1008,4 +1014,69 @@ RESERVED_RECOVERY_VERSION = text('''
     WHERE id = :generation_id AND status = 'dispatched' AND state_version = :state_version
       AND deadline_at > clock_timestamp()
     RETURNING state_version
+''')
+
+
+MEDIA_LOCK_GENERATION = text('''
+    SELECT g.id FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
+        AND m.manifest_version = pm.manifest_version
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id
+    JOIN generation.account_reservations res ON res.attempt_id = a.id
+    JOIN billing.wallet_holds h ON h.generation_id = g.id
+    WHERE g.status = 'uploading' AND a.status = 'uploading'
+      AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+      AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND res.status = 'held' AND h.status = 'held'
+      AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+          WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
+      AND a.fence < 9223372036854775807
+      AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
+    ORDER BY a.lease_expires_at NULLS FIRST, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
+''')
+MEDIA_LOCK_ATTEMPT = text('''
+    SELECT a.id FROM generation.generation_attempts a
+    JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = a.provider_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
+        AND m.manifest_version = pm.manifest_version
+    JOIN generation.account_reservations res ON res.attempt_id = a.id
+    JOIN billing.wallet_holds h ON h.generation_id = a.generation_id
+    WHERE a.generation_id = :generation_id AND a.status = 'uploading'
+      AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
+      AND s.enabled AND s.auth_version = :auth_version
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+      AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND res.status = 'held' AND h.status = 'held'
+      AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+          WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
+      AND a.fence < 9223372036854775807
+      AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
+    FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
+''')
+MEDIA_BIND_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET worker_service_id = :service_id,
+        worker_auth_version = :auth_version, worker_instance_id = :instance_id,
+        fence = fence + 1, media_claimed_at = clock_timestamp(), poll_claimed_at = NULL,
+        lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
+    WHERE id = :attempt_id AND status = 'uploading' AND external_task_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+          WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded') AND fence < 9223372036854775807
+      AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
+    RETURNING id AS attempt_id, generation_id, account_id, fence, external_task_id,
+        (SELECT obs.result_count FROM generation.poll_observations obs
+         WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded'
+         ORDER BY obs.fence DESC LIMIT 1) AS result_count
 ''')

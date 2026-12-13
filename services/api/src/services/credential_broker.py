@@ -34,7 +34,7 @@ class CredentialBroker:
                 or lease.instance_id != claim.instance_id or lease.auth_version != identity.auth_version
                 or lease.manifest_version != binding.manifest_version
                 or lease.manifest_digest != binding.manifest_digest
-                or (claim.phase == CredentialPhase.SUBMIT and (not lease.ready or lease.draining))):
+                or (claim.phase in (CredentialPhase.SUBMIT, CredentialPhase.MEDIA) and (not lease.ready or lease.draining))):
             raise CredentialClaimDenied()
 
     async def issue(self, *, identity: ServiceIdentity, claim: CredentialClaim) -> CredentialGrant:

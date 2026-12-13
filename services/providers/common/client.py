@@ -6,6 +6,7 @@ from ai_errors.http import RequestError, ResponseError
 from ai_http.base import BaseHTTPClient
 from ai_types.enums import HTTPMethod
 
+from .constants import MEDIA_CONTENT_TYPES, MEDIA_DOWNLOAD_TIMEOUT, MEDIA_MAX_BYTES
 from .errors import (
     ProviderOutcomeUnknown, ProviderRateLimited, ProviderRejected,
     ProviderUnauthorized, ProviderUnavailable,
@@ -40,3 +41,19 @@ class BaseProviderClient:
             return response_type.model_validate_json(response.content)
         except (ValidationError, ValueError):
             raise (ProviderOutcomeUnknown() if mutating else ProviderUnavailable()) from None
+
+    async def download_media(self, *, path: str, headers: dict[str, str],
+                             max_bytes: int = MEDIA_MAX_BYTES) -> tuple[bytes, str]:
+        try:
+            return await self._http.download(path=path, headers=headers, max_bytes=max_bytes,
+                content_types=MEDIA_CONTENT_TYPES, timeout_seconds=MEDIA_DOWNLOAD_TIMEOUT)
+        except RequestError:
+            raise ProviderUnavailable() from None
+        except ResponseError as exc:
+            if exc.status_code in (401, 403):
+                raise ProviderUnauthorized() from None
+            if exc.status_code == 429:
+                raise ProviderRateLimited() from None
+            if exc.status_code in (400, 404, 409, 422):
+                raise ProviderRejected() from None
+            raise ProviderUnavailable() from None

@@ -36,8 +36,17 @@ CONTROL_SUBMIT_RECEIPT = '/internal/v1/attempts/submit-receipt'
 SUBMIT_EXECUTION_BUDGET = 25.0
 SUBMIT_UPSTREAM_TIMEOUT = 10.0
 
+CONTROL_MEDIA_CLAIM = '/internal/v1/attempts/media-claim'
+CONTROL_MEDIA_CREDENTIALS = '/internal/v1/attempts/media-credentials'
+
 CONTROL_POLL_CLAIM = '/internal/v1/attempts/poll-claim'
 CONTROL_POLL_CREDENTIALS = '/internal/v1/attempts/poll-credentials'
 CONTROL_POLL_RECEIPT = '/internal/v1/attempts/poll-receipt'
 POLL_EXECUTION_BUDGET = 25.0
 POLL_UPSTREAM_TIMEOUT = 10.0
+
+# Bounded read-only media acquisition, no arbitrary result URLs.
+MEDIA_MAX_BYTES = 64 * 1024 * 1024
+MEDIA_CONTENT_TYPES = frozenset({'image/png', 'video/mp4'})
+MEDIA_EXECUTION_BUDGET = 50.0
+MEDIA_DOWNLOAD_TIMEOUT = 15.0

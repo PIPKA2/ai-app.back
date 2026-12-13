@@ -1,7 +1,7 @@
 # AI App Backend
 
-Stage 09 (partial): nineteen migration revisions, identity and billing, provider registry and runtime,
-quoted generation admission, audited catalog administration, versioned mock routes and dispatcher reservation.
+Stage 12 (partial): twenty-one migration revisions, identity, billing, provider registry, catalog,
+dispatcher, confirmed outbox, durable submit/poll/media claims and bounded Mock media acquisition.
 Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
 No live provider integrations or PSP payments yet.
 
@@ -336,3 +336,14 @@ original financial reserves. Uncertain `submitting` attempts still quarantine.
 `ai_storage.media.S3MediaStore` stages bounded PNG/MP4 bytes via conditional PUT
 and verifies length, MIME and server SHA-256 using HEAD. It does not fetch URLs,
 register assets or settle billing. See [media staging contract](docs/contracts/media-staging-v1.md).
+
+
+### Stage 12 — Fenced media acquisition (part 2)
+
+Migration 0021 adds independent media claims. Control binds uploading attempts to
+ready authorized workers with a fresh fence, verifies the successful poll count,
+and grants only the pinned API key. The SDK performs read-only bounded acquisition
+from adapter-derived paths; Mock implements PNG/MP4 download. Raw provider URLs,
+redirects, compressed and oversized responses are not followed/accepted. No media
+receipt, asset registration, settlement or automatic runtime yet. See
+[media acquisition contract](docs/contracts/media-acquisition-v1.md).
