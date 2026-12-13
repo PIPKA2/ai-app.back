@@ -7,10 +7,13 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from ai_errors.http import RequestError, ResponseError
 from ai_http.base import BaseHTTPClient
+from ai_types.dtos.v1.attempts import ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse
+from ai_types.dtos.v1.messages import SubmitCommand
+from ai_types.enums.claims import ClaimDisposition
 from ai_types.dtos.v1.registry import InstanceHeartbeat, InstanceLease, RegisterInstance
 
 from .constants import (
-    CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
+    CONTROL_CLAIM, CONTROL_SUBMIT_INTENT, CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
     CONTROL_REGISTER, CONTROL_STATUS_ERRORS, CONTROL_TIMEOUT, CONTROL_UNREGISTER,
 )
 from .errors import ControlUnauthorized, ControlUnavailable
@@ -130,6 +133,23 @@ class ControlClient:
         await self._request(path=CONTROL_UNREGISTER,
                             payload=UnregisterInstance(instance_id=instance_id).model_dump(mode='json'),
                             response_type=None, access=await self._access())
+
+    async def accept(self, *, command: SubmitCommand, instance_id: UUID) -> ClaimDisposition:
+        result = await self._request(path=CONTROL_CLAIM,
+            payload=ClaimRequest(instance_id=instance_id, command=command).model_dump(mode='json'),
+            response_type=ClaimResponse, access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result.disposition
+
+    async def begin_submit(self, request: SubmitIntentRequest) -> SubmitIntentResponse:
+        # No automatic retry: loss of this reply is an ambiguous durable intent.
+        result = await self._request(path=CONTROL_SUBMIT_INTENT,
+            payload=request.model_dump(mode='json'), response_type=SubmitIntentResponse,
+            access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
 
     async def forget(self) -> None:
         async with self._lock:

@@ -26,3 +26,6 @@ COMMAND_EXCHANGE = 'generation.commands.v1'
 COMMAND_MAX_BODY_BYTES = 128 * 1024
 COMMAND_PREFETCH = 4
 COMMAND_GRACEFUL_TIMEOUT = 10.0
+
+CONTROL_CLAIM = '/internal/v1/attempts/claim'
+CONTROL_SUBMIT_INTENT = '/internal/v1/attempts/submit-intent'

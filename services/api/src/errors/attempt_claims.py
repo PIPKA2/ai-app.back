@@ -4,3 +4,7 @@ class AttemptClaimError(Exception):
 
 class AttemptClaimUnavailable(AttemptClaimError):
     pass
+
+
+class SubmitIntentDenied(AttemptClaimError):
+    """No new submission permission was issued."""

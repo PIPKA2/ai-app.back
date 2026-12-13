@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied
 from ..errors.generation import (
     InvalidGeneration, GenerationConflict, GenerationUnavailable, GenerationLimitReached, QuoteChanged,
 )
@@ -113,6 +114,8 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
+    SubmitIntentDenied: ErrorSpec(status_code=409, code="SUBMIT_INTENT_DENIED", message="No new submission permission"),
     InvalidCatalogOperation: ErrorSpec(status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"),
     CatalogConflict: ErrorSpec(status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"),
     CatalogUnavailable: ErrorSpec(status_code=503, code="CATALOG_UNAVAILABLE", message="Catalog unavailable"),
@@ -241,8 +244,12 @@ OUTBOX_MAX_BACKOFF_EXPONENT = 8
 OUTBOX_MAX_BODY_BYTES = 128 * 1024
 OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
 OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
-OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched'})
+OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.needs_reconciliation'})
 
 # Claim ownership is durable, but no upstream submit is allowed until intent.
 ATTEMPT_CLAIM_LEASE_SECONDS = 30
 ATTEMPT_INBOX_CONSUMER = 'attempt.submit.v1'
+
+# A bounded intent lease; expired uncertain submissions are quarantined.
+ATTEMPT_SUBMIT_LEASE_SECONDS = 30
+ATTEMPT_RECOVERY_BATCH_SIZE = 20

@@ -291,6 +291,15 @@ remains unchanged. The internal claim service validates the original outbox
 command and atomically binds the reserved attempt to an authenticated worker
 and records its inbox receipt. No new migration is needed. See
 [consumer and claim contract](docs/contracts/consumer-claims-v1.md).
-The consumer is not started and the internal claim HTTP endpoint is not exposed
-until durable submit intent, lease recovery, credentials and lifecycle wiring
-are implemented. Actual FastStream/RabbitMQ and PostgreSQL tests are opt-in.
+The consumer is not started. See Stage 11 below for the subsequent Control API
+wiring and remaining recovery requirements. Actual FastStream/RabbitMQ and PostgreSQL tests are opt-in.
+
+### Stage 11 — Control handoff and submit intent (part 1)
+
+Control-only claim and one-shot submit-intent endpoints and SDK methods are
+implemented. Intent atomically persists the `submitting` state, event and outbox;
+lease/identity/fence/manifest mismatch fails closed. A bounded operator command
+`ai-recover-intents-once` quarantines expired ambiguous submissions without releasing
+reserves or automatically resubmitting. See [internal attempt contract](docs/contracts/submit-intent-v1.md).
+No upstream I/O, credential grant HTTP, external task result persistence or automatic
+consumer startup yet. Reserved-claim recovery and production integration remain open.

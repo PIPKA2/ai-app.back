@@ -11,6 +11,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
 from ai_api.datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
+from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
+from ai_api.errors.attempt_claims import SubmitIntentDenied
+from ai_types.dtos.v1.attempts import SubmitIntentRequest
 from ai_api.types.dataclasses.registry import ServiceIdentity
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.dtos.v1.registry import InstanceLease
@@ -94,5 +97,23 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             assert owner == (str(winner.instance_id), identity, 'reserved')
             assert (await conn.execute(text("SELECT count(*) FROM integration.inbox WHERE message_id=:id"), {'id': command.message_id})).scalar_one() == 1
         assert await claims.claim(identity=service, lease=leases[-1], command=command) is ClaimDisposition.DUPLICATE
+        intents = PostgreSQLSubmitIntents(sessions=PostgreSQLSessionFactory(engine=engine))
+        intent = SubmitIntentRequest(generation_id=result.generation_id, attempt_id=result.attempt_id,
+                                     instance_id=winner.instance_id, fence=command.fence)
+        permissions = await asyncio.gather(*(intents.begin(identity=service, lease=winner, request=intent)
+                                             for _ in range(10)), return_exceptions=True)
+        assert permissions.count(str(result.attempt_id)) == 1
+        assert sum(isinstance(item, SubmitIntentDenied) for item in permissions) == 9
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+        # Scope assertion to this fixture; a disposable database may contain other expired intents.
+        assert await intents.quarantine_expired(limit=100) >= 1
+        async with engine.connect() as conn:
+            state = (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one()
+            assert state == 'needs_reconciliation'
+            attempt = (await conn.execute(text("SELECT status FROM generation.generation_attempts WHERE id=:id"), {'id': result.attempt_id})).scalar_one()
+            assert attempt == 'unknown'
+            assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+            assert (await conn.execute(text("SELECT status FROM generation.account_reservations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 'held'
     finally:
         await engine.dispose()

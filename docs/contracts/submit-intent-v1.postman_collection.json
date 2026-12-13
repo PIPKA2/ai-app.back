@@ -1,0 +1,142 @@
+{
+  "info": {
+    "name": "Control API / attempt intent v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Disposable environment only. Pre-provision a fresh reserved attempt, live registered worker, matching service session and exact original outbox command. First claim must be claimed; intent is one-shot, so run tests against a new attempt. Do not persist secrets or use production."
+  },
+  "variable": [
+    {
+      "key": "control_url",
+      "value": "http://127.0.0.1:8001",
+      "type": "string"
+    },
+    {
+      "key": "service_access",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "instance_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "submit_command_json",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "generation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "attempt_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fence",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Claim exact durable command",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{control_url}}/internal/v1/attempts/claim",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"instance_id\":\"{{instance_id}}\",\"command\":{{submit_command_json}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Committed claim response\", () => { pm.response.to.have.status(200); pm.expect([\"claimed\", \"duplicate\", \"retry\", \"reject\"]).to.include(pm.response.json().disposition); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "One-shot submit intent",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{control_url}}/internal/v1/attempts/submit-intent",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"generation_id\":\"{{generation_id}}\",\"attempt_id\":\"{{attempt_id}}\",\"instance_id\":\"{{instance_id}}\",\"fence\":{{fence}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"First grant\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().external_idempotency_key).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate intent denied",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{service_access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{control_url}}/internal/v1/attempts/submit-intent",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"generation_id\":\"{{generation_id}}\",\"attempt_id\":\"{{attempt_id}}\",\"instance_id\":\"{{instance_id}}\",\"fence\":{{fence}}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"No second grant\", () => { pm.response.to.have.status(409); pm.expect(pm.response.json().error.code).to.eql(\"SUBMIT_INTENT_DENIED\"); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

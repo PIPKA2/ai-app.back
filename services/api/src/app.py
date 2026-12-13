@@ -5,6 +5,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config.application import ApplicationFactory
 from .config.lifespan import ResourceFactory, open_resources
+from .errors.attempt_claims import AttemptClaimError
 from .errors.billing import BillingError
 from .errors.catalog_admin import CatalogAdminError
 from .errors.generation import GenerationError
@@ -15,6 +16,7 @@ from .errors.provider_accounts import ProviderAccountError
 from .errors.service_auth import ServiceAuthError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
+from .routes.attempts import router as attempts_router
 from .routes.auth import router as auth_router
 from .routes.billing import admin_router as billing_admin_router
 from .routes.billing import router as billing_router
@@ -35,6 +37,7 @@ _FACTORY = ApplicationFactory(
     exception_handlers={
         RequestValidationError: validation_error,
         IdentityError: identity_error,
+        AttemptClaimError: identity_error,
         BillingError: identity_error,
         CatalogAdminError: identity_error,
         GenerationError: identity_error,
@@ -63,7 +66,7 @@ _GATEWAY = ApplicationConfig(
 
 _CONTROL = ApplicationConfig(
     title="AI Generation Control",
-    routers=(internal_router, service_auth_router, registry_router),
+    routers=(internal_router, service_auth_router, registry_router, attempts_router),
 )
 
 

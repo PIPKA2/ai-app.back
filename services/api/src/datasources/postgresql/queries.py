@@ -750,3 +750,70 @@ CLAIM_INSERT_INBOX = text('''
     INSERT INTO integration.inbox (consumer_name, message_id) VALUES (:consumer, :message_id)
     ON CONFLICT (consumer_name, message_id) DO NOTHING RETURNING message_id
 ''')
+
+
+# Intent and recovery always lock generation before attempt, like claim/dispatch.
+INTENT_LOCK_GENERATION = text('''
+    SELECT state_version FROM generation.generations
+    WHERE id = :generation_id AND status = 'dispatched' AND deadline_at > clock_timestamp()
+    FOR UPDATE
+''')
+INTENT_LOCK_ATTEMPT = text('''
+    SELECT a.external_idempotency_key FROM generation.generation_attempts a
+    JOIN catalog.provider_models r ON r.id = a.provider_model_id
+    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version = r.manifest_version
+    JOIN providers.providers p ON p.id = a.provider_id
+    WHERE a.id = :attempt_id AND a.generation_id = :generation_id
+      AND a.provider_id = :provider_id AND p.slug = :provider
+      AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
+      AND a.worker_instance_id = :instance_id AND a.fence = :fence
+      AND a.lease_expires_at > clock_timestamp() AND a.status = 'reserved'
+      AND a.external_task_id IS NULL AND a.submitted_at IS NULL
+      AND r.manifest_version = :manifest_version AND d.manifest_digest = :manifest_digest
+    FOR UPDATE OF a
+''')
+INTENT_UPDATE_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = 'submitting',
+        lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
+    WHERE id = :attempt_id AND status = 'reserved' AND fence = :fence
+      AND lease_expires_at > clock_timestamp() AND submitted_at IS NULL
+    RETURNING id
+''')
+INTENT_UPDATE_GENERATION = text('''
+    UPDATE generation.generations SET status = 'submitting', state_version = state_version + 1,
+        updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'dispatched' AND deadline_at > clock_timestamp()
+      AND state_version = :state_version RETURNING state_version
+''')
+INTENT_EVENT = text('''
+    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
+    VALUES (:id, :generation_id, :attempt_id, :event_type, :state_version, :payload)
+''').bindparams(bindparam('payload', type_=JSONB))
+
+# An expired submit may have reached the upstream. Never release either reserve
+# or resubmit it based on the lease alone. Keep both records in a live state.
+INTENT_EXPIRED_GENERATIONS = text('''
+    SELECT g.id, g.state_version FROM generation.generations g
+    WHERE g.status = 'submitting' AND EXISTS (
+        SELECT 1 FROM generation.generation_attempts a WHERE a.generation_id = g.id
+          AND a.status = 'submitting' AND a.external_task_id IS NULL
+          AND a.lease_expires_at <= clock_timestamp())
+    ORDER BY g.updated_at, g.id LIMIT :limit FOR UPDATE OF g SKIP LOCKED
+''')
+INTENT_EXPIRED_ATTEMPT = text('''
+    SELECT id FROM generation.generation_attempts WHERE generation_id = :generation_id
+      AND status = 'submitting' AND external_task_id IS NULL
+      AND lease_expires_at <= clock_timestamp() FOR UPDATE SKIP LOCKED
+''')
+INTENT_QUARANTINE_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = 'unknown', error_code = 'SUBMIT_OUTCOME_UNKNOWN'
+    WHERE id = :attempt_id AND status = 'submitting' AND external_task_id IS NULL
+      AND lease_expires_at <= clock_timestamp() RETURNING id
+''')
+INTENT_QUARANTINE_GENERATION = text('''
+    UPDATE generation.generations SET status = 'needs_reconciliation',
+        error_code = 'SUBMIT_OUTCOME_UNKNOWN', state_version = state_version + 1,
+        updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
+    RETURNING state_version
+''')

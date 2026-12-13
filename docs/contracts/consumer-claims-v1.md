@@ -68,6 +68,9 @@ endpoint, lifecycle orchestration, ACL provisioning and automatic scheduling
 are not wired by this increment. A receipt may be lost after commit; recovery
 must use the database, not retry an upstream submit blindly.
 
+For the subsequent Control HTTP wiring and submit-intent/recovery increment, see
+[submit-intent-v1.md](submit-intent-v1.md). The production consumer remains off.
+
 ## Verification
 
 `pytest tests/test_command_consumer.py tests/test_attempt_claims.py` exercises
