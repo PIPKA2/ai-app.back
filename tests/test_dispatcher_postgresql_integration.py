@@ -29,8 +29,11 @@ from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv('TEST_BILLING_DATABASE_URL'), reason='disposable PG not configured')
-@pytest.mark.parametrize('confirm_submission', [False, True])
-async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(confirm_submission):
+@pytest.mark.parametrize('confirm_submission, terminal_state', [
+    (False, None), (True, PollState.SUCCEEDED), (True, PollState.FAILED),
+    (True, PollState.CANCELLED), (True, PollState.UNKNOWN),
+])
+async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(confirm_submission, terminal_state):
     engine = create_async_engine(os.environ['TEST_BILLING_DATABASE_URL'])
     repository = DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
     user, wallet, model, price, provider, route, account, credential, identity = (uuid4() for _ in range(9))
@@ -164,12 +167,45 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             assert next_poll is not None and next_poll.fence == poll.fence + 1
             def observation(claim):
                 return PollReceiptRequest(generation_id=claim.generation_id, attempt_id=claim.attempt_id,
-                    instance_id=claim.instance_id, fence=claim.fence, state=PollState.SUCCEEDED, result_count=1)
+                    instance_id=claim.instance_id, fence=claim.fence, state=terminal_state,
+                    result_count=int(terminal_state is PollState.SUCCEEDED))
             with pytest.raises(PollReceiptDenied):
                 await polling.record(identity=service, lease=poll_winner, request=observation(poll))
             observations = await asyncio.gather(*(polling.record(identity=service, lease=new_winner,
                 request=observation(next_poll)) for _ in range(10)))
             assert observations.count(True) == 1 and observations.count(False) == 9
+            if terminal_state is not PollState.SUCCEEDED:
+                from ai_api.datasources.postgresql.uow import SettlementUnitOfWorkFactory
+                from ai_api.services.settlement import SettlementService
+                from ai_api.types.dataclasses.settlement import SettlementCandidate
+                from ai_api.types.enums.generation import GenerationStatus
+                uow = SettlementUnitOfWorkFactory(sessions=PostgreSQLSessionFactory(engine=engine))
+                settlement = SettlementService(uow=uow)
+                candidate = SettlementCandidate(generation_id=result.generation_id, user_id=user,
+                                                status=GenerationStatus.NEEDS_RECONCILIATION)
+                known_failure = terminal_state in (PollState.FAILED, PollState.CANCELLED)
+                async with engine.connect() as conn:
+                    assert (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one() == 'needs_reconciliation'
+                    assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+                # Candidate discovery must exclude unknown provider observations.
+                due = await uow.due(limit=1000)
+                assert (candidate in due) is known_failure
+                releases = await asyncio.gather(*(settlement.release(candidate=candidate) for _ in range(10)))
+                assert releases.count(True) == int(known_failure)
+                assert releases.count(False) == 10 - int(known_failure)
+                async with engine.connect() as conn:
+                    status = terminal_state.value if known_failure else 'needs_reconciliation'
+                    attempt_status = terminal_state.value if known_failure else 'unknown'
+                    assert (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one() == status
+                    assert (await conn.execute(text("SELECT status, actual_cost FROM generation.generation_attempts WHERE id=:id"), {'id': result.attempt_id})).one() == (attempt_status, None)
+                    assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == ('released' if known_failure else 'held')
+                    assert (await conn.execute(text("SELECT available_balance,reserved_balance FROM billing.user_wallets WHERE id=:wallet"), params)).one() == ((30, 270) if known_failure else (0, 300))
+                    assert (await conn.execute(text("SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account"), params)).one() == ((0, 0) if known_failure else (1, Decimal('1.5')))
+                    assert (await conn.execute(text("SELECT status FROM generation.account_reservations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == ('released' if known_failure else 'held')
+                    assert (await conn.execute(text("SELECT count(*) FROM generation.assets WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 0
+                    assert (await conn.execute(text("SELECT count(*) FROM billing.wallet_ledger WHERE generation_id=:id AND entry_type='release'"), {'id': result.generation_id})).scalar_one() == int(known_failure)
+                    assert (await conn.execute(text("SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND event_type IN ('generation.failed','generation.cancelled')"), {'id': result.generation_id})).scalar_one() == int(known_failure)
+                return
             async with engine.connect() as conn:
                 assert (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one() == 'uploading'
                 assert (await conn.execute(text("SELECT count(*) FROM generation.poll_observations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 1

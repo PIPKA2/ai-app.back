@@ -8,6 +8,7 @@ from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from . import queries
 from .repositories.settlement import PostgreSQLSettlement
 from ...types.dataclasses.settlement import SettlementCandidate
+from ...types.enums.generation import GenerationStatus
 from ...types.protocols.settlement import SettlementRepositoryProtocol
 
 from .repositories import (
@@ -59,7 +60,8 @@ class SettlementUnitOfWorkFactory:
     async def due(self, *, limit: int) -> tuple[SettlementCandidate, ...]:
         async with self._sessions.session() as session:
             rows = (await session.execute(queries.SETTLEMENT_DUE, {'limit': limit})).mappings().all()
-            return tuple(SettlementCandidate(**row) for row in rows)
+            return tuple(SettlementCandidate(generation_id=row['generation_id'], user_id=row['user_id'],
+                                             status=GenerationStatus(row['status'])) for row in rows)
 
     @asynccontextmanager
     async def open(self) -> AsyncIterator[tuple[UnitOfWork, SettlementRepositoryProtocol]]:

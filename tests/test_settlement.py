@@ -163,3 +163,118 @@ def test_settlement_configuration_without_redis(monkeypatch):
     assert PostgreSQLCoreConfig.from_env().postgres.host == 'postgres'
     with pytest.raises(ValidationError):
         ResourceConfig.from_env()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['failed', 'cancelled', 'unknown', 'missing', 'replay', 'wrong_error',
+                                  'wrong_generation_error', 'has_success', 'has_receipts', 'nonzero_results',
+                                  'account_conflict', 'generation_conflict'])
+async def test_release_repository(mode):
+    candidate = SettlementCandidate(generation_id=uuid4(), user_id=uuid4(),
+                                    status=GenerationStatus.NEEDS_RECONCILIATION)
+    state = 'cancelled' if mode == 'cancelled' else 'failed'
+    error = f'UPSTREAM_{state.upper()}'
+    attempt = dict(attempt_id=uuid4(), fence=5, account_id=uuid4(), estimated_cost=Decimal('1.5'),
+                   cost_unit='VENDOR', error_code=error, observed_state=state, result_count=0,
+                   has_success=False, has_receipts=False)
+    generation = dict(status='needs_reconciliation', error_code=error)
+    mutations = {
+        'unknown': {'observed_state': 'unknown'},
+        'wrong_error': {'error_code': 'UPSTREAM_STATUS_UNKNOWN'},
+        'has_success': {'has_success': True}, 'has_receipts': {'has_receipts': True},
+        'nonzero_results': {'result_count': 1},
+    }
+    attempt.update(mutations.get(mode, {}))
+    if mode == 'replay':
+        generation['status'] = 'failed'
+    elif mode == 'wrong_generation_error':
+        generation['error_code'] = 'UPSTREAM_STATUS_UNKNOWN'
+    session = AsyncMock()
+    async def execute(statement, params):
+        result = MagicMock()
+        if statement is queries.SETTLEMENT_LOCK_GENERATION:
+            result.mappings.return_value.one_or_none.return_value = generation
+        elif statement is queries.SETTLEMENT_LOCK_FAILED_ATTEMPT:
+            result.mappings.return_value.one_or_none.return_value = None if mode == 'missing' else attempt
+        elif ((statement is queries.SETTLEMENT_RELEASE_ACCOUNT and mode == 'account_conflict')
+              or (statement is queries.SETTLEMENT_FAIL_GENERATION and mode == 'generation_conflict')):
+            result.scalar_one_or_none.return_value = None
+        else:
+            result.scalar_one_or_none.return_value = 7
+        return result
+    session.execute.side_effect = execute
+    repo = PostgreSQLSettlement(session=session)
+    if mode in ('failed', 'cancelled', 'missing', 'replay'):
+        assert await repo.release(candidate=candidate) is (mode in ('failed', 'cancelled'))
+    else:
+        with pytest.raises(BillingConflict):
+            await repo.release(candidate=candidate)
+    statements = [call.args[0] for call in session.execute.await_args_list]
+    assert queries.SETTLEMENT_INSERT_ASSET not in statements
+    if mode in ('failed', 'cancelled'):
+        assert statements == [queries.SETTLEMENT_LOCK_GENERATION, queries.SETTLEMENT_LOCK_FAILED_ATTEMPT,
+            queries.SETTLEMENT_LOCK_ACCOUNT, queries.SETTLEMENT_RELEASE_RESERVATION, queries.SETTLEMENT_RELEASE_ACCOUNT,
+            queries.SETTLEMENT_FAIL_ATTEMPT, queries.SETTLEMENT_FAIL_GENERATION, queries.INTENT_EVENT, queries.DISPATCH_OUTBOX]
+        assert session.execute.await_args_list[-1].args[1]['event_type'] == f'generation.{state}'
+        assert session.execute.await_args_list[-1].args[1]['payload']['status'] == state
+    else:
+        assert queries.DISPATCH_OUTBOX not in statements
+    if mode not in ('failed', 'cancelled', 'account_conflict', 'generation_conflict'):
+        assert queries.SETTLEMENT_RELEASE_RESERVATION not in statements
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['failed', 'cancelled', 'replay', 'ready_output', 'wrong_status', 'ledger_failure', 'prior_settlement'])
+async def test_release_and_terminal_state_share_transaction(mode):
+    candidate = SettlementCandidate(generation_id=uuid4(), user_id=uuid4(),
+                                    status=GenerationStatus.NEEDS_RECONCILIATION)
+    wallet = WalletSnapshot(id=uuid4(), user_id=candidate.user_id, unit='CREDIT', balance=WalletBalance(70, 30), version=1)
+    tx = UnitOfWork(api_keys=AsyncMock(), users=AsyncMock(), wallets=AsyncMock(), subscriptions=AsyncMock(),
+                    provider_accounts=AsyncMock(), ledger=AsyncMock(), holds=AsyncMock(),
+                    generation_charges=AsyncMock(), generations=AsyncMock())
+    tx.wallets.get.return_value = wallet
+    tx.ledger.find.return_value = object() if mode == 'prior_settlement' else None
+    tx.holds.get.return_value = WalletHold(id=uuid4(), wallet_id=wallet.id, user_id=wallet.user_id,
+        generation_id=candidate.generation_id, amount=30, status=HoldStatus.HELD)
+    status = {'cancelled': GenerationStatus.CANCELLED, 'wrong_status': GenerationStatus.NEEDS_RECONCILIATION}.get(mode, GenerationStatus.FAILED)
+    tx.generation_charges.lock.return_value = GenerationCharge(id=candidate.generation_id,
+        user_id=wallet.user_id, quoted_price=30, status=status)
+    tx.generation_charges.has_ready_output.return_value = mode == 'ready_output'
+    if mode == 'ledger_failure':
+        tx.ledger.append.side_effect = SQLAlchemyError('fixture')
+    repository = AsyncMock()
+    async def release(*, candidate):
+        tx.wallets.get.assert_awaited_once_with(candidate.user_id, for_update=True)
+        return mode != 'replay'
+    repository.release.side_effect = release
+    factory = Factory(tx, repository, candidate)
+    service = SettlementService(uow=factory)
+    if mode in ('failed', 'cancelled', 'replay'):
+        assert await service.run_once() == int(mode != 'replay')
+        assert factory.committed
+        if mode != 'replay':
+            entry = tx.ledger.append.await_args.args[0]
+            assert entry.entry_type is LedgerEntryType.RELEASE
+            assert entry.balance == WalletBalance(100, 0)
+            assert entry.operation_key == f'settle:{candidate.generation_id}'
+            assert tx.holds.settle.await_args.args[0].status is HoldStatus.RELEASED
+        else:
+            tx.ledger.append.assert_not_awaited()
+    else:
+        with pytest.raises(BillingUnavailable if mode == 'ledger_failure' else BillingConflict):
+            await service.run_once()
+        assert factory.rolled_back and not factory.committed
+    repository.complete.assert_not_awaited()
+
+
+def test_failure_settlement_requires_current_terminal_observation():
+    from ai_api.config.constants import OUTBOX_EVENT_TYPES
+    for query in (queries.SETTLEMENT_DUE, queries.SETTLEMENT_LOCK_FAILED_ATTEMPT):
+        sql = str(query)
+        assert 'obs.fence = a.fence' in sql
+        assert "obs.state IN ('failed', 'cancelled')" in sql
+        assert 'obs.result_count = 0' in sql
+        assert 'a.external_task_id IS NOT NULL' in sql
+        assert 'a.submitted_at IS NOT NULL' in sql
+    assert {'generation.failed', 'generation.cancelled'} <= OUTBOX_EVENT_TYPES
+    assert 'actual_cost' not in str(queries.SETTLEMENT_FAIL_ATTEMPT)

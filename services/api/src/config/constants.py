@@ -257,7 +257,7 @@ OUTBOX_MAX_BACKOFF_EXPONENT = 8
 OUTBOX_MAX_BODY_BYTES = 128 * 1024
 OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
 OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
-OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.uploading', 'generation.needs_reconciliation', 'generation.completed'})
+OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.uploading', 'generation.needs_reconciliation', 'generation.completed', 'generation.failed', 'generation.cancelled'})
 
 # Claim ownership is durable, but no upstream submit is allowed until intent.
 ATTEMPT_CLAIM_LEASE_SECONDS = 30
@@ -293,3 +293,9 @@ MEDIA_OPERATION_CONTENT_TYPES = MappingProxyType({
 SETTLEMENT_BATCH_SIZE = 20
 SETTLEMENT_MAX_OUTPUTS = 16
 SETTLEMENT_MAX_BYTES = 64 * 1024 * 1024
+
+
+SETTLEMENT_FAILURE_STATES = MappingProxyType({
+    PollState.FAILED: GenerationStatus.FAILED,
+    PollState.CANCELLED: GenerationStatus.CANCELLED,
+})

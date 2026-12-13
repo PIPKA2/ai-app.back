@@ -1,4 +1,4 @@
-# Successful generation settlement v1
+# Generation settlement v1
 
 Internal operator-only PostgreSQL transaction. No public or worker settlement endpoint.
 
@@ -8,8 +8,8 @@ uv run --package ai-api ai-settle-once
 
 The command reads `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_CORE_USER`, and
 `POSTGRES_CORE_PASSWORD` from the existing infrastructure environment. It needs no
-Redis, RabbitMQ, provider credentials or S3 connection. It considers up to 20
-uploading generations per invocation and commits one transaction per candidate.
+Redis, RabbitMQ, provider credentials or S3 connection. It considers up to 20 eligible successful or terminal-failure generations per
+invocation and commits one transaction per candidate (`settled=N`).
 
 ## Preconditions and transaction
 
@@ -34,13 +34,35 @@ core settlement. The provider's last balance observation is invalidated on relea
 new dispatch must wait for a fresh trusted balance. Estimated cost is not copied
 into actual cost, and no external credit refund is asserted.
 
+## Confirmed failed or cancelled generation
+
+The same command can release a user hold for a `needs_reconciliation` generation
+with a live `unknown` attempt only when the known, submitted external task has
+an immutable current-fence poll observation of `failed` or `cancelled` with zero
+results. The attempt and generation error codes must agree with that observation.
+Any previous successful observation or media receipt for this generation blocks
+release; WalletService also rejects an existing ready output. A lost submit
+response, a timeout, missing or stale observations and `unknown` provider status
+are not evidence of failure and remain held. The worker reports normalized states;
+real provider adapters must map only definitive terminal statuses to FAILED or
+CANCELLED, never transport errors or ambiguous statuses.
+
+The same wallet-first transaction locks the generation and attempt, revalidates
+evidence, releases the held account reservation and slot, invalidates the account
+balance observation, marks the attempt and generation `failed` or `cancelled`,
+records a terminal event and outbox entry, and uses WalletService.release to
+return the original quoted user credits. No assets are created and no actual
+provider spend or refund is inferred. The same `settle:{generation_id}` ledger key
+excludes a second release or a conflicting capture; failures roll back all changes.
+No new migration is required.
+
 ## Limits and recovery
 
 A missing or invalid receipt cannot be used to capture a hold. Inconsistent
 receipts or financial state stop the current invocation with a nonzero exit code;
 previous individually committed candidates remain complete. Operator investigation
-is necessary for inconsistent rows. No automatic release for unknown/failed
-provider results is introduced. No public asset download URL, worker-to-core media
+is necessary for inconsistent rows. No automatic release for unknown provider results, queued expiry, user-requested
+cancellation without a definitive upstream result, or contradictory evidence is introduced. No public asset download URL, worker-to-core media
 transport, S3 orphan cleanup, or production scheduler is introduced. No schema
 change is needed; existing migration 0022 provides the receipts.
 
@@ -50,4 +72,5 @@ change is needed; existing migration 0022 provides the receipts.
 replays and rollback through mocked session/UoW boundaries. The opt-in
 `tests/test_dispatcher_postgresql_integration.py` scenario exercises concurrent
 completion and a single capture on disposable migrated PostgreSQL using fixture
-receipts (not live S3 uploads). Configure `TEST_BILLING_DATABASE_URL` to run it.
+receipts (not live S3 uploads), and concurrent release for failed/cancelled
+observations versus retained holds for unknown outcomes. Configure `TEST_BILLING_DATABASE_URL` to run it.

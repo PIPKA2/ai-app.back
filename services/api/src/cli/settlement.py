@@ -20,4 +20,4 @@ def main() -> None:
         count = asyncio.run(settle_once())
     except Exception:
         raise SystemExit('Settlement stopped; failed transaction rolled back') from None
-    print(f'completed={count}')
+    print(f'settled={count}')

@@ -369,3 +369,15 @@ receipts prevent a new media claim; expired worker leases do not prevent trusted
 settlement. See [settlement contract](docs/contracts/settlement-v1.md).
 Failure/cancellation release, public download URLs, media transport, automatic
 runtime and live infrastructure acceptance remain open.
+
+
+### Stage 12 — Confirmed failure settlement (part 5)
+
+`ai-settle-once` also settles explicit current-fence failed/cancelled poll
+observations for known external tasks with zero results. The same wallet-first
+transaction releases the original user hold and provider account reservation,
+invalidates balance freshness, and records terminal state/events. Unknown
+outcomes, missing observations and contradictory success evidence retain holds.
+No automatic upstream refund is inferred. See [settlement contract](docs/contracts/settlement-v1.md).
+Public assets, media transport, queued expiry, cancellation requests, automatic
+runtime and live infrastructure acceptance remain open.

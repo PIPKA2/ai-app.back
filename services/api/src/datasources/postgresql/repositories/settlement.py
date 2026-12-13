@@ -4,7 +4,10 @@ from ai_storage.keys import MediaFormat, output_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
-from ....config.constants import MEDIA_OPERATION_CONTENT_TYPES, SETTLEMENT_MAX_BYTES, SETTLEMENT_MAX_OUTPUTS
+from ....config.constants import (
+    MEDIA_OPERATION_CONTENT_TYPES, POLL_TRANSITIONS, SETTLEMENT_FAILURE_STATES,
+    SETTLEMENT_MAX_BYTES, SETTLEMENT_MAX_OUTPUTS,
+)
 from ....errors.billing import BillingConflict
 from ....types.dataclasses.settlement import SettlementCandidate
 from .. import queries
@@ -56,4 +59,32 @@ class PostgreSQLSettlement:
             raise BillingConflict()
         await append_attempt_event(self._session, params=params, version=version,
                                    event_type='generation.completed', status='completed')
+        return True
+
+    async def release(self, *, candidate: SettlementCandidate) -> bool:
+        # An unknown submission is not evidence of failure. Require a current,
+        # explicit terminal observation of a known external task instead.
+        params = {'generation_id': candidate.generation_id, 'user_id': candidate.user_id}
+        generation = (await self._session.execute(queries.SETTLEMENT_LOCK_GENERATION, params)).mappings().one_or_none()
+        if generation is None or generation['status'] != 'needs_reconciliation':
+            return False
+        attempt = (await self._session.execute(queries.SETTLEMENT_LOCK_FAILED_ATTEMPT, params)).mappings().one_or_none()
+        if attempt is None:
+            return False
+        state = attempt['observed_state']
+        terminal = SETTLEMENT_FAILURE_STATES.get(state)
+        if (terminal is None or attempt['result_count'] != 0 or attempt['has_success']
+                or attempt['has_receipts'] or attempt['error_code'] != POLL_TRANSITIONS[state].error_code
+                or generation['error_code'] != attempt['error_code']):
+            raise BillingConflict()
+        params.update(attempt, terminal_status=terminal.value)
+        await self._require(queries.SETTLEMENT_LOCK_ACCOUNT, params)
+        await self._require(queries.SETTLEMENT_RELEASE_RESERVATION, params)
+        await self._require(queries.SETTLEMENT_RELEASE_ACCOUNT, params)
+        await self._require(queries.SETTLEMENT_FAIL_ATTEMPT, params)
+        version = (await self._session.execute(queries.SETTLEMENT_FAIL_GENERATION, params)).scalar_one_or_none()
+        if version is None:
+            raise BillingConflict()
+        await append_attempt_event(self._session, params=params, version=version,
+                                   event_type=f'generation.{terminal.value}', status=terminal.value)
         return True

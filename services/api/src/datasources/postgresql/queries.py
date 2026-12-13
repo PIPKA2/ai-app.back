@@ -1129,15 +1129,20 @@ MEDIA_STAGE_INSERT = text('''
 
 # A complete immutable receipt batch is durable evidence; no live worker is required.
 SETTLEMENT_DUE = text('''
-    SELECT g.id AS generation_id, g.user_id FROM generation.generations g
+    SELECT g.id AS generation_id, g.user_id, g.status FROM generation.generations g
     JOIN generation.generation_attempts a ON a.generation_id = g.id
-    WHERE g.status = 'uploading' AND a.status = 'uploading'
+    WHERE (g.status = 'uploading' AND a.status = 'uploading'
       AND EXISTS (SELECT 1 FROM generation.media_receipts mr
-          WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
+          WHERE mr.attempt_id = a.id AND mr.fence = a.fence))
+      OR (g.status = 'needs_reconciliation' AND a.status = 'unknown'
+          AND a.external_task_id IS NOT NULL AND a.submitted_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+              WHERE obs.attempt_id = a.id AND obs.fence = a.fence
+                AND obs.state IN ('failed', 'cancelled') AND obs.result_count = 0))
     ORDER BY g.updated_at, g.id LIMIT :limit
 ''')
 SETTLEMENT_LOCK_GENERATION = text('''
-    SELECT status, operation FROM generation.generations
+    SELECT status, operation, error_code FROM generation.generations
     WHERE id = :generation_id AND user_id = :user_id FOR UPDATE
 ''')
 SETTLEMENT_LOCK_ATTEMPT = text('''
@@ -1189,4 +1194,33 @@ SETTLEMENT_FINISH_GENERATION = text('''
         updated_at = clock_timestamp(), state_version = state_version + 1
     WHERE id = :generation_id AND user_id = :user_id AND status = 'uploading'
     RETURNING state_version
+''')
+
+SETTLEMENT_LOCK_FAILED_ATTEMPT = text('''
+    SELECT a.id AS attempt_id, a.fence, a.account_id, a.estimated_cost, a.cost_unit,
+        a.error_code, obs.state AS observed_state, obs.result_count,
+        EXISTS (SELECT 1 FROM generation.poll_observations previous
+            JOIN generation.generation_attempts prior ON prior.id = previous.attempt_id
+            WHERE prior.generation_id = a.generation_id AND previous.state = 'succeeded') AS has_success,
+        EXISTS (SELECT 1 FROM generation.media_receipts mr
+            WHERE mr.generation_id = a.generation_id) AS has_receipts
+    FROM generation.generation_attempts a
+    JOIN generation.poll_observations obs ON obs.attempt_id = a.id AND obs.fence = a.fence
+    WHERE a.generation_id = :generation_id AND a.status = 'unknown'
+      AND a.external_task_id IS NOT NULL AND a.submitted_at IS NOT NULL
+      AND obs.state IN ('failed', 'cancelled') AND obs.result_count = 0
+    FOR UPDATE OF a
+''')
+SETTLEMENT_FAIL_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = :terminal_status,
+        finished_at = clock_timestamp(), lease_expires_at = NULL, next_poll_at = NULL,
+        poll_claimed_at = NULL
+    WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
+      AND status = 'unknown' AND error_code = :error_code RETURNING id
+''')
+SETTLEMENT_FAIL_GENERATION = text('''
+    UPDATE generation.generations SET status = :terminal_status, finished_at = clock_timestamp(),
+        updated_at = clock_timestamp(), state_version = state_version + 1
+    WHERE id = :generation_id AND user_id = :user_id AND status = 'needs_reconciliation'
+      AND error_code = :error_code RETURNING state_version
 ''')
