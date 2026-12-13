@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "ai-config",
+    "httpx>=0.28,<1",
     "argon2-cffi>=23.1,<26",
     "anyio>=4.8,<5",
     "email-validator>=2.2,<3",
@@ -34,7 +35,7 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 package-dir = {ai_api = "src"}
 packages = [
-    "ai_api", "ai_api.dependencies", "ai_api.cli", "ai_api.config", "ai_api.handlers",
+    "ai_api", "ai_api.clients", "ai_api.types.dtos", "ai_api.dependencies", "ai_api.cli", "ai_api.config", "ai_api.handlers",
     "ai_api.middleware", "ai_api.routes", "ai_api.routes.auth", "ai_api.routes.billing", "ai_api.routes.subscriptions",
     "ai_api.errors", "ai_api.types.enums", "ai_api.routes.health",
     "ai_api.datasources", "ai_api.datasources.postgresql", "ai_api.datasources.postgresql.models",

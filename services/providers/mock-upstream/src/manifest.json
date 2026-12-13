@@ -1,0 +1,71 @@
+{
+  "provider": "mock",
+  "protocol_version": 1,
+  "manifest_version": 1,
+  "models": [
+    {
+      "external_model_id": "mock-text-to-image",
+      "operation": "text-to-image",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_ref"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "result_refs"
+        ]
+      },
+      "supports_cancel": true,
+      "supports_idempotency": true
+    },
+    {
+      "external_model_id": "mock-text-to-video",
+      "operation": "text-to-video",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_ref"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "result_refs"
+        ]
+      },
+      "supports_cancel": true,
+      "supports_idempotency": true
+    }
+  ]
+}

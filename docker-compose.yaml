@@ -160,6 +160,10 @@ services:
       context: .
       dockerfile: services/providers/mock-upstream/Dockerfile
     networks: [generation-network]
+    environment:
+      MOCK_API_KEY: ${MOCK_API_KEY:-local-test-fixture-only}
+      MOCK_JOB_DB: /var/lib/mock/jobs.sqlite3
+    volumes: [mock-jobs:/var/lib/mock]
     ports: ['127.0.0.1:8002:8000']
 networks:
   data:
@@ -175,3 +179,4 @@ volumes:
   rabbit-data:
   clickhouse-data:
   media-data:
+  mock-jobs:

@@ -175,3 +175,8 @@ state and expiry-aware entitlements are implemented. External payment-provider
 subscriptions are protected from manual mutation. Paid renewal, the expiry
 worker, real PostgreSQL/Redis acceptance and entitlement enforcement in generation
 creation are not yet complete.
+
+### Stage 05: Provider SDK and Apphud preparation
+
+- Test-only HTTP mock adapter and persistent SQLite upstream with idempotent submit, poll, cancel and valid PNG/MP4 fixtures. No real provider traffic.
+- Apphud Customers API read-only integration foundation; local versioned product mappings (migration 0014). See `docs/adr/0010-apphud-subscriptions.md`. No webhook endpoint or paid entitlement writer enabled yet.
