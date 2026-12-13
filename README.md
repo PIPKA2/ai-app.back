@@ -180,3 +180,9 @@ creation are not yet complete.
 
 - Test-only HTTP mock adapter and persistent SQLite upstream with idempotent submit, poll, cancel and valid PNG/MP4 fixtures. No real provider traffic.
 - Apphud Customers API read-only integration foundation; local versioned product mappings (migration 0014). See `docs/adr/0010-apphud-subscriptions.md`. No webhook endpoint or paid entitlement writer enabled yet.
+
+Application composition now uses `ApplicationFactory` in `config/application.py`
+and immutable `ApplicationConfig` router tuples. The shared middleware and
+exception handler mapping are registered once in `app.py`; every Gateway or
+Control instance receives its own lifespan resource scope and DI overrides.
+No connections are stored on a shared factory or in `app.state`.

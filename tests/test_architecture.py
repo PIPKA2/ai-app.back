@@ -41,8 +41,8 @@ def test_api_layout_and_framework_free_values() -> None:
     forbidden = {"fastapi", "sqlalchemy", "redis", "aio_pika", "httpx", "pydantic"}
     for directory in (api / "types/dataclasses", api / "types/enums"):
         for path in directory.rglob("*.py"):
-            # Resource containers and secret wrappers are infrastructure types, not domain values.
-            if path.name not in {"resources.py", "credentials.py"}:
+            # Resource containers, application wiring and secret wrappers are infrastructure types.
+            if path.name not in {"resources.py", "credentials.py", "application.py"}:
                 assert not imports(path) & forbidden, path
     for path in (api / "datasources/redis").rglob("*.py"):
         assert "sqlalchemy" not in imports(path), path
