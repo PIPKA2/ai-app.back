@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
 from ai_api.datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
 from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
+from ai_api.datasources.postgresql.repositories.reserved_recovery import PostgreSQLReservedRecovery
 from ai_api.errors.attempt_claims import SubmitIntentDenied
 from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitReceiptRequest
 from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
@@ -104,6 +105,28 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             assert (await conn.execute(text("SELECT count(*) FROM integration.inbox WHERE message_id=:id"), {'id': command.message_id})).scalar_one() == 1
         assert await claims.claim(identity=service, lease=leases[-1], command=command) is ClaimDisposition.DUPLICATE
         intents = PostgreSQLSubmitIntents(sessions=PostgreSQLSessionFactory(engine=engine))
+        intent = SubmitIntentRequest(generation_id=result.generation_id, attempt_id=result.attempt_id,
+                                     instance_id=winner.instance_id, fence=command.fence)
+        # The winner crashed before durable submit intent. Recovery must not
+        # create a second attempt, release either hold or grant the old fence.
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+        recovery = PostgreSQLReservedRecovery(sessions=PostgreSQLSessionFactory(engine=engine))
+        await asyncio.gather(*(recovery.recover_expired(limit=100) for _ in range(10)))
+        with pytest.raises(SubmitIntentDenied):
+            await intents.begin(identity=service, lease=winner, request=intent)
+        async with engine.connect() as conn:
+            recovered = (await conn.execute(text("SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND event_type='attempt.submit' AND (payload->>'fence')::bigint=2"), {'id': result.generation_id})).scalar_one()
+            assert (await conn.execute(text("SELECT count(*) FROM generation.generation_attempts WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 1
+            assert (await conn.execute(text("SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account"), params)).one() == (1, Decimal('1.5'))
+            assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+        assert await claims.claim(identity=service, lease=winner, command=command) is ClaimDisposition.DUPLICATE
+        original_command = command
+        command = SubmitCommand.model_validate(recovered)
+        assert command.attempt_id == original_command.attempt_id and command.message_id != original_command.message_id
+        assert command.fence == original_command.fence + 1
+        winner = next(lease for lease in leases if lease.instance_id != winner.instance_id)
+        assert await claims.claim(identity=service, lease=winner, command=command) is ClaimDisposition.CLAIMED
         intent = SubmitIntentRequest(generation_id=result.generation_id, attempt_id=result.attempt_id,
                                      instance_id=winner.instance_id, fence=command.fence)
         permissions = await asyncio.gather(*(intents.begin(identity=service, lease=winner, request=intent)

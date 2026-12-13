@@ -327,3 +327,12 @@ financial settlement. Neither hold is released or captured. No upstream URLs
 or error bodies are persisted. See [polling contract](docs/contracts/polling-v1.md).
 The SDK exposes `PollExecutor.run_once`; the automatic worker loop, reserved
 claim recovery, verified media upload and settlement are still pending.
+
+### Stage 12 — Reserved claim recovery and media staging (part 1)
+
+The existing recovery CLI now safely reissues expired claimed `reserved`
+attempts within deadline, with a fresh fence and outbox message, retaining the
+original financial reserves. Uncertain `submitting` attempts still quarantine.
+`ai_storage.media.S3MediaStore` stages bounded PNG/MP4 bytes via conditional PUT
+and verifies length, MIME and server SHA-256 using HEAD. It does not fetch URLs,
+register assets or settle billing. See [media staging contract](docs/contracts/media-staging-v1.md).

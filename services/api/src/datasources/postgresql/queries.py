@@ -963,3 +963,49 @@ POLL_FINISH_GENERATION = text('''
     WHERE id = :generation_id AND status = 'processing' AND state_version = :state_version
     RETURNING state_version
 ''')
+
+
+# A reserved attempt has never received submit permission. Reissue its command
+# with a new fence/message ID, retaining the original account and wallet holds.
+RESERVED_RECOVERY_GENERATIONS = text('''
+    SELECT g.id, g.state_version FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    WHERE g.status = 'dispatched' AND g.deadline_at > clock_timestamp()
+      AND a.status = 'reserved' AND a.worker_service_id IS NOT NULL
+      AND a.lease_expires_at <= clock_timestamp() AND a.external_task_id IS NULL
+      AND a.submitted_at IS NULL AND a.fence < 9223372036854775807
+    ORDER BY a.lease_expires_at, g.id LIMIT :limit FOR UPDATE OF g SKIP LOCKED
+''')
+RESERVED_RECOVERY_ATTEMPT = text('''
+    SELECT a.id, a.account_id, a.fence, p.slug AS provider, a.operation,
+           pm.external_model_id, g.request_payload
+    FROM generation.generation_attempts a
+    JOIN generation.generations g ON g.id = a.generation_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN generation.account_reservations r ON r.attempt_id = a.id AND r.account_id = a.account_id
+    JOIN billing.wallet_holds h ON h.generation_id = g.id
+    WHERE a.generation_id = :generation_id AND g.status = 'dispatched'
+      AND g.deadline_at > clock_timestamp() AND a.status = 'reserved'
+      AND a.worker_service_id IS NOT NULL AND a.lease_expires_at <= clock_timestamp()
+      AND a.external_task_id IS NULL AND a.submitted_at IS NULL
+      AND a.fence < 9223372036854775807 AND r.status = 'held' AND h.status = 'held'
+    FOR UPDATE OF a FOR SHARE OF r, h
+''')
+RESERVED_RECOVERY_RESET = text('''
+    UPDATE generation.generation_attempts SET fence = fence + 1,
+        worker_service_id = NULL, worker_auth_version = NULL,
+        worker_instance_id = NULL, lease_expires_at = NULL
+    WHERE id = :attempt_id AND generation_id = :generation_id AND status = 'reserved'
+      AND worker_service_id IS NOT NULL AND lease_expires_at <= clock_timestamp()
+      AND external_task_id IS NULL AND submitted_at IS NULL AND fence = :fence
+      AND fence < 9223372036854775807
+    RETURNING fence
+''')
+RESERVED_RECOVERY_VERSION = text('''
+    UPDATE generation.generations SET state_version = state_version + 1,
+        updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'dispatched' AND state_version = :state_version
+      AND deadline_at > clock_timestamp()
+    RETURNING state_version
+''')

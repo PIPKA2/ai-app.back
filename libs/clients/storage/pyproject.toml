@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = {ai_storage = "."}
-packages = ["ai_storage"]
+packages = ["ai_storage", "ai_storage.types", "ai_storage.types.dataclasses"]
 
 [tool.setuptools.package-data]
 ai_storage = ["py.typed"]
