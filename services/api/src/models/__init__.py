@@ -6,6 +6,11 @@ from .identity import (
     UserLimitModel,
 )
 
+from .providers import (
+    AccountModelAccess, CanonicalModel, ProviderAccountModel, ProviderModel, ProviderRouteModel,
+)
+from .subscriptions import SubscriptionEventModel, SubscriptionPlanModel, UserSubscriptionModel
+
 
 __all__: list[str] = [
     "UserAccountModel",
@@ -13,4 +18,12 @@ __all__: list[str] = [
     "UserAuthEventModel",
     "UserLimitModel",
     "WalletModel",
+    "AccountModelAccess",
+    "CanonicalModel",
+    "ProviderAccountModel",
+    "ProviderModel",
+    "ProviderRouteModel",
+    "SubscriptionEventModel",
+    "SubscriptionPlanModel",
+    "UserSubscriptionModel",
 ]

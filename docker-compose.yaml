@@ -131,6 +131,29 @@ services:
       S3_ACCESS_KEY: ai_bootstrap
       S3_SECRET_KEY: ${S3_SECRET_KEY:?runtime bootstrap required}
     networks: [data]
+  clickhouse-migrate:
+    profiles: [migration]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    command: [/app/.venv/bin/python, -m, ai_infra.clickhouse_migrate]
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ai_analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?runtime bootstrap required}
+    networks: [data]
+  storage-init:
+    profiles: [migration]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    command: [/app/.venv/bin/python, -m, ai_infra.storage]
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ai_bootstrap
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?runtime bootstrap required}
+      S3_MEDIA_BUCKET: user-generations
+    networks: [data]
   mock-upstream:
     profiles: [test]
     build:

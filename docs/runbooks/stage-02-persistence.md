@@ -19,14 +19,18 @@ create tables, delete audit rows or update audit rows. Test rollback and
 concurrent wallet operations against real PostgreSQL in later gates, not SQLite.
 `alembic downgrade` here drops data; do not use for normal production rollback.
 
-Delivered: revisions 0001–0009 covering identity, wallet, catalog, providers,
-security, generation, holds/ledger, outbox/inbox and operational accounting facts.
+Delivered: revisions 0001–0010 covering identity, wallet, catalog, providers,
+security, generation, holds/ledger, outbox/inbox, operational accounting facts, subscriptions and asset metadata.
 Composite constraints bind attempts to the same model/operation/provider and
 credential account, assets to the owner, and holds/ledger to the wallet owner.
-Identity/wallet ORM models, read/lock repositories, UoW factory, typed dependency
+Identity/wallet, provider/catalog and subscription ORM models, read/lock repositories, UoW factory, typed dependency
 and separate migration entrypoint remain. Offline upgrade/downgrade SQL and mock
 tests are not proof PostgreSQL constraints/permissions work.
 
 Pending: remaining ORM models/repositories, real PG integration, auxiliary
 notification/retention policy, and credential encryption. Stage 02 acceptance remains open; stage 03 should not
 be marked started until the schema gate is satisfied.
+
+Storage and telemetry foundation: `make storage-init` creates the local private
+media bucket; `make clickhouse-migrate` applies generation/worker event DDL.
+See ADR 0007 for ownership and remaining work.

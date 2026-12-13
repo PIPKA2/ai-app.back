@@ -28,3 +28,11 @@ migrate:
 	docker compose --env-file /dev/null --profile migration run --rm --build migrate
 migration-sql:
 	uv run --locked --package ai-api alembic -c services/api/alembic.ini upgrade head --sql
+
+.PHONY: storage-init
+storage-init:
+	docker compose --env-file /dev/null --profile migration run --rm --build storage-init
+
+.PHONY: clickhouse-migrate
+clickhouse-migrate:
+	docker compose --env-file /dev/null --profile migration run --rm --build clickhouse-migrate

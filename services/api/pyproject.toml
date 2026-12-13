@@ -5,6 +5,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "ai-config",
     "alembic>=1.14,<2",
+    "cryptography>=44,<48",
     "ai-types",
     "ai-postgresql",
     "ai-redis",
@@ -32,7 +33,7 @@ packages = [
     "ai_api", "ai_api.cli", "ai_api.config", "ai_api.handlers",
     "ai_api.middleware", "ai_api.routes", "ai_api.domain",
     "ai_api.domain.billing", "ai_api.domain.generation", "ai_api.domain.identity",
-    "ai_api.models", "ai_api.repositories",
+    "ai_api.models", "ai_api.repositories", "ai_api.domain.subscriptions",
 ]
 
 [tool.setuptools.package-data]
