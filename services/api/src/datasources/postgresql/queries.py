@@ -1080,3 +1080,45 @@ MEDIA_BIND_ATTEMPT = text('''
          WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded'
          ORDER BY obs.fence DESC LIMIT 1) AS result_count
 ''')
+
+
+MEDIA_STAGE_LOCK_GENERATION = text('''
+    SELECT id FROM generation.generations WHERE id = :generation_id
+        AND status = 'uploading' FOR UPDATE
+''')
+MEDIA_STAGE_BINDING = text('''
+    SELECT g.user_id, g.operation, (SELECT obs.result_count FROM generation.poll_observations obs
+        WHERE obs.attempt_id = a.id AND obs.state = 'succeeded' ORDER BY obs.fence DESC LIMIT 1) AS result_count
+    FROM generation.generation_attempts a
+    JOIN generation.generations g ON g.id = a.generation_id
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id AND m.manifest_version = pm.manifest_version
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id
+    JOIN generation.account_reservations r ON r.attempt_id = a.id AND r.account_id = a.account_id
+    JOIN billing.wallet_holds h ON h.generation_id = g.id
+    WHERE g.id = :generation_id AND a.id = :attempt_id AND g.status = 'uploading' AND a.status = 'uploading'
+      AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
+      AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
+      AND s.enabled AND s.auth_version = :auth_version AND a.worker_instance_id = :instance_id
+      AND a.fence = :fence AND a.media_claimed_at IS NOT NULL AND a.external_task_id IS NOT NULL
+      AND a.lease_expires_at > clock_timestamp()
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+      AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND r.status = 'held' AND h.status = 'held'
+    FOR UPDATE OF a FOR SHARE OF s, p, pm, pa, c, r, h
+''')
+MEDIA_STAGE_RECEIPTS = text('''
+    SELECT output_index, object_key, content_type, byte_size, sha256 FROM generation.media_receipts
+    WHERE attempt_id = :attempt_id AND fence = :fence ORDER BY output_index
+''')
+MEDIA_STAGE_INSERT = text('''
+    INSERT INTO generation.media_receipts (attempt_id, generation_id, user_id, fence,
+        output_index, object_key, content_type, byte_size, sha256)
+    VALUES (:attempt_id, :generation_id, :user_id, :fence,
+        :output_index, :object_key, :content_type, :byte_size, :sha256)
+''')

@@ -282,3 +282,9 @@ POLL_TRANSITIONS = MappingProxyType({
     PollState.CANCELLED: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_CANCELLED'),
     PollState.UNKNOWN: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_STATUS_UNKNOWN'),
 })
+
+
+MEDIA_OPERATION_CONTENT_TYPES = MappingProxyType({
+    'text-to-image': 'image/png',
+    'text-to-video': 'video/mp4',
+})

@@ -347,3 +347,13 @@ from adapter-derived paths; Mock implements PNG/MP4 download. Raw provider URLs,
 redirects, compressed and oversized responses are not followed/accepted. No media
 receipt, asset registration, settlement or automatic runtime yet. See
 [media acquisition contract](docs/contracts/media-acquisition-v1.md).
+
+### Stage 12 — Validated media staging and receipts (part 3)
+
+`MediaValidator` decodes PNG via Pillow and the first MP4 video stream via local
+FFmpeg/ffprobe. `S3MediaStore.stage_batch` validates the entire bounded batch before
+conditional PUTs. `MediaStagingService` derives the target from the current fenced
+claim, rechecks it after S3, and records immutable per-output receipts (migration
+0022). This is an internal service, not a registered HTTP endpoint or an automatic
+worker. Financial settlement, public assets, isolated production decoder runtime,
+transport and orphan cleanup remain pending. See [media receipts contract](docs/contracts/media-receipts-v1.md).

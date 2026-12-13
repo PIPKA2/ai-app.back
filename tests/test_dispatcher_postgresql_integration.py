@@ -187,7 +187,25 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
             renewed = await media.claim(identity=service, lease=next(lease for lease in leases if lease.instance_id != media_winner.instance_id))
             assert renewed is not None and renewed.fence == media_claim.fence + 1
+            from ai_api.datasources.postgresql.repositories.media_staging import PostgreSQLMediaStaging
+            from ai_api.errors.attempt_claims import MediaClaimDenied
+            from ai_storage.types.dataclasses.media import StoredMedia
+            staging = PostgreSQLMediaStaging(sessions=PostgreSQLSessionFactory(engine=engine))
+            renewed_winner = next(lease for lease in leases if lease.instance_id == renewed.instance_id)
+            def stage_request(claim):
+                return SubmitIntentRequest(generation_id=claim.generation_id, attempt_id=claim.attempt_id,
+                    instance_id=claim.instance_id, fence=claim.fence)
+            with pytest.raises(MediaClaimDenied):
+                await staging.authorize(identity=service, lease=media_winner, request=stage_request(media_claim))
+            request = stage_request(renewed)
+            target = await staging.authorize(identity=service, lease=renewed_winner, request=request)
+            stored = (StoredMedia(key=f'users/{target.user_id}/generations/{request.generation_id}/attempts/{request.attempt_id}/0.png',
+                content_type='image/png', size=82, sha256='a' * 64),)
+            records = await asyncio.gather(*(staging.record(identity=service, lease=renewed_winner,
+                request=request, target=target, stored=stored) for _ in range(10)))
+            assert records.count(True) == 1 and records.count(False) == 9
             async with engine.connect() as conn:
+                assert (await conn.execute(text("SELECT count(*) FROM generation.media_receipts WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 1
                 assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
                 assert (await conn.execute(text("SELECT count(*) FROM generation.assets WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 0
             return

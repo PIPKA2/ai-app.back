@@ -1,4 +1,5 @@
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from pathlib import Path
 from hashlib import sha256
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from ai_storage.media import S3MediaStore
 @pytest.fixture
 def params():
     return dict(user_id=uuid4(), generation_id=uuid4(), attempt_id=uuid4(), output_index=0,
-                data=b'\x89PNG\r\n\x1a\nfixture', content_type='image/png')
+                data=b64decode((Path(__file__).resolve().parents[1] / 'services/providers/mock-upstream/src/image.b64').read_text()), content_type='image/png')
 
 
 @pytest.fixture
