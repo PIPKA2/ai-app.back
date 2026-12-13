@@ -5,7 +5,8 @@ from fastapi import Depends
 from ...services.billing import BillingService
 from ...types.dataclasses.api_keys import UserPrincipal
 from ...types.enums.identity import UserScope
-from ..auth.dependencies import require_scope
+from ..auth.dependencies import require_admin, require_scope
+from ...types.dataclasses.authenticated_user import AuthenticatedUser
 from ...dependencies import UnitOfWorkDep
 
 
@@ -17,3 +18,5 @@ BillingServiceDep = Annotated[BillingService, Depends(get_billing_service)]
 
 
 BillingReadDep = Annotated[UserPrincipal, Depends(require_scope(UserScope.BILLING_READ))]
+
+BillingAdminDep = Annotated[AuthenticatedUser, Depends(require_admin)]

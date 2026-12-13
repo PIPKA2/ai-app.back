@@ -81,7 +81,8 @@ async def test_registration_transaction_and_suspended_user() -> None:
             events.append("begin")
             try:
                 yield UnitOfWork(api_keys=AsyncMock(), users=users, wallets=wallets, subscriptions=AsyncMock(),
-                                 provider_accounts=AsyncMock())
+                                 provider_accounts=AsyncMock(), ledger=AsyncMock(), holds=AsyncMock(),
+                                 generation_charges=AsyncMock())
             except Exception:
                 events.append("rollback")
                 raise

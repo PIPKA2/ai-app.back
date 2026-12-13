@@ -2,12 +2,14 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from .errors.identity import IdentityError
+from .errors.billing import BillingError
 from .handlers.errors import identity_error, validation_error
 from .routes.auth import router as auth_router
 from .lifespan import ResourceFactory, ResourceScope, open_resources
 from .middleware.request_id import request_id_middleware
 from .dependencies import get_resources, get_password_service
 from .routes.billing import router as billing_router
+from .routes.billing import admin_router as billing_admin_router
 from .routes.health import internal_router, public_router
 
 
@@ -19,6 +21,7 @@ def _create_app(*, title: str, resource_factory: ResourceFactory) -> FastAPI:
     app.middleware("http")(request_id_middleware)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(IdentityError, identity_error)
+    app.add_exception_handler(BillingError, identity_error)
     return app
 
 
@@ -27,6 +30,7 @@ def create_gateway(*, resource_factory: ResourceFactory = open_resources) -> Fas
     app.include_router(public_router)
     app.include_router(auth_router)
     app.include_router(billing_router)
+    app.include_router(billing_admin_router)
     return app
 
 

@@ -3,6 +3,9 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from ..errors.billing import (
+    BillingConflict, BillingUnavailable, InsufficientCredits, InvalidBillingOperation,
+)
 from ..errors.identity import (
     APIKeyLimitReached,
     AuthUnavailable,
@@ -51,6 +54,14 @@ MAX_CREDENTIAL_BYTES = 65536
 CREDENTIAL_FIELDS = ("username", "password", "api_key", "client_id", "client_secret")
 
 
+# Billing policy
+MAX_CREDIT_BALANCE = 2**63 - 1
+MAX_ADJUSTMENT_REASON_LENGTH = 500
+MAX_IDEMPOTENCY_KEY_LENGTH = 128
+MAX_LEDGER_PAGE_SIZE = 100
+DEFAULT_LEDGER_PAGE_SIZE = 50
+
+
 # Generation lifecycle
 TERMINAL_STATES = frozenset({
     GenerationStatus.COMPLETED, GenerationStatus.FAILED,
@@ -68,6 +79,18 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    InsufficientCredits: ErrorSpec(
+        status_code=409, code="INSUFFICIENT_CREDITS", message="Insufficient credits",
+    ),
+    BillingConflict: ErrorSpec(
+        status_code=409, code="BILLING_CONFLICT", message="Conflicting billing operation",
+    ),
+    InvalidBillingOperation: ErrorSpec(
+        status_code=422, code="INVALID_BILLING_OPERATION", message="Invalid billing operation",
+    ),
+    BillingUnavailable: ErrorSpec(
+        status_code=503, code="BILLING_UNAVAILABLE", message="Billing unavailable",
+    ),
     InvalidCredentials: INVALID_AUTH,
     InvalidSession: INVALID_AUTH,
     IdentityConflict: ErrorSpec(

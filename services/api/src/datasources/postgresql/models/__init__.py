@@ -1,5 +1,5 @@
 from .security import ProviderCredentialModel
-from .billing import WalletModel
+from .billing import WalletHoldModel, WalletLedgerModel, WalletModel
 from .identity import (
     UserAccountModel,
     UserAPIKeyModel,
@@ -20,6 +20,8 @@ __all__: list[str] = [
     "UserAuthEventModel",
     "UserLimitModel",
     "WalletModel",
+    "WalletHoldModel",
+    "WalletLedgerModel",
     "AccountModelAccess",
     "CanonicalModel",
     "ProviderAccountModel",

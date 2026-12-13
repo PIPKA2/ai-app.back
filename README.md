@@ -151,3 +151,11 @@ See [ADR 0006](docs/adr/0006-provider-endpoint-config.md).
 ### Stage 03 follow-up
 
 API keys, scoped principal dependencies, balance read, immutable error mapping, `datasources/{models,repositories}`, `types/{dataclasses,protocols,enums}`, `constants` and `errors` are implemented. Provider credential envelope encryption and encrypted-only repository writes are implemented against the existing `security.provider_credentials` schema. KMS integration, broker authorization, refresh rotation and monetary writes are not yet implemented in this increment. User passwords are Argon2id hashes; provider passwords are reversible only through the injected credential cipher. Do not store credentials in provider metadata or configuration files.
+
+### Stage 04 — Wallet / Ledger (part 1)
+
+Implemented transaction-scoped reserve/capture/release, audited administrator
+adjustments and user transaction history. See [Billing contract](docs/contracts/billing-v1.md).
+Migration head: `0012`. Generation workflows, PSP payments and full subscription
+lifecycle remain pending. The PostgreSQL concurrency acceptance test is opt-in
+against a migrated disposable database (`TEST_BILLING_DATABASE_URL`).

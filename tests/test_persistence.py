@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0011"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0012"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -36,7 +36,7 @@ def test_migrations_offline() -> None:
     assert "UNIQUE (user_id, unit)" in sql
     assert "GRANT SELECT, INSERT ON TABLE identity.user_auth_events TO ai_core" in sql
     assert "access_token" not in sql
-    assert len(Base.metadata.tables) == 14  # ORM coverage remains partial.
+    assert len(Base.metadata.tables) == 16  # ORM coverage remains partial.
     for table in (
         "catalog.models", "catalog.provider_models", "providers.provider_accounts",
         "security.provider_credentials", "security.service_identities",
@@ -59,7 +59,7 @@ def test_migrations_offline() -> None:
 def test_migrations_downgrade_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    command.downgrade(config, "0011:base", sql=True)
+    command.downgrade(config, "0012:base", sql=True)
     sql = buffer.getvalue()
     assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
     assert "DROP TABLE identity.user_accounts" in sql
