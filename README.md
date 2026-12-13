@@ -271,3 +271,14 @@ attempt, generation event and command outbox. No provider I/O or second wallet h
 Unknown/stale health and balance, missing policies and unimplemented rate limits fail
 closed. See [ADR 0011](docs/adr/0011-pagination-and-dispatch.md) for pagination and
 pricing decisions, limitations, and remaining scheduler/claim/transport work.
+
+### Stage 10 — Confirmed outbox relay (part 1)
+
+`ai-outbox-once` claims one unpublished message at a time using a PostgreSQL lease
+and `SKIP LOCKED`, publishes outside the transaction with mandatory persistent AMQP
+messages and publisher confirms, and finalizes only using the same unexpired token.
+Uncertain deliveries retry the original message ID after expiry/backoff. See
+[Outbox relay contract and runbook](docs/contracts/outbox-relay-v1.md).
+The relay is explicitly operator-triggered; production topology/ACL provisioning,
+durable consumer claims and inbox, cost/limit administration, verified account
+health and scheduler/recovery are pending. No exactly-once guarantee is asserted.

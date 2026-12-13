@@ -655,3 +655,37 @@ DISPATCH_OUTBOX = text('''
     INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
     VALUES (:id, :event_type, :generation_id, :exchange, :routing_key, :payload)
 ''').bindparams(bindparam('payload', type_=JSONB))
+
+
+# Outbox: claim exactly one row per short transaction. The DB clock is authoritative.
+OUTBOX_CLAIM = text('''
+    WITH candidate AS (
+        SELECT id FROM integration.outbox
+        WHERE published_at IS NULL AND available_at <= clock_timestamp()
+          AND (lease_until IS NULL OR lease_until <= clock_timestamp())
+        ORDER BY available_at, created_at, id
+        LIMIT 1 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE integration.outbox AS o
+    SET lease_token = :token,
+        lease_until = clock_timestamp() + make_interval(secs => :lease_seconds),
+        publish_attempts = LEAST(o.publish_attempts::bigint + 1, 2147483647)::integer
+    FROM candidate WHERE o.id = candidate.id
+    RETURNING o.id, o.aggregate_id, o.event_type, o.exchange_name, o.routing_key,
+              o.payload, o.lease_token, o.publish_attempts
+''')
+OUTBOX_CONFIRM = text('''
+    UPDATE integration.outbox
+    SET published_at = clock_timestamp(), lease_token = NULL, lease_until = NULL
+    WHERE id = :id AND lease_token = :token AND published_at IS NULL
+      AND lease_until > clock_timestamp()
+    RETURNING id
+''')
+OUTBOX_DEFER = text('''
+    UPDATE integration.outbox
+    SET available_at = clock_timestamp() + make_interval(secs => :delay),
+        lease_token = NULL, lease_until = NULL
+    WHERE id = :id AND lease_token = :token AND published_at IS NULL
+      AND lease_until > clock_timestamp()
+    RETURNING id
+''')

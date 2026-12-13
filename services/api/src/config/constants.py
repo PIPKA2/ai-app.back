@@ -230,3 +230,15 @@ GENERATION_TEXT_OPERATIONS = frozenset({"text-to-image", "text-to-video"})
 DISPATCH_BATCH_SIZE = 20
 DISPATCH_BACKOFF_SECONDS = 10
 DISPATCH_HEALTH_MAX_AGE_SECONDS = 120
+
+# The relay is at-least-once. A lease covers only one bounded publish attempt.
+OUTBOX_BATCH_SIZE = 20
+OUTBOX_LEASE_SECONDS = 30
+OUTBOX_PUBLISH_TIMEOUT = 5
+OUTBOX_RETRY_BASE_SECONDS = 2
+OUTBOX_RETRY_MAX_SECONDS = 300
+OUTBOX_MAX_BACKOFF_EXPONENT = 8
+OUTBOX_MAX_BODY_BYTES = 128 * 1024
+OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
+OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
+OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched'})

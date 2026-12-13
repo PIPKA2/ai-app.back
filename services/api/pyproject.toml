@@ -14,6 +14,7 @@ dependencies = [
     "ai-types",
     "libs-datasources-postgresql",
     "ai-redis",
+    "ai-rabbitmq",
     "redis>=5.2,<7",
     "fastapi>=0.115,<1",
     "uvicorn>=0.34,<1",
@@ -23,12 +24,14 @@ dependencies = [
 ai-gateway = "ai_api.cli.gateway:main"
 ai-control = "ai_api.cli.control:main"
 ai-dispatch-once = "ai_api.cli.dispatcher:main"
+ai-outbox-once = "ai_api.cli.outbox:main"
 
 [tool.uv.sources]
 ai-config = { workspace = true }
 ai-types = { workspace = true }
 libs-datasources-postgresql = { workspace = true }
 ai-redis = { workspace = true }
+ai-rabbitmq = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]
