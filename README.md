@@ -72,7 +72,7 @@ models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
 
 ## Verification / limitations
 
-- 21 unit/architecture/offline migration tests passed on Python 3.13; repository
+- 23 unit/architecture/offline migration tests passed on Python 3.13; repository
   and UoW tests use mocks, not PostgreSQL. Actual DDL application is unverified.
 - Workspace package installation used local build tools and existing dependencies;
   uv lock cannot resolve Alembic from its offline cache. No fabricated lockfile.
@@ -81,4 +81,11 @@ models. See [stage 02 runbook](docs/runbooks/stage-02-persistence.md).
 - Stage 02 is partial: migrations 0003–0009, remaining ORM models/repositories,
   database integration tests, and credential encryption are not implemented.
   No register/login, ledger mutations, generation execution or real vendor
-  integrations yet. No changes were pushed to GitHub (repository access 404).
+  integrations yet. No changes were pushed to GitHub: access was restored, but the target
+  repository is public and the project requires private visibility.
+
+## PixVerse discovery (stage 15 preparation)
+
+The [vendor contract](services/providers/pixverse/vendor-contract.md) maps the
+legacy client to documented Platform v2 capabilities. The independent workspace
+package contains endpoint and status enums only; no vendor execution is enabled.
