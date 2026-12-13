@@ -2,12 +2,11 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from .types.protocols.readiness import Readiness
-from .types.dataclasses.resources import Resources
-from .errors.identity import AuthUnavailable
-from .services.passwords import PasswordService
-from .uow import UnitOfWorkFactory
-from .types.dataclasses.process import ProcessInfo
+from ..types.protocols.readiness import Readiness
+from ..types.dataclasses.resources import Resources
+from ..errors.identity import AuthUnavailable
+from ..services.passwords import PasswordService
+from ..types.dataclasses.process import ProcessInfo
 
 
 def gateway_info() -> ProcessInfo:
@@ -43,9 +42,3 @@ def get_readiness(resources: ResourcesDep) -> Readiness:
 
 ReadinessDep = Annotated[Readiness, Depends(get_readiness)]
 
-
-def get_uow(resources: ResourcesDep) -> UnitOfWorkFactory:
-    return UnitOfWorkFactory(sessions=resources.sessions)
-
-
-UnitOfWorkDep = Annotated[UnitOfWorkFactory, Depends(get_uow)]

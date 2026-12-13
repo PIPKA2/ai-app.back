@@ -13,7 +13,7 @@ from ..errors.identity import (
     InvalidSession,
     ResourceNotFound,
 )
-from ..uow import UnitOfWorkFactory
+from ..types.protocols.uow import UnitOfWorkProtocol
 from ..types.dataclasses.uow import UnitOfWork
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 
@@ -22,7 +22,7 @@ from ..config.constants import API_KEY_LIMIT, API_KEY_MAX_DAYS, KEY_PREFIX, TOKE
 
 
 class APIKeyService:
-    def __init__(self, *, uow: UnitOfWorkFactory) -> None:
+    def __init__(self, *, uow: UnitOfWorkProtocol) -> None:
         self._uow = uow
 
     @staticmethod

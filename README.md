@@ -58,7 +58,7 @@ empty architectural trees. The API owns transactional domains. Provider workers
 must not import it, or access its DB directly. All permanent provider credentials
 remain encrypted in PostgreSQL; issued tokens belong exclusively to Redis Auth.
 
-Shared FastAPI dependencies live in `src/dependencies.py`; endpoint-specific
+Shared FastAPI dependencies live in `src/dependencies/`; endpoint-specific
 dependencies stay in `routes/<group>/dependencies.py`. PostgreSQL ORM and
 repositories live under `datasources/postgresql`; Redis has its own repositories
 and Lua scripts. ClickHouse-specific persistence belongs in the analytics/infra
@@ -159,3 +159,9 @@ adjustments and user transaction history. See [Billing contract](docs/contracts/
 Migration head: `0012`. Generation workflows, PSP payments and full subscription
 lifecycle remain pending. The PostgreSQL concurrency acceptance test is opt-in
 against a migrated disposable database (`TEST_BILLING_DATABASE_URL`).
+
+Application lifecycle lives in `services/api/src/config/lifespan.py`. Shared
+FastAPI providers live in `src/dependencies/{resources,database,security}.py`;
+feature-local dependencies stay next to their routers. SQLAlchemy's transaction
+factory lives in `src/datasources/postgresql/uow.py` and services accept the
+`UnitOfWorkProtocol`, not the concrete adapter.

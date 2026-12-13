@@ -11,14 +11,14 @@ from ..errors.identity import (
 )
 from ..datasources.redis.repositories.user_sessions import UserSessionStore
 from ..types.dataclasses.user_sessions import SessionIdentity, TokenPair
-from ..uow import UnitOfWorkFactory
+from ..types.protocols.uow import UnitOfWorkProtocol
 from .passwords import PasswordService
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 
 
 class IdentityService:
     def __init__(
-        self, *, uow: UnitOfWorkFactory, sessions: UserSessionStore, passwords: PasswordService,
+        self, *, uow: UnitOfWorkProtocol, sessions: UserSessionStore, passwords: PasswordService,
     ) -> None:
         self._uow = uow
         self._sessions = sessions

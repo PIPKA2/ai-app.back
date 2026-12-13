@@ -31,9 +31,10 @@ def test_libs_do_not_depend_on_services() -> None:
 def test_api_layout_and_framework_free_values() -> None:
     api = ROOT / "services/api/src"
     for old in ("domain", "constants", "datasources/models", "datasources/repositories",
-                "routes/dependencies.py"):
+                "routes/dependencies.py", "dependencies.py", "lifespan.py", "uow.py"):
         assert not (api / old).exists(), old
-    for new in ("dependencies.py", "config/constants.py", "datasources/postgresql/models",
+    for new in ("dependencies/resources.py", "dependencies/database.py", "dependencies/security.py",
+                "config/lifespan.py", "datasources/postgresql/uow.py", "config/constants.py", "datasources/postgresql/models",
                 "datasources/postgresql/repositories", "datasources/redis/repositories",
                 "datasources/redis/scripts.py"):
         assert (api / new).exists(), new

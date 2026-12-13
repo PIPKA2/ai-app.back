@@ -5,9 +5,9 @@ from fastapi import Depends
 from ...services.billing import BillingService
 from ...types.dataclasses.api_keys import UserPrincipal
 from ...types.enums.identity import UserScope
-from ..auth.dependencies import require_admin, require_scope
+from ...dependencies.security import require_admin, require_scope
 from ...types.dataclasses.authenticated_user import AuthenticatedUser
-from ...dependencies import UnitOfWorkDep
+from ...dependencies.database import UnitOfWorkDep
 
 
 def get_billing_service(uow: UnitOfWorkDep) -> BillingService:

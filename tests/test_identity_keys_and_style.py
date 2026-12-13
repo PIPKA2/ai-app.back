@@ -29,7 +29,7 @@ from ai_api.types.dataclasses.user import UserAccount
 from ai_api.types.dataclasses.user_sessions import SessionIdentity
 from ai_api.types.dataclasses.uow import UnitOfWork
 from ai_api.types.dataclasses.wallet import WalletBalance
-from ai_api.uow import UnitOfWorkFactory
+from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 
 
 @pytest.mark.asyncio

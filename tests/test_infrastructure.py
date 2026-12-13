@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 from ai_api.app import create_control, create_gateway
 from ai_api.config.resources import ResourceConfig
-from ai_api.lifespan import DependencyReadiness
+from ai_api.config.lifespan import DependencyReadiness
 from ai_api.types.dataclasses.resources import Resources
 from ai_postgresql.connection import PostgreSQLOptions
 from ai_redis.lease import RedisLease

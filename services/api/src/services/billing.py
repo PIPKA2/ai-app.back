@@ -20,7 +20,7 @@ from ..types.dataclasses.uow import UnitOfWork
 from ..types.dataclasses.wallet import WalletBalance
 from ..types.enums.billing import HoldStatus, LedgerEntryType
 from ..types.enums.generation import GenerationStatus
-from ..uow import UnitOfWorkFactory
+from ..types.protocols.uow import UnitOfWorkProtocol
 
 
 class WalletService:
@@ -192,7 +192,7 @@ class WalletService:
 
 
 class BillingService:
-    def __init__(self, *, uow: UnitOfWorkFactory) -> None:
+    def __init__(self, *, uow: UnitOfWorkProtocol) -> None:
         self._uow = uow
 
     async def balance(self, *, user_id: UUID) -> WalletSnapshot:

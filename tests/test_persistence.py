@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.datasources.postgresql.models import UserAccountModel, WalletModel
 from ai_api.datasources.postgresql.repositories import UserRepository, WalletRepository
-from ai_api.uow import UnitOfWorkFactory
+from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_postgresql.base import Base
 from ai_postgresql.session import PostgreSQLSessionFactory
 

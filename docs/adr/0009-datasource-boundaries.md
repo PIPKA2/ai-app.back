@@ -5,7 +5,7 @@ Status: accepted; supersedes the directory conventions of ADR 0008.
 - Remove the empty `src/domain` package. Business invariants remain in local
   `types/dataclasses`, `types/enums`, and `services`; DDD does not require a
   folder named domain.
-- Common FastAPI dependency providers live in `src/dependencies.py`. Feature
+- Common FastAPI dependency providers live in `src/dependencies/`. Feature
   dependency aliases stay in `routes/<feature>/dependencies.py`. No state-based
   resource lookup; the app factory continues binding the lifespan resource scope.
 - Move SQLAlchemy models and repositories to `datasources/postgresql/models`

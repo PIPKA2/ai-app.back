@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from ai_types.dtos.v1.messages import SubmitPayload
 from ai_http.client import BaseHTTPClient
 from ai_errors.http import ResponseError
-from ai_api.dependencies import gateway_info
+from ai_api.dependencies.resources import gateway_info
 from ai_api.types.dataclasses.process import ProcessInfo
 from ai_api.app import create_control, create_gateway
 from ai_api.types.dataclasses.resources import Resources

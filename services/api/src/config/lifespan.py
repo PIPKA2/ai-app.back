@@ -7,10 +7,10 @@ from ai_postgresql.session import PostgreSQLSessionFactory
 from ai_redis.connection import RedisConnection
 from fastapi import FastAPI
 
-from .config.resources import ResourceConfig
-from .errors.identity import AuthUnavailable
-from .services.passwords import PasswordService, create_password_service
-from .types.dataclasses.resources import Resources
+from .resources import ResourceConfig
+from ..errors.identity import AuthUnavailable
+from ..services.passwords import PasswordService, create_password_service
+from ..types.dataclasses.resources import Resources
 
 
 class DependencyReadiness:
