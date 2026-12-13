@@ -1,6 +1,6 @@
 import uvicorn
 
-from ..config.server import ServerConfig
+from ..types.dataclasses.server import ServerConfig
 
 
 def main() -> None:

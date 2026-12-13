@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class RedisLeaseClient(Protocol):
+    async def set(self, key: str, value: str, *, nx: bool, px: int) -> object: ...
+    async def eval(self, script: str, numkeys: int, *keys_and_args: str | int) -> object: ...

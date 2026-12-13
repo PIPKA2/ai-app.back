@@ -1,46 +1,30 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from ..domain.identity.errors import (
-    AuthUnavailable,
-    IdentityConflict,
-    InvalidCredentials,
-    InvalidSession,
-    RateLimited,
-)
+from ..constants.errors import ERROR_MAPPING, INTERNAL_ERROR, VALIDATION_ERROR
+from ..types.dataclasses.errors import ErrorSpec
 
 
-async def validation_error(
-    request: Request, _exc: Exception,
-) -> JSONResponse:
-    # Never echo validation input: it can contain credentials or tokens.
+def error_response(*, request: Request, spec: ErrorSpec) -> JSONResponse:
     return JSONResponse(
-        status_code=422,
-        headers={"Cache-Control": "no-store"},
+        status_code=spec.status_code,
+        headers={"Cache-Control": "no-store", **dict(spec.headers)},
         content={"error": {
-            "code": "VALIDATION_ERROR",
-            "message": "Invalid request",
+            "code": spec.code,
+            "message": spec.message,
             "request_id": request.state.request_id,
         }},
     )
 
 
+async def validation_error(request: Request, _exc: Exception) -> JSONResponse:
+    return error_response(request=request, spec=VALIDATION_ERROR)
+
+
 async def identity_error(request: Request, exc: Exception) -> JSONResponse:
-    if isinstance(exc, (InvalidCredentials, InvalidSession)):
-        status_code, code, message = 401, "INVALID_AUTH", "Invalid credentials or session"
-    elif isinstance(exc, IdentityConflict):
-        status_code, code, message = 409, "IDENTITY_CONFLICT", "Unable to register account"
-    elif isinstance(exc, RateLimited):
-        status_code, code, message = 429, "RATE_LIMITED", "Too many requests"
-    elif isinstance(exc, AuthUnavailable):
-        status_code, code, message = 503, "AUTH_UNAVAILABLE", "Authentication unavailable"
-    else:
-        status_code, code, message = 500, "INTERNAL_ERROR", "Internal error"
-    headers = {"Cache-Control": "no-store"}
-    if status_code == 401:
-        headers["WWW-Authenticate"] = "Bearer"
-    if status_code == 429:
-        headers["Retry-After"] = "60"
-    return JSONResponse(status_code=status_code, headers=headers, content={"error": {
-        "code": code, "message": message, "request_id": request.state.request_id,
-    }})
+    # Resolve by class, including subclasses; never serialize exception details.
+    spec = next(
+        (ERROR_MAPPING[cls] for cls in type(exc).__mro__ if cls in ERROR_MAPPING),
+        INTERNAL_ERROR,
+    )
+    return error_response(request=request, spec=spec)

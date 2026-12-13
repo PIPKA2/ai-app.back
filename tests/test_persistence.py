@@ -13,8 +13,8 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.models import UserAccountModel, WalletModel
-from ai_api.repositories import UserRepository, WalletRepository
+from ai_api.datasources.models import UserAccountModel, WalletModel
+from ai_api.datasources.repositories import UserRepository, WalletRepository
 from ai_api.uow import UnitOfWorkFactory
 from ai_postgresql.base import Base
 from ai_postgresql.session import PostgreSQLSessionFactory
@@ -36,7 +36,7 @@ def test_migrations_offline() -> None:
     assert "UNIQUE (user_id, unit)" in sql
     assert "GRANT SELECT, INSERT ON TABLE identity.user_auth_events TO ai_core" in sql
     assert "access_token" not in sql
-    assert len(Base.metadata.tables) == 13  # ORM coverage remains partial.
+    assert len(Base.metadata.tables) == 14  # ORM coverage remains partial.
     for table in (
         "catalog.models", "catalog.provider_models", "providers.provider_accounts",
         "security.provider_credentials", "security.service_identities",

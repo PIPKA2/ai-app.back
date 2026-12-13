@@ -1,16 +1,21 @@
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from .domain.identity.errors import IdentityError
+from .errors.identity import IdentityError
 from .handlers.errors import identity_error, validation_error
 from .routes.auth import router as auth_router
-from .lifespan import ResourceFactory, create_lifespan, open_resources
+from .lifespan import ResourceFactory, ResourceScope, open_resources
 from .middleware.request_id import request_id_middleware
+from .routes.dependencies import get_resources, get_password_service
+from .routes.billing import router as billing_router
 from .routes.health import internal_router, public_router
 
 
 def _create_app(*, title: str, resource_factory: ResourceFactory) -> FastAPI:
-    app = FastAPI(title=title, version="0.1.0", lifespan=create_lifespan(resource_factory))
+    scope = ResourceScope(factory=resource_factory)
+    app = FastAPI(title=title, version="0.1.0", lifespan=scope.lifespan)
+    app.dependency_overrides[get_resources] = scope.resources
+    app.dependency_overrides[get_password_service] = scope.passwords
     app.middleware("http")(request_id_middleware)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(IdentityError, identity_error)
@@ -21,6 +26,7 @@ def create_gateway(*, resource_factory: ResourceFactory = open_resources) -> Fas
     app = _create_app(title="AI Generation Platform", resource_factory=resource_factory)
     app.include_router(public_router)
     app.include_router(auth_router)
+    app.include_router(billing_router)
     return app
 
 

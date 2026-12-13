@@ -1,7 +1,7 @@
 # AI App Backend
 
-Stage 02 (partial): ten migration revisions + provider/subscription persistence,
-Redis token and media/analytics foundations. Python 3.12, uv workspace, hybrid DDD monolith +
+Stage 03 (partial): eleven migration revisions, provider/subscription persistence,
+Redis user sessions, scoped API keys, balance reads and media/analytics foundations. Python 3.12, uv workspace, hybrid DDD monolith +
 independent microservices. No live provider integrations or business mutation endpoints yet.
 
 ## Layout
@@ -12,8 +12,8 @@ libs/
   clients/http/           # HTTPConnection and BaseHTTPClient
   datasources/            # PostgreSQL, Redis, ClickHouse connections
   errors/                 # Safe shared exceptions
-  tools/                  # Technical protocols/helpers
-  types/                  # IDs, schemas, versioned DTOs, wire enums
+  tools/                  # Technical helpers
+  types/                  # IDs, schemas, versioned DTOs, wire enums, shared protocols
 services/
   api/
     src/
@@ -23,8 +23,14 @@ services/
       middleware/
       routes/
       domain/
-      models/
-      repositories/
+      datasources/
+        models/
+        repositories/
+      services/
+      types/
+        dataclasses/
+        protocols/
+      constants/
       uow.py
       app.py
     migrations/
@@ -59,8 +65,8 @@ uv run --locked pytest
 
 Follow [local infrastructure runbook](docs/runbooks/local-infrastructure.md)
 for trusted runtime bootstrap and `make infra-up`, `make api-up`,
-`make infra-smoke`. No `.env` with secrets. Both API roles use shared pools
-through lifespan; `/health/live` is process-only, `/health/ready` checks
+`make infra-smoke`. No `.env` with secrets. Both API roles use per-process pools
+through a lifespan-bound dependency scope; `/health/live` is process-only, `/health/ready` checks
 PostgreSQL and both Redis instances. ClickHouse is outside the critical path.
 
 ## Persistence (stage 02, partial)
@@ -94,10 +100,23 @@ SHA-256 digests and session metadata. See the
 [identity runbook](docs/runbooks/stage-03-identity.md) for rotation, replay,
 logout, TTLs and open acceptance checks.
 
+## Scoped API keys and billing read (stage 03, part 2)
+
+Session-only key issuance/revocation via `/v1/me/api-keys` and
+`/v1/me/api-keys/{key_id}`. `GET /v1/me` and `/v1/me/balance` accept the
+appropriate API key scopes or a user session. Only key digests are persisted;
+raw keys are returned once. Admin routes must require an active user session
+and the admin role. See [API contract](docs/contracts/user-api-keys.md)
+for scope restrictions and [ADR 0008](docs/adr/0008-code-organization.md)
+for the agreed code structure. No balance mutations are exposed.
+
 ## Verification / limitations
 
-- 42 unit/architecture/offline migration and API tests passed on Python 3.13; one live Redis test skipped. Repository
-  and UoW tests use mocks, not PostgreSQL. Actual DDL application is unverified.
+- Latest iteration: 31 selected unit, architecture and offline migration tests
+  passed on Python 3.13. Full pytest collection was blocked by the missing
+  `redis` package; uv installation could not reach PyPI (DNS failure).
+  Repository/UoW tests use mocks. Actual PostgreSQL DDL application,
+  live Redis, and the new auth HTTP endpoints remain unverified.
 - Workspace package installation used local build tools and existing dependencies;
   uv lock cannot resolve Alembic from its offline cache. No fabricated lockfile.
 - Stages 00 and 01 acceptance remain open: Docker, target Python 3.12, Ruff/mypy,
@@ -105,7 +124,7 @@ logout, TTLs and open acceptance checks.
 - Stage 02 is partial: remaining ORM models/repositories,
   database integration tests, and credential encryption are not implemented.
   Stage 03 implementation has begun in parallel; neither stage has passed
-  infrastructure acceptance. User API keys, admin invalidation operations,
+  infrastructure acceptance. Admin invalidation operations,
   internal service auth, ledger mutations, generation execution and real vendor
   integrations remain unimplemented. GitHub publication uses Git Data API with
   verified tree hashes because direct git transport is unavailable.
@@ -117,3 +136,7 @@ operator-supplied private API paths. All 14 routes are in versioned JSON, loaded
 through a typed registry shared by provider workers. The separate capability
 manifest contains no unverified model IDs. No vendor execution is enabled.
 See [ADR 0006](docs/adr/0006-provider-endpoint-config.md).
+
+### Stage 03 follow-up
+
+API keys, scoped principal dependencies, balance read, immutable error mapping, `datasources/{models,repositories}`, `types/{dataclasses,protocols,enums}`, `constants` and `errors` are implemented. Provider credential envelope encryption and encrypted-only repository writes are implemented against the existing `security.provider_credentials` schema. KMS integration, broker authorization, refresh rotation and monetary writes are not yet implemented in this increment. User passwords are Argon2id hashes; provider passwords are reversible only through the injected credential cipher. Do not store credentials in provider metadata or configuration files.

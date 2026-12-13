@@ -1,15 +1,13 @@
-from dataclasses import dataclass
-from typing import Annotated, cast
+from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends
 
-from ..lifespan import Readiness, Resources
+from ..types.protocols.readiness import Readiness
+from ..types.dataclasses.resources import Resources
+from ..errors.identity import AuthUnavailable
+from ..services.passwords import PasswordService
 from ..uow import UnitOfWorkFactory
-
-
-@dataclass(frozen=True, slots=True)
-class ProcessInfo:
-    name: str
+from ..types.dataclasses.process import ProcessInfo
 
 
 def gateway_info() -> ProcessInfo:
@@ -24,8 +22,16 @@ GatewayInfoDep = Annotated[ProcessInfo, Depends(gateway_info)]
 ControlInfoDep = Annotated[ProcessInfo, Depends(control_info)]
 
 
-def get_resources(request: Request) -> Resources:
-    return cast(Resources, request.app.state.resources)
+async def get_resources() -> Resources:
+    # Bound by the application factory to its lifespan scope.
+    raise AuthUnavailable()
+
+
+async def get_password_service() -> PasswordService:
+    raise AuthUnavailable()
+
+
+PasswordServiceDep = Annotated[PasswordService, Depends(get_password_service)]
 
 
 ResourcesDep = Annotated[Resources, Depends(get_resources)]

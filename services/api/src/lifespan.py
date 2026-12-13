@@ -1,8 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
 
 from ai_postgresql.connection import PostgreSQLConnection, ping
 from ai_postgresql.session import PostgreSQLSessionFactory
@@ -10,14 +8,9 @@ from ai_redis.connection import RedisConnection
 from fastapi import FastAPI
 
 from .config.resources import ResourceConfig
-
-if TYPE_CHECKING:
-    from redis.asyncio import Redis
-    from sqlalchemy.ext.asyncio import AsyncEngine
-
-
-class Readiness(Protocol):
-    async def check(self) -> dict[str, bool]: ...
+from .errors.identity import AuthUnavailable
+from .services.passwords import PasswordService, create_password_service
+from .types.dataclasses.resources import Resources
 
 
 class DependencyReadiness:
@@ -36,15 +29,6 @@ class DependencyReadiness:
 
         results = await asyncio.gather(*(probe(check) for check in self._checks.values()))
         return dict(zip(self._checks, results, strict=True))
-
-
-@dataclass(frozen=True, slots=True)
-class Resources:
-    postgres: "AsyncEngine"
-    sessions: PostgreSQLSessionFactory
-    redis_auth: "Redis"
-    redis_runtime: "Redis"
-    readiness: Readiness
 
 
 @asynccontextmanager
@@ -75,15 +59,31 @@ async def open_resources() -> AsyncIterator[Resources]:
 ResourceFactory = Callable[[], AbstractAsyncContextManager[Resources]]
 
 
-def create_lifespan(
-    factory: ResourceFactory,
-) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+class ResourceScope:
+    """One resource scope per FastAPI instance, bound only during lifespan."""
+
+    def __init__(self, *, factory: ResourceFactory) -> None:
+        self._factory = factory
+        self._resources: Resources | None = None
+        self._passwords: PasswordService | None = None
+
+    async def resources(self) -> Resources:
+        if self._resources is None:
+            raise AuthUnavailable()
+        return self._resources
+
+    async def passwords(self) -> PasswordService:
+        if self._passwords is None:
+            raise AuthUnavailable()
+        return self._passwords
+
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with factory() as resources:
-            app.state.resources = resources
+    async def lifespan(self, _app: FastAPI) -> AsyncIterator[None]:
+        async with self._factory() as resources:
+            self._resources = resources
             try:
+                self._passwords = create_password_service()
                 yield
             finally:
-                del app.state.resources
-    return lifespan
+                self._passwords = None
+                self._resources = None

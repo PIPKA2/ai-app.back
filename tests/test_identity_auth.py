@@ -11,20 +11,23 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError
 
 from ai_api.app import create_control, create_gateway
-from ai_api.domain.identity import UserAccount
-from ai_api.domain.identity.errors import AuthUnavailable, InvalidCredentials, InvalidSession
-from ai_api.lifespan import Resources
-from ai_api.repositories.identity import LoginIdentity
-from ai_api.repositories.user_sessions import SessionIdentity, TokenPair, UserSessionStore
-from ai_api.routes.auth.dependencies import get_identity_service
-from ai_api.services.identity import AuthenticatedUser, IdentityService
-from ai_api.services.passwords import PasswordService
-from ai_api.uow import UnitOfWork, UnitOfWorkFactory
+from ai_api.types.dataclasses.user import UserAccount
+from ai_api.errors.identity import AuthUnavailable, InvalidCredentials, InvalidSession
+from ai_api.types.dataclasses.resources import Resources
+from ai_api.types.dataclasses.identity import LoginIdentity
+from ai_api.datasources.repositories.user_sessions import UserSessionStore
+from ai_api.types.dataclasses.user_sessions import SessionIdentity, TokenPair
+from ai_api.routes.auth.dependencies import get_identity_service, get_api_key_service
+from ai_api.services.identity import IdentityService
+from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
+from ai_api.services.passwords import create_password_service
+from ai_api.uow import UnitOfWorkFactory
+from ai_api.types.dataclasses.uow import UnitOfWork
 
 
 @pytest.mark.asyncio
 async def test_password_argon2_and_dummy_verification() -> None:
-    passwords = PasswordService()
+    passwords = create_password_service()
     password = "test-password-not-a-secret"
     encoded = await passwords.hash(password)
     assert encoded.startswith("$argon2id$") and password not in encoded
@@ -77,7 +80,7 @@ async def test_registration_transaction_and_suspended_user() -> None:
         async def open(self) -> AsyncIterator[UnitOfWork]:
             events.append("begin")
             try:
-                yield UnitOfWork(users=users, wallets=wallets, subscriptions=AsyncMock(),
+                yield UnitOfWork(api_keys=AsyncMock(), users=users, wallets=wallets, subscriptions=AsyncMock(),
                                  provider_accounts=AsyncMock())
             except Exception:
                 events.append("rollback")
@@ -126,6 +129,7 @@ def test_identity_routes_and_error_redaction() -> None:
     service.authenticate.return_value = AuthenticatedUser(user=user, session=identity)
     app = create_gateway(resource_factory=no_resources)
     app.dependency_overrides[get_identity_service] = lambda: service
+    app.dependency_overrides[get_api_key_service] = lambda: AsyncMock()
     with TestClient(app) as client:
         payload = {"email": "fixture@example.com", "password": "fixture-password-long"}
         result = client.post("/v1/auth/register", json=payload)

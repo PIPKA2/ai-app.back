@@ -1,10 +1,6 @@
-from typing import Protocol
 from uuid import uuid4
 
-
-class RedisLeaseClient(Protocol):
-    async def set(self, key: str, value: str, *, nx: bool, px: int) -> object: ...
-    async def eval(self, script: str, numkeys: int, *keys_and_args: str | int) -> object: ...
+from ai_types.protocols.redis import RedisLeaseClient
 
 
 _RELEASE = """

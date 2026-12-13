@@ -6,7 +6,8 @@ from uuid import uuid4
 import pytest
 from botocore.exceptions import ClientError
 
-from ai_api.domain.subscriptions import Subscription, SubscriptionStatus
+from ai_api.types.enums.subscriptions import SubscriptionStatus
+from ai_api.types.dataclasses.subscriptions import Subscription
 from ai_infra.storage import ensure_private_bucket
 from ai_storage.keys import MediaFormat, output_key
 
@@ -69,7 +70,7 @@ async def test_provider_tokens_encrypted_and_scoped() -> None:
     from cryptography.exceptions import InvalidTag
     from pydantic import SecretStr
 
-    from ai_api.repositories.provider_sessions import (
+    from ai_api.datasources.repositories.provider_sessions import (
         ProviderSessionScope, ProviderTokenCipher, ProviderSessionStore,
     )
 

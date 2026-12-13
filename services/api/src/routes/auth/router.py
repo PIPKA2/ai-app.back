@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import (
     APIRouter,
     Request,
@@ -6,10 +8,14 @@ from fastapi import (
 )
 
 from .dependencies import (
+    APIKeyServiceDep,
     CurrentUserDep,
+    ProfileDep,
     IdentityServiceDep,
 )
 from .dto import (
+    APIKeyRequest,
+    APIKeyResponse,
     LoginRequest,
     RefreshRequest,
     RegisterRequest,
@@ -61,6 +67,22 @@ async def logout(user: CurrentUserDep, service: IdentityServiceDep) -> Response:
 
 
 @router.get("/me")
-async def me(user: CurrentUserDep, response: Response) -> UserResponse:
+async def me(user: ProfileDep, response: Response) -> UserResponse:
     _no_store(response)
     return UserResponse.from_domain(user.user)
+
+
+@router.post("/me/api-keys", status_code=status.HTTP_201_CREATED)
+async def create_api_key(
+    body: APIKeyRequest, response: Response, user: CurrentUserDep, service: APIKeyServiceDep,
+) -> APIKeyResponse:
+    issued = await service.issue(actor=user, scopes=frozenset(body.scopes),
+                                 expires_in_days=body.expires_in_days)
+    _no_store(response)
+    return APIKeyResponse.from_issued(issued)
+
+
+@router.delete("/me/api-keys/{key_id}", status_code=204, response_class=Response)
+async def revoke_api_key(key_id: UUID, user: CurrentUserDep, service: APIKeyServiceDep) -> Response:
+    await service.revoke(actor=user, key_id=key_id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

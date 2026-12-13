@@ -7,7 +7,7 @@ from sqlalchemy.engine import Connection
 from ai_config.options import PostgreSQLOptions
 from ai_postgresql.connection import PostgreSQLConnection
 from ai_postgresql.base import Base
-from ai_api import models  # noqa: F401 - register service-owned metadata
+from ai_api.datasources import models  # noqa: F401 - register service-owned metadata
 
 
 target_metadata = Base.metadata

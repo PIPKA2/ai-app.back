@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class RedisAuthClient(Protocol):
+    async def eval(self, script: str, numkeys: int, *args: object) -> object: ...
+    async def get(self, key: str) -> bytes | None: ...

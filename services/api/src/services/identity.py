@@ -1,24 +1,19 @@
-from dataclasses import dataclass
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..domain.identity import UserAccount
-from ..domain.identity.errors import (
+from ..types.dataclasses.user import UserAccount
+from ..errors.identity import (
     AuthUnavailable,
     IdentityConflict,
     InvalidCredentials,
     InvalidSession,
 )
-from ..repositories.user_sessions import SessionIdentity, TokenPair, UserSessionStore
+from ..datasources.repositories.user_sessions import UserSessionStore
+from ..types.dataclasses.user_sessions import SessionIdentity, TokenPair
 from ..uow import UnitOfWorkFactory
 from .passwords import PasswordService
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AuthenticatedUser:
-    user: UserAccount
-    session: SessionIdentity
+from ..types.dataclasses.authenticated_user import AuthenticatedUser
 
 
 class IdentityService:

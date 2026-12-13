@@ -2,24 +2,46 @@ from anyio import CapacityLimiter, to_thread
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
 
-
-# One bounded CPU pool budget per process, not per request. Parameters are provisional
-# until memory/latency load tests on production hardware.
-_LIMITER = CapacityLimiter(4)
-_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, type=Type.ID)
-# Fixed dummy verifier (not a credential) for nonexistent/passwordless accounts.
-_DUMMY = "$argon2id$v=19$m=65536,t=3,p=2$8jfz9/eGGOpT5dFW17LOuw$2LCkR/uk+MnYiKJA58I3/dIOSltEr6rnG6Ph2hOXN08"
+from ..constants.auth import (
+    ARGON2_MEMORY_COST,
+    ARGON2_PARALLELISM,
+    ARGON2_TIME_COST,
+    DUMMY_PASSWORD_HASH,
+    PASSWORD_HASH_CONCURRENCY,
+)
 
 
 class PasswordService:
+    def __init__(
+        self,
+        *,
+        hasher: PasswordHasher,
+        limiter: CapacityLimiter,
+    ) -> None:
+        self._hasher = hasher
+        self._limiter = limiter
+
     async def hash(self, password: str) -> str:
-        return await to_thread.run_sync(_HASHER.hash, password, limiter=_LIMITER)
+        return await to_thread.run_sync(self._hasher.hash, password, limiter=self._limiter)
 
     async def verify(self, password: str, encoded: str | None) -> bool:
         def check() -> bool:
             try:
-                matched = _HASHER.verify(encoded or _DUMMY, password)
+                matched = self._hasher.verify(encoded or DUMMY_PASSWORD_HASH, password)
             except (VerificationError, InvalidHashError):
                 return False
             return bool(encoded and matched)
-        return await to_thread.run_sync(check, limiter=_LIMITER)
+
+        return await to_thread.run_sync(check, limiter=self._limiter)
+
+
+def create_password_service() -> PasswordService:
+    return PasswordService(
+        hasher=PasswordHasher(
+            time_cost=ARGON2_TIME_COST,
+            memory_cost=ARGON2_MEMORY_COST,
+            parallelism=ARGON2_PARALLELISM,
+            type=Type.ID,
+        ),
+        limiter=CapacityLimiter(PASSWORD_HASH_CONCURRENCY),
+    )

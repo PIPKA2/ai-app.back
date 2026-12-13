@@ -10,16 +10,18 @@ from pydantic import ValidationError
 from ai_types.dtos.v1.messages import SubmitPayload
 from ai_http.client import BaseHTTPClient
 from ai_errors.http import ResponseError
-from ai_api.routes.dependencies import ProcessInfo, gateway_info
+from ai_api.routes.dependencies import gateway_info
+from ai_api.types.dataclasses.process import ProcessInfo
 from ai_api.app import create_control, create_gateway
-from ai_api.lifespan import Resources
+from ai_api.types.dataclasses.resources import Resources
 
 
 @asynccontextmanager
 async def no_resources() -> AsyncIterator[Resources]:
     # Existing liveness and error-handler tests never access resources.
     yield cast(Resources, object())
-from ai_api.domain.billing.wallet import InsufficientCredits, WalletBalance
+from ai_api.errors.billing import InsufficientCredits
+from ai_api.types.dataclasses.wallet import WalletBalance
 
 
 def test_wallet() -> None:

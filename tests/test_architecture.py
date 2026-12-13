@@ -44,3 +44,48 @@ def test_provider_does_not_import_api() -> None:
 def test_provider_sdk_has_no_service_dependencies() -> None:
     for path in (ROOT / "services/providers/common").glob("*.py"):
         assert not imports(path) & {"ai_api", "mock_upstream"}, path
+
+
+def test_production_dataclasses_protocols_and_state_locations() -> None:
+    roots = [ROOT / "services/api/src", ROOT / "libs", ROOT / "services/providers"]
+    for root in roots:
+        for path in root.rglob("*.py"):
+            if "build" in path.parts:
+                continue
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.ClassDef):
+                    if any((isinstance(d, ast.Call) and isinstance(d.func, ast.Name)
+                            and d.func.id == "dataclass") or
+                           (isinstance(d, ast.Name) and d.id == "dataclass")
+                           for d in node.decorator_list):
+                        assert "types" in path.parts and "dataclasses" in path.parts, path
+                    if any(isinstance(b, ast.Name) and b.id == "Protocol" or
+                           isinstance(b, ast.Subscript) and isinstance(b.value, ast.Name)
+                           and b.value.id == "Protocol" for b in node.bases):
+                        assert "types" in path.parts and (
+                            "protocols" in path.parts or path.stem == "protocols"
+                        ), path
+    api = ROOT / "services/api/src"
+    assert not (api / "models").exists() and not (api / "repositories").exists()
+    for path in api.rglob("*.py"):
+        if path.parent.name not in {"middleware", "handlers"}:
+            assert ".state." not in path.read_text(), path
+
+
+def test_api_types_errors_and_route_layout() -> None:
+    api = ROOT / "services/api/src"
+    for path in api.rglob("*.py"):
+        if path.name == "__init__.py":
+            assert not any(isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                           for n in ast.parse(path.read_text()).body), path
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
+            if "StrEnum" in bases:
+                assert "enums" in path.parts, path
+            if any(b == "Exception" or b.endswith("Error") for b in bases):
+                assert "errors" in path.parts, path
+    for path in (api / "routes").iterdir():
+        if path.is_dir() and not path.name.startswith("_"):
+            assert all((path / f).is_file() for f in ("router.py", "dto.py", "dependencies.py")), path

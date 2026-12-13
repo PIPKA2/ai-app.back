@@ -6,8 +6,9 @@ from uuid import uuid4
 import pytest
 from redis.asyncio import Redis
 
-from ai_api.domain.identity.errors import InvalidSession
-from ai_api.repositories.user_sessions import SessionPolicy, TokenPair, UserSessionStore
+from ai_api.errors.identity import InvalidSession
+from ai_api.datasources.repositories.user_sessions import UserSessionStore
+from ai_api.types.dataclasses.user_sessions import SessionPolicy, TokenPair
 
 
 @pytest.mark.asyncio
