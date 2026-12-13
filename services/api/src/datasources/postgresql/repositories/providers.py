@@ -1,10 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models.providers import ProviderAccountModel
 from ....types.dataclasses.providers import ProviderAccountSnapshot
+
+from .. import queries
 
 
 class ProviderAccountRepository:
@@ -16,10 +16,7 @@ class ProviderAccountRepository:
     ) -> tuple[ProviderAccountSnapshot, ...]:
         if not 1 <= limit <= 100:
             raise ValueError("Invalid page size")
-        stmt = select(ProviderAccountModel).where(ProviderAccountModel.provider_id == provider_id)
-        if after is not None:
-            stmt = stmt.where(ProviderAccountModel.id > after)
-        stmt = stmt.order_by(ProviderAccountModel.id).limit(limit)
+        stmt = queries.provider_accounts(provider_id=provider_id, after=after, limit=limit)
         rows = (await self._session.scalars(stmt)).all()
         return tuple(ProviderAccountSnapshot(
             id=row.id, provider_id=row.provider_id, label=row.label, status=row.status,

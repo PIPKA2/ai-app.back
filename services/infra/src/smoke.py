@@ -10,6 +10,8 @@ from ai_rabbitmq.publisher import RabbitMQPublisher
 from ai_redis.connection import RedisConnection, RedisOptions
 from ai_storage.connection import S3Connection, S3Options
 
+from .queries import CLICKHOUSE_HEALTH_CHECK
+
 
 async def postgres() -> None:
     async with PostgreSQLConnection(options=PostgreSQLOptions(
@@ -57,7 +59,7 @@ async def clickhouse() -> None:
         host=environ["CLICKHOUSE_HOST"], database="analytics",
         username=environ["CLICKHOUSE_USER"], password=environ["CLICKHOUSE_PASSWORD"],
     )).open() as client:
-        result = await client.query("SELECT 1")
+        result = await client.query(CLICKHOUSE_HEALTH_CHECK)
         if result.result_rows[0][0] != 1:
             raise RuntimeError("ClickHouse probe failed")
 

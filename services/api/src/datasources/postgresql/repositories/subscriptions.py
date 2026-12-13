@@ -1,13 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....errors.subscriptions import SubscriptionConflict
 from ....types.dataclasses.subscriptions import Subscription, SubscriptionEvent, SubscriptionPlan
 from ....types.enums.subscriptions import SubscriptionStatus
 from ..models.subscriptions import SubscriptionEventModel, SubscriptionPlanModel, UserSubscriptionModel
+
+from .. import queries
 
 
 class SubscriptionRepository:
@@ -29,33 +30,22 @@ class SubscriptionRepository:
                                 entitlements=dict(row.entitlements))
 
     async def current(self, user_id: UUID, *, for_update: bool = False) -> Subscription | None:
-        stmt = select(UserSubscriptionModel).where(
-            UserSubscriptionModel.user_id == user_id,
-            UserSubscriptionModel.status.in_(("trialing", "active", "past_due")),
-        )
-        if for_update:
-            stmt = stmt.with_for_update()
+        stmt = queries.current_subscription(user_id, for_update=for_update)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._subscription(row) if row is not None else None
 
     async def get(self, subscription_id: UUID, *, for_update: bool = False) -> Subscription | None:
-        stmt = select(UserSubscriptionModel).where(UserSubscriptionModel.id == subscription_id)
-        if for_update:
-            stmt = stmt.with_for_update()
+        stmt = queries.subscription_by_id(subscription_id, for_update=for_update)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._subscription(row) if row is not None else None
 
     async def plans(self, *, after: UUID | None, limit: int) -> tuple[SubscriptionPlan, ...]:
-        stmt = select(SubscriptionPlanModel).where(SubscriptionPlanModel.enabled.is_(True))
-        if after is not None:
-            stmt = stmt.where(SubscriptionPlanModel.id > after)
-        rows = (await self._session.scalars(stmt.order_by(SubscriptionPlanModel.id).limit(limit))).all()
+        stmt = queries.subscription_plans(after=after, limit=limit)
+        rows = (await self._session.scalars(stmt)).all()
         return tuple(self._plan(row) for row in rows)
 
     async def enabled_plan(self, plan_id: UUID) -> SubscriptionPlan | None:
-        stmt = select(SubscriptionPlanModel).where(
-            SubscriptionPlanModel.id == plan_id, SubscriptionPlanModel.enabled.is_(True),
-        ).with_for_update(read=True)
+        stmt = queries.enabled_subscription_plan(plan_id)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._plan(row) if row is not None else None
 
@@ -69,16 +59,13 @@ class SubscriptionRepository:
         await self._session.flush()
 
     async def update(self, subscription: Subscription, *, at: datetime) -> None:
-        stmt = update(UserSubscriptionModel).where(
-            UserSubscriptionModel.id == subscription.id,
-            UserSubscriptionModel.version == subscription.version - 1,
-        ).values(status=subscription.status, version=subscription.version, updated_at=at)
-        result = await self._session.execute(stmt.returning(UserSubscriptionModel.id))
+        stmt = queries.update_subscription(subscription, at=at)
+        result = await self._session.execute(stmt)
         if result.scalar_one_or_none() is None:
             raise SubscriptionConflict()
 
     async def event(self, operation_key: str) -> SubscriptionEvent | None:
-        stmt = select(SubscriptionEventModel).where(SubscriptionEventModel.operation_key == operation_key)
+        stmt = queries.subscription_event(operation_key)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None

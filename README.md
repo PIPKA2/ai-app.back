@@ -207,3 +207,19 @@ auth versions; lease updates are bound to the service/version. See
 [Control API contract](docs/contracts/control-registry-v1.md). Production workload
 identity, broker ACL provisioning, worker heartbeat runtime, scoped credential delivery
 and external account administration remain pending. No live credentials are included.
+
+### Stage 07 — Provider account administration (part 2)
+
+Administrator-only account creation/listing, status controls, same-provider
+model-access mapping and encrypted credential version rotation are implemented.
+See [Provider accounts API](docs/contracts/provider-accounts-v1.md). Accounts
+start pending and cannot be manually promoted to active. Creation/rotation
+require an injected KEK adapter; default resources fail closed. Production KMS,
+health checks and attempt-fenced credential delivery remain open.
+
+Explicit SQL and ORM statement builders live in the storage adapter's
+`queries.py`; repositories execute those statements with bound parameters,
+map results, and own transactional boundaries. ORM unit-of-work writes remain
+`session.add()`/tracked entity changes. SQL migration definitions remain local
+and immutable. Redis Lua scripts remain in `scripts.py`; registry reply mappings
+are operation-specific in `config/constants.py` (unknown replies fail closed).

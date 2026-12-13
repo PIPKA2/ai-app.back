@@ -16,6 +16,9 @@ from ..errors.identity import (
     RateLimited,
     ResourceNotFound,
 )
+from ..errors.provider_accounts import (
+    InvalidProviderAccount, ProviderAccountConflict, ProviderAccountNotFound, ProviderAccountUnavailable,
+)
 from ..errors.registry import (
     InvalidManifest, RegistryConflict, RegistryError, RegistryLeaseExpired, RegistryPermissionDenied, RegistryUnavailable,
 )
@@ -28,6 +31,7 @@ from ..errors.subscriptions import (
 )
 from ..types.dataclasses.errors import ErrorSpec
 from ..types.enums.generation import GenerationStatus
+from ..types.enums.providers import ProviderAccountStatus, ProviderAuthType
 
 
 # Identity and session policy
@@ -105,6 +109,10 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    ProviderAccountNotFound: ErrorSpec(status_code=404, code="PROVIDER_ACCOUNT_NOT_FOUND", message="Provider, account or model not found"),
+    ProviderAccountConflict: ErrorSpec(status_code=409, code="PROVIDER_ACCOUNT_CONFLICT", message="Conflicting provider account operation"),
+    InvalidProviderAccount: ErrorSpec(status_code=422, code="INVALID_PROVIDER_ACCOUNT", message="Invalid provider account operation"),
+    ProviderAccountUnavailable: ErrorSpec(status_code=503, code="PROVIDER_ACCOUNT_UNAVAILABLE", message="Provider account management unavailable"),
     ServiceIdentityConflict: ErrorSpec(status_code=409, code="SERVICE_IDENTITY_CONFLICT", message="Service identity already exists"),
     ServiceIdentityNotFound: ErrorSpec(status_code=404, code="SERVICE_IDENTITY_NOT_FOUND", message="Provider or service not found"),
     InvalidServiceCredentials: INVALID_AUTH,
@@ -181,3 +189,15 @@ REGISTRY_UNREGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType
 })
 REGISTRY_REGISTER_SUCCESS = frozenset({1})
 REGISTRY_UNREGISTER_SUCCESS = frozenset({0, 1})
+
+# Admin management cannot activate an account before a verified health check.
+ADMIN_ACCOUNT_STATUSES = frozenset({
+    ProviderAccountStatus.PENDING, ProviderAccountStatus.DISABLED, ProviderAccountStatus.DRAINING,
+})
+PROVIDER_AUTH_FIELDS: Mapping[ProviderAuthType, frozenset[str]] = MappingProxyType({
+    ProviderAuthType.PASSWORD: frozenset({'username', 'password'}),
+    ProviderAuthType.API_KEY: frozenset({'api_key'}),
+    ProviderAuthType.CLIENT_CREDENTIALS: frozenset({'client_id', 'client_secret'}),
+})
+PROVIDER_ACCOUNT_MAX_CONCURRENCY = 100
+PROVIDER_ACCOUNT_MAX_PAGE_SIZE = 100

@@ -1,8 +1,6 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import bindparam, func, select, text, tuple_, update
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....errors.billing import BillingConflict
@@ -14,6 +12,8 @@ from ....types.enums.billing import HoldStatus, LedgerEntryType
 from ....types.enums.generation import GenerationStatus
 from ..models.billing import WalletHoldModel, WalletLedgerModel, WalletModel
 
+from .. import queries
+
 
 class WalletRepository:
     def __init__(self, *, session: AsyncSession) -> None:
@@ -22,11 +22,7 @@ class WalletRepository:
     async def get(
         self, user_id: UUID, *, unit: str = "CREDIT", for_update: bool = False,
     ) -> WalletSnapshot | None:
-        stmt = select(WalletModel).where(
-            WalletModel.user_id == user_id, WalletModel.unit == unit,
-        )
-        if for_update:
-            stmt = stmt.with_for_update()
+        stmt = queries.wallet_by_user(user_id, unit=unit, for_update=for_update)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
@@ -39,13 +35,7 @@ class WalletRepository:
         self._session.add(WalletModel(id=wallet_id, user_id=user_id, unit="CREDIT"))
 
     async def update_balance(self, *, wallet: WalletSnapshot, balance: WalletBalance) -> None:
-        stmt = (update(WalletModel).where(
-            WalletModel.id == wallet.id, WalletModel.user_id == wallet.user_id,
-            WalletModel.version == wallet.version,
-        ).values(
-            available_balance=balance.available, reserved_balance=balance.reserved,
-            version=WalletModel.version + 1, updated_at=func.now(),
-        ).returning(WalletModel.id))
+        stmt = queries.update_wallet_balance(wallet=wallet, balance=balance)
         if (await self._session.execute(stmt)).scalar_one_or_none() is None:
             raise BillingConflict()
 
@@ -67,7 +57,7 @@ class LedgerRepository:
         )
 
     async def find(self, operation_key: str) -> LedgerEntry | None:
-        stmt = select(WalletLedgerModel).where(WalletLedgerModel.operation_key == operation_key)
+        stmt = queries.ledger_by_operation(operation_key)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._entry(row) if row is not None else None
 
@@ -85,22 +75,12 @@ class LedgerRepository:
     async def history(
         self, *, wallet_id: UUID, cursor: LedgerCursor | None, limit: int,
     ) -> tuple[LedgerEntry, ...]:
-        stmt = select(WalletLedgerModel).where(WalletLedgerModel.wallet_id == wallet_id)
-        if cursor is not None:
-            stmt = stmt.where(
-                tuple_(WalletLedgerModel.created_at, WalletLedgerModel.id)
-                < tuple_(cursor.created_at, cursor.id),
-            )
-        stmt = stmt.order_by(WalletLedgerModel.created_at.desc(), WalletLedgerModel.id.desc())
-        rows = (await self._session.execute(stmt.limit(limit))).scalars().all()
+        stmt = queries.ledger_history(wallet_id=wallet_id, cursor=cursor, limit=limit)
+        rows = (await self._session.execute(stmt)).scalars().all()
         return tuple(self._entry(row) for row in rows)
 
     async def audit_adjustment(self, entry: LedgerEntry) -> None:
-        stmt = text("""
-            INSERT INTO security.audit_log
-                (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
-            VALUES (:id, 'user', :actor, 'wallet.adjust', 'wallet', :wallet, :metadata)
-        """).bindparams(bindparam("metadata", type_=JSONB))
+        stmt = queries.AUDIT_WALLET_ADJUSTMENT
         await self._session.execute(stmt, {
             "id": uuid4(), "actor": str(entry.actor_id), "wallet": str(entry.wallet_id),
             "metadata": {"ledger_id": str(entry.id), "amount": entry.delta_available,
@@ -113,8 +93,8 @@ class HoldRepository:
         self._session = session
 
     async def get(self, generation_id: UUID) -> WalletHold | None:
-        stmt = select(WalletHoldModel).where(WalletHoldModel.generation_id == generation_id)
-        row = (await self._session.execute(stmt.with_for_update())).scalar_one_or_none()
+        stmt = queries.lock_wallet_hold(generation_id)
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
         return WalletHold(
@@ -131,10 +111,7 @@ class HoldRepository:
         await self._session.flush()
 
     async def settle(self, hold: WalletHold, *, at: datetime) -> None:
-        stmt = (update(WalletHoldModel).where(
-            WalletHoldModel.id == hold.id, WalletHoldModel.status == HoldStatus.HELD.value,
-        ).values(status=hold.status.value, captured_amount=hold.captured_amount, settled_at=at)
-            .returning(WalletHoldModel.id))
+        stmt = queries.settle_wallet_hold(hold, at=at)
         if (await self._session.execute(stmt)).scalar_one_or_none() is None:
             raise BillingConflict()
 
@@ -146,10 +123,7 @@ class GenerationChargeRepository:
         self._session = session
 
     async def lock(self, *, generation_id: UUID, user_id: UUID) -> GenerationCharge | None:
-        stmt = text("""
-            SELECT id, user_id, quoted_price, status FROM generation.generations
-            WHERE id = :generation_id AND user_id = :user_id FOR UPDATE
-        """)
+        stmt = queries.LOCK_GENERATION_CHARGE
         row = (await self._session.execute(stmt, {
             "generation_id": generation_id, "user_id": user_id,
         })).mappings().one_or_none()
@@ -159,17 +133,7 @@ class GenerationChargeRepository:
                                 quoted_price=row["quoted_price"], status=GenerationStatus(row["status"]))
 
     async def has_ready_output(self, *, generation_id: UUID, user_id: UUID) -> bool:
-        stmt = text("""
-            SELECT EXISTS (
-                SELECT 1 FROM generation.assets AS asset
-                JOIN generation.generation_attempts AS attempt
-                  ON attempt.id = asset.attempt_id AND attempt.generation_id = asset.generation_id
-                WHERE asset.generation_id = :generation_id AND asset.user_id = :user_id
-                  AND asset.kind IN ('image', 'video')
-                  AND asset.storage_state = 'ready' AND asset.deleted_at IS NULL
-                  AND asset.byte_size > 0
-            )
-        """)
+        stmt = queries.HAS_READY_GENERATION_OUTPUT
         return bool((await self._session.execute(stmt, {
             "generation_id": generation_id, "user_id": user_id,
         })).scalar_one())

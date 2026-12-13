@@ -1,13 +1,13 @@
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....types.dataclasses.user import UserAccount
 from ..models import UserAccountModel
 from ..models.identity import UserAuthEventModel
 from ....types.dataclasses.identity import LoginIdentity
+
+from .. import queries
 
 
 class UserRepository:
@@ -35,31 +35,24 @@ class UserRepository:
         *,
         for_update: bool = False,
     ) -> UserAccount | None:
-        stmt = select(UserAccountModel).where(UserAccountModel.id == user_id)
-        if for_update:
-            stmt = stmt.with_for_update()
+        stmt = queries.user_by_id(user_id, for_update=for_update)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._to_domain(row) if row is not None else None
 
     async def get_by_email(self, email: str) -> UserAccount | None:
-        stmt = select(UserAccountModel).where(func.lower(UserAccountModel.email) == func.lower(email))
+        stmt = queries.user_by_email(email)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return self._to_domain(row) if row is not None else None
 
     async def credentials(self, email: str) -> LoginIdentity | None:
-        stmt = select(UserAccountModel).where(func.lower(UserAccountModel.email) == email)
+        stmt = queries.user_login(email)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
         return LoginIdentity(user=self._to_domain(row), password_hash=row.password_hash)
 
     async def create(self, *, user_id: UUID, email: str, password_hash: str) -> bool:
-        stmt = (
-            insert(UserAccountModel)
-            .values(id=user_id, email=email, password_hash=password_hash, role="user", status="active")
-            .on_conflict_do_nothing(index_elements=[func.lower(UserAccountModel.email)])
-            .returning(UserAccountModel.id)
-        )
+        stmt = queries.insert_user(user_id=user_id, email=email, password_hash=password_hash)
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
     async def audit(

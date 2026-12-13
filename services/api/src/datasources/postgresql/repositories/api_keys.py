@@ -1,12 +1,13 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....types.enums.identity import UserScope
 from ....types.dataclasses.api_keys import APIKey
 from ..models.identity import UserAPIKeyModel
+
+from .. import queries
 
 
 class APIKeyRepository:
@@ -14,11 +15,7 @@ class APIKeyRepository:
         self._session = session
 
     async def count_active(self, *, user_id: UUID, now: datetime) -> int:
-        stmt = select(func.count()).select_from(UserAPIKeyModel).where(
-            UserAPIKeyModel.user_id == user_id,
-            UserAPIKeyModel.revoked_at.is_(None),
-            or_(UserAPIKeyModel.expires_at.is_(None), UserAPIKeyModel.expires_at > now),
-        )
+        stmt = queries.count_active_keys(user_id=user_id, now=now)
         return int((await self._session.execute(stmt)).scalar_one())
 
     async def create(self, *, key: APIKey, digest: bytes) -> None:
@@ -28,11 +25,7 @@ class APIKeyRepository:
         ))
 
     async def find(self, *, digest: bytes, now: datetime) -> APIKey | None:
-        stmt = select(UserAPIKeyModel).where(
-            UserAPIKeyModel.key_hash == digest,
-            UserAPIKeyModel.revoked_at.is_(None),
-            or_(UserAPIKeyModel.expires_at.is_(None), UserAPIKeyModel.expires_at > now),
-        )
+        stmt = queries.find_api_key(digest=digest, now=now)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
@@ -43,9 +36,5 @@ class APIKeyRepository:
         )
 
     async def revoke(self, *, user_id: UUID, key_id: UUID, now: datetime) -> bool:
-        stmt = update(UserAPIKeyModel).where(
-            UserAPIKeyModel.id == key_id, UserAPIKeyModel.user_id == user_id,
-        ).values(revoked_at=func.coalesce(UserAPIKeyModel.revoked_at, now)).returning(
-            UserAPIKeyModel.id,
-        )
+        stmt = queries.revoke_api_key(user_id=user_id, key_id=key_id, now=now)
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None

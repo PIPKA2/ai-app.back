@@ -1,11 +1,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import URL, text
+from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 
 from ai_config.options import PostgreSQLOptions
+
+from .queries import HEALTH_CHECK
 
 
 class PostgreSQLConnection:
@@ -35,4 +37,4 @@ class PostgreSQLConnection:
 
 async def ping(engine: AsyncEngine) -> None:
     async with engine.connect() as connection:
-        await connection.execute(text("SELECT 1"))
+        await connection.execute(HEALTH_CHECK)
