@@ -4,10 +4,11 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field
 
 
+from ai_types._types.operation import OperationName
 from ai_types.schemas.base import Contract
 
 class SubmitPayload(Contract):
-    operation: str = Field(min_length=1, max_length=64)
+    operation: OperationName
     external_model_id: str = Field(min_length=1, max_length=256)
     input_ref: str = Field(min_length=1, max_length=256)
 

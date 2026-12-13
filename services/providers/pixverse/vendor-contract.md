@@ -1,14 +1,16 @@
-# PixVerse: legacy client migration and vendor contract
+# PixVerse: operator-supplied private API contract
 
-Status: discovery only, no live requests made. Reviewed 2026-12-13.
-The supplied legacy `PixverseEndpoint` and `PixVerseClient` are reference material,
-not a verified or authorized runtime API contract. The `/creative_platform/`
-paths below are recorded only to identify old code; no legacy login, token or
-upload flow is implemented. Public Platform API v2 is a different interface.
+The operator selected the supplied `/creative_platform/` URI set instead of the
+public v2 API. `src/endpoints.json` contains exactly those 14 relative paths and the HTTP
+methods from the old client. `PixverseEndpoint` contains symbolic lookup keys only.
+No base URL, secrets, auth headers or response schemas have been verified; no
+live traffic is enabled. Use only an API the operator is authorized to access.
+Do not emulate browser security checks, bypass restrictions or infer quotas.
+Provider remains disabled pending SDK/mock acceptance and authorized testing.
 
 ## Operation mapping
 
-| Legacy member | Supplied relative URI | Documented Platform v2 replacement |
+| Legacy member | Supplied relative URI | Public Platform v2 comparison (not runtime selection) |
 |---|---|---|
 | AUTH | `/creative_platform/login` | API key provisioned through API Platform; no equivalent login implemented |
 | TEXT | `/creative_platform/video/t2v` | POST `/openapi/v2/video/text/generate` |
@@ -25,57 +27,15 @@ upload flow is implemented. Public Platform API v2 is a different interface.
 | EXTEND | `/creative_platform/video/extend` | POST `/openapi/v2/video/extend/generate` |
 | TRANSITION | `/creative_platform/video/frames` | POST `/openapi/v2/video/transition/generate` (first/last frame), or `/openapi/v2/video/multi_transition/generate` where supported |
 
-Template generation is a distinct user workflow, not necessarily a distinct HTTP
-endpoint. Do not assume every model supports every capability. Approve individual
-routes and schemas through the existing catalog before enabling them.
+## Runtime boundaries
 
-## Client design
-
-Use `PixverseEndpoint(StrEnum)` and `PixverseTaskStatus(IntEnum)` inside this
-provider, not inside shared `libs/types`. Future `PixverseClient` uses the shared
-`BaseHTTPClient` and per-request credentials received from Control API. Keep
-provider DTOs and HTTP/business error mapping local. API key authorization is
-server-side; no synthetic access/refresh tokens. The permanent API key is an
-encrypted PostgreSQL credential; no direct database access from the worker.
-
-Both HTTP status and business error code need validation. Preserve safe numeric
-error codes, not raw responses or credentials. The v2 API uses `ErrCode`, `Resp`
-and an independent per-request `Ai-trace-id`; the latter is not evidence of
-vendor idempotency. Task status codes are 1 (completed), 5 (generating), 7
-(moderation failure), 8 (failed). The old `video_status=10` mapping is incompatible.
-Unknown codes require reconciliation, not an invented terminal result. Completed
-status still requires verified output and durable media before user settlement.
-
-## Old code migration rules
-
-- `auth_user`, `__get_account_token`, `__reauthenticate`: move credential/session
-  lifecycle to the core Credential Broker; only supported authorization flows.
-- `__handle_success`: persist outcome through authenticated Control API, not
-  `user_generations_database` or `user_data_database` from provider client.
-- `generation_status`: poll exact external ID and pinned account. Scheduler
-  owns due times; worker does not hold a delivery throughout generation.
-- `text_to_video`, `image_to_video`, `restyle_video`, `template_video`,
-  `extend_to_video`, `transition_to_video`: split vendor calls and orchestration.
-  Uploaded media IDs are scoped to the same vendor account and region.
-- Remove the broad exception + ten-attempt loops, reauthentication-and-resubmit,
-  credentials in error metadata, mutable default dictionaries, and globals.
-  A potentially accepted submit must be reconciled, not blindly repeated.
-- Upload validated bounded media, not entire unbounded files in memory. Never
-  repeat paid generation solely because upload/download failed.
-- Real quota scopes, costs, error-code taxonomy, cancellation, idempotency,
-  webhook signatures and account permissions must be checked before activation.
-  These enums are not an approved manifest or evidence of successful API calls.
-
-## Official sources
-
-- Start Here: https://docs.platform.pixverse.ai/start-here-2394989m0
-- Text-to-video: https://docs.platform.pixverse.ai/text-to-video-generation-13016634e0
-- Image-to-video and templates: https://docs.platform.pixverse.ai/image-to-video-generation-13016633e0
-- Upload image: https://docs.platform.pixverse.ai/upload-image-13016631e0
-- Upload media: https://docs.platform.pixverse.ai/upload-media-video-and-audio-43051206e0
-- Task status: https://docs.platform.pixverse.ai/query-task-status-43051212e0
-- Balance: https://docs.platform.pixverse.ai/
-- Templates: https://docs.platform.pixverse.ai/get-effect-template-list-43051208e0
-- Restyle list: https://docs.platform.pixverse.ai/get-restyle-effect-list-43051210e0
-- Capability paths: https://docs.platform.pixverse.ai/webhook-callbacks-2394994m0
-- FAQ: https://docs.platform.pixverse.ai/faq-2394993m0
+- The old client reports `video_status=1` with a first frame as success and
+  `10` as generating. Other codes are not established terminal evidence.
+- Account selection, refresh leases, encrypted credential storage, settlement
+  and generation history are owned by core, not by the provider client.
+- Permanent credentials belong to encrypted PostgreSQL; tokens belong to Redis Auth.
+- No blind retries after possible acceptance, no passwords in errors, no raw
+  response logs. Validate media, result ownership, and supported rate limits.
+- The actual auth/upload DTOs, status semantics, idempotency and cancel behavior
+  must be verified in an authorized environment before activating a route.
+- Public v2 is recorded for comparison only, not used by this package.

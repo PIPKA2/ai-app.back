@@ -2,7 +2,7 @@
 name = "ai-provider-pixverse"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = []
+dependencies = ["ai-provider-sdk", "ai-types"]
 
 [build-system]
 requires = ["setuptools>=75,<83"]
@@ -11,3 +11,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 package-dir = {pixverse_worker = "src"}
 packages = ["pixverse_worker"]
+
+[tool.setuptools.package-data]
+pixverse_worker = ["endpoints.json", "manifest.json"]
+
+[tool.uv.sources]
+ai-provider-sdk = { workspace = true }
+ai-types = { workspace = true }

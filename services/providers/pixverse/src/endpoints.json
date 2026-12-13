@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "endpoints": {
+    "auth": {
+      "method": "POST",
+      "path": "/creative_platform/login"
+    },
+    "text": {
+      "method": "POST",
+      "path": "/creative_platform/video/t2v"
+    },
+    "image": {
+      "method": "POST",
+      "path": "/creative_platform/video/i2v"
+    },
+    "upload_image": {
+      "method": "POST",
+      "path": "/creative_platform/media/batch_upload_media"
+    },
+    "upload_video": {
+      "method": "POST",
+      "path": "/creative_platform/media/upload"
+    },
+    "last_frame": {
+      "method": "POST",
+      "path": "/creative_platform/video/frame/last"
+    },
+    "upload_token": {
+      "method": "POST",
+      "path": "/creative_platform/getUploadToken"
+    },
+    "status": {
+      "method": "POST",
+      "path": "/creative_platform/video/list/personal"
+    },
+    "token": {
+      "method": "GET",
+      "path": "/creative_platform/user/credits"
+    },
+    "restyle": {
+      "method": "POST",
+      "path": "/creative_platform/video/restyle"
+    },
+    "restyle_template": {
+      "method": "POST",
+      "path": "/creative_platform/restyle/list"
+    },
+    "templates": {
+      "method": "POST",
+      "path": "/creative_platform/effect/channel/list"
+    },
+    "extend": {
+      "method": "POST",
+      "path": "/creative_platform/video/extend"
+    },
+    "transition": {
+      "method": "POST",
+      "path": "/creative_platform/video/frames"
+    }
+  }
+}

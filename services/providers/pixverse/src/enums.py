@@ -2,9 +2,11 @@ from enum import IntEnum
 
 
 class PixverseTaskStatus(IntEnum):
-    """Documented v2 status codes; never reuse legacy status mapping."""
+    """Only status codes explicitly observed in the supplied old client.
+
+    A completed code alone is not proof of an available result. Other codes
+    must not be assumed terminal without an authorized vendor contract.
+    """
 
     COMPLETED = 1
-    GENERATING = 5
-    MODERATION_FAILED = 7
-    FAILED = 8
+    GENERATING = 10

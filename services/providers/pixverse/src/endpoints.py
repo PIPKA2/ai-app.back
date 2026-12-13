@@ -1,22 +1,30 @@
 from enum import StrEnum
+from importlib.resources import files
+
+from ai_provider_sdk.endpoints import EndpointRegistry
 
 
 class PixverseEndpoint(StrEnum):
-    """Relative paths of the documented PixVerse Platform API v2.
+    """Local symbolic keys; HTTP methods and URIs live in endpoints.json."""
 
-    Paths from the legacy creative_platform client are not runtime endpoints.
-    The enum alone does not enable any provider capability.
-    """
+    AUTH = "auth"
+    TEXT = "text"
+    IMAGE = "image"
+    UPLOAD_IMAGE = "upload_image"
+    UPLOAD_VIDEO = "upload_video"
+    LAST_FRAME = "last_frame"
+    UPLOAD_TOKEN = "upload_token"
+    STATUS = "status"
+    TOKEN = "token"
+    RESTYLE = "restyle"
+    RESTYLE_TEMPLATE = "restyle_template"
+    TEMPLATES = "templates"
+    EXTEND = "extend"
+    TRANSITION = "transition"
 
-    TEXT = "/openapi/v2/video/text/generate"
-    IMAGE = "/openapi/v2/video/img/generate"
-    UPLOAD_IMAGE = "/openapi/v2/image/upload"
-    UPLOAD_VIDEO = "/openapi/v2/media/upload"
-    STATUS = "/openapi/v2/video/result/{video_id}"
-    BALANCE = "/openapi/v2/account/balance"
-    RESTYLE = "/openapi/v2/video/restyle/generate"
-    RESTYLE_TEMPLATE = "/openapi/v2/video/restyle/list"
-    TEMPLATES = "/openapi/v2/video/effects/templates/list"
-    EXTEND = "/openapi/v2/video/extend/generate"
-    TRANSITION = "/openapi/v2/video/transition/generate"
-    MULTI_TRANSITION = "/openapi/v2/video/multi_transition/generate"
+
+def load_endpoints() -> EndpointRegistry[PixverseEndpoint]:
+    return EndpointRegistry.from_json(
+        files(__package__).joinpath("endpoints.json").read_text(encoding="utf-8"),
+        key_type=PixverseEndpoint,
+    )
