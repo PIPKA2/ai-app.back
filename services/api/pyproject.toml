@@ -22,6 +22,7 @@ dependencies = [
 [project.scripts]
 ai-gateway = "ai_api.cli.gateway:main"
 ai-control = "ai_api.cli.control:main"
+ai-dispatch-once = "ai_api.cli.dispatcher:main"
 
 [tool.uv.sources]
 ai-config = { workspace = true }

@@ -1,7 +1,7 @@
 # AI App Backend
 
-Stage 08 (partial): eighteen migration revisions, identity and billing, provider registry and runtime,
-quoted generation admission, audited catalog administration and versioned mock routes.
+Stage 09 (partial): nineteen migration revisions, identity and billing, provider registry and runtime,
+quoted generation admission, audited catalog administration, versioned mock routes and dispatcher reservation.
 Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
 No live provider integrations or PSP payments yet.
 
@@ -260,3 +260,14 @@ and its [Postman collection](docs/contracts/catalog-admin-v1.postman_collection.
 Verification: 136 available tests passed, five live integration tests skipped, four test modules
 blocked by missing redis package. PostgreSQL concurrency test prepared but not run; no live
 provider/account activation, dispatcher, or broker publication in this stage.
+
+### Stage 09 — Dispatcher reservation (part 1)
+
+`ai-dispatch-once` runs one bounded, operator-triggered batch. Migration 0019 adds
+explicit upstream cost and provider concurrency policies (no automatic defaults).
+Dispatcher verifies ready authorized manifest leases outside PostgreSQL transactions,
+then rechecks the pinned route and reserves account slot/cost together with a first
+attempt, generation event and command outbox. No provider I/O or second wallet hold.
+Unknown/stale health and balance, missing policies and unimplemented rate limits fail
+closed. See [ADR 0011](docs/adr/0011-pagination-and-dispatch.md) for pagination and
+pricing decisions, limitations, and remaining scheduler/claim/transport work.

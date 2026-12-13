@@ -225,3 +225,8 @@ DEFAULT_GENERATION_DAILY_CREDITS = 10_000
 GENERATION_PAGE_SIZE = 50
 GENERATION_MAX_PAGE_SIZE = 100
 GENERATION_TEXT_OPERATIONS = frozenset({"text-to-image", "text-to-video"})
+
+# Dispatcher admission is conservative until account health and quota adapters exist.
+DISPATCH_BATCH_SIZE = 20
+DISPATCH_BACKOFF_SECONDS = 10
+DISPATCH_HEALTH_MAX_AGE_SECONDS = 120

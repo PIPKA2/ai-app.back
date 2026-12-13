@@ -544,3 +544,114 @@ AUDIT_CATALOG = text("""
     INSERT INTO security.audit_log (id, actor_type, actor_id, action, resource_type, resource_id)
     VALUES (:id, 'user', :actor, :action, :resource_type, :resource_id)
 """)
+
+# Dispatcher: only immutable quoted route IDs, no repricing, no plaintext credentials.
+DISPATCH_DUE = text('''
+    SELECT id FROM generation.generations
+    WHERE status = 'queued' AND next_action_at <= clock_timestamp()
+      AND deadline_at > clock_timestamp()
+    ORDER BY priority, next_action_at, created_at, id LIMIT :limit
+''')
+
+_DISPATCH_ROUTE_SELECT = '''
+    SELECT r.id, p.id AS provider_id, p.slug AS provider, d.manifest_digest,
+           r.external_model_id, r.manifest_version, c.estimated_cost, c.cost_unit,
+           lim.max_active_tasks
+    FROM generation.generations g
+    JOIN catalog.models m ON m.id = g.model_id
+    JOIN catalog.provider_models r ON r.model_id = g.model_id AND r.operation = g.operation
+    JOIN providers.providers p ON p.id = r.provider_id
+    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version = r.manifest_version
+    JOIN catalog.route_dispatch_costs c ON c.route_id = r.id
+    JOIN providers.dispatch_limits lim ON lim.provider_id = p.id
+    WHERE g.id = :generation_id AND m.enabled AND r.enabled AND p.enabled
+      AND p.config = '{}'::jsonb
+      AND (g.requested_provider_id IS NULL OR g.requested_provider_id = p.id)
+      AND g.price_snapshot->'routes' @> jsonb_build_array(jsonb_build_object(
+          'id', r.id::text, 'manifest_digest', d.manifest_digest))
+'''
+DISPATCH_ROUTES = text(_DISPATCH_ROUTE_SELECT + '''
+    ORDER BY p.priority, p.slug, r.id LIMIT :limit
+''')
+DISPATCH_LOCK_ROUTE = text(_DISPATCH_ROUTE_SELECT + '''
+    AND r.id = :route_id AND d.manifest_digest = :digest
+    FOR SHARE OF r, m, c, lim
+''')
+DISPATCH_LOCK_GENERATION = text('''
+    SELECT id, model_id, operation, request_payload, state_version
+    FROM generation.generations g
+    WHERE id = :generation_id AND status = 'queued'
+      AND next_action_at <= clock_timestamp() AND deadline_at > clock_timestamp()
+      AND NOT EXISTS (SELECT 1 FROM generation.generation_attempts a WHERE a.generation_id = g.id)
+      AND EXISTS (SELECT 1 FROM billing.wallet_holds h WHERE h.generation_id = g.id
+          AND h.status = 'held' AND h.amount = g.quoted_price)
+    FOR UPDATE OF g SKIP LOCKED
+''')
+DISPATCH_LOCK_PROVIDER = text('''
+    SELECT id FROM providers.providers WHERE id = :provider_id AND enabled
+    FOR UPDATE SKIP LOCKED
+''')
+DISPATCH_PROVIDER_USAGE = text('''
+    SELECT count(*) FROM generation.account_reservations res
+    JOIN providers.provider_accounts a ON a.id = res.account_id
+    WHERE a.provider_id = :provider_id AND res.status = 'held'
+''')
+DISPATCH_SELECT_ACCOUNT = text('''
+    SELECT a.id, c.id AS credential_id
+    FROM providers.provider_accounts a
+    JOIN providers.account_model_access ma ON ma.account_id = a.id AND ma.provider_id = a.provider_id
+    JOIN security.provider_credentials c ON c.account_id = a.id AND c.purpose = 'generation'
+    WHERE a.provider_id = :provider_id AND ma.provider_model_id = :route_id AND ma.enabled
+      AND a.status = 'active' AND a.health_status = 'healthy'
+      AND a.last_health_at BETWEEN clock_timestamp() - make_interval(secs => :fresh_seconds) AND clock_timestamp()
+      AND a.balance_checked_at BETWEEN clock_timestamp() - make_interval(secs => :fresh_seconds) AND clock_timestamp()
+      AND a.rate_limits = '{}'::jsonb
+      AND a.active_tasks < a.max_concurrent_tasks
+      AND a.balance_unit = :cost_unit AND a.balance <> 'NaN'::numeric
+      AND a.reserved_balance <> 'NaN'::numeric AND a.balance - a.reserved_balance >= :cost
+      AND (a.cooldown_until IS NULL OR a.cooldown_until <= clock_timestamp())
+      AND c.status = 'active' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+    ORDER BY a.active_tasks::numeric / a.max_concurrent_tasks, a.priority,
+             a.last_assigned_at NULLS FIRST, a.id
+    LIMIT 1 FOR UPDATE OF a, ma, c SKIP LOCKED
+''')
+DISPATCH_RESERVE_ACCOUNT = text('''
+    UPDATE providers.provider_accounts SET active_tasks = active_tasks + 1,
+        reserved_balance = reserved_balance + :cost, last_assigned_at = clock_timestamp(), updated_at = clock_timestamp()
+    WHERE id = :account_id AND active_tasks < max_concurrent_tasks
+      AND balance - reserved_balance >= :cost RETURNING id
+''')
+DISPATCH_INSERT_ATTEMPT = text('''
+    INSERT INTO generation.generation_attempts
+        (id, generation_id, model_id, operation, attempt_no, provider_id, account_id,
+         provider_model_id, credential_id, external_idempotency_key, status, estimated_cost, cost_unit)
+    VALUES (:attempt_id, :generation_id, :model_id, :operation, 1, :provider_id, :account_id,
+        :route_id, :credential_id, :external_key, 'reserved', :cost, :cost_unit)
+''')
+DISPATCH_INSERT_RESERVATION = text('''
+    INSERT INTO generation.account_reservations (id, attempt_id, account_id, estimated_cost, cost_unit, status)
+    VALUES (:reservation_id, :attempt_id, :account_id, :cost, :cost_unit, 'held')
+''')
+DISPATCH_UPDATE_GENERATION = text('''
+    UPDATE generation.generations SET status = 'dispatched', state_version = state_version + 1,
+        updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'queued' AND state_version = :state_version
+        AND deadline_at > clock_timestamp()
+    RETURNING state_version
+''')
+DISPATCH_DEFER = text('''
+    UPDATE generation.generations SET next_action_at = clock_timestamp() + make_interval(secs => :delay),
+        updated_at = clock_timestamp()
+    WHERE id IN (SELECT id FROM generation.generations WHERE id = :generation_id
+        AND status = 'queued' AND next_action_at <= clock_timestamp()
+        AND deadline_at > clock_timestamp() FOR UPDATE SKIP LOCKED)
+''')
+DISPATCH_EVENT = text('''
+    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
+    VALUES (:id, :generation_id, :attempt_id, 'generation.dispatched', :state_version, :payload)
+''').bindparams(bindparam('payload', type_=JSONB))
+DISPATCH_OUTBOX = text('''
+    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
+    VALUES (:id, :event_type, :generation_id, :exchange, :routing_key, :payload)
+''').bindparams(bindparam('payload', type_=JSONB))

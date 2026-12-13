@@ -1,0 +1,76 @@
+"""Opt-in disposable migrated PostgreSQL: concurrent reservations and pinned cost."""
+import asyncio
+import json
+import os
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
+from libs.datasources.postgresql.session import PostgreSQLSessionFactory
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv('TEST_BILLING_DATABASE_URL'), reason='disposable PG not configured')
+async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity():
+    engine = create_async_engine(os.environ['TEST_BILLING_DATABASE_URL'])
+    repository = DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
+    user, wallet, model, price, provider, route, account, credential, identity = (uuid4() for _ in range(9))
+    slug = f'test-{provider.hex}'
+    schema = {'type': 'object', 'properties': {'prompt': {'type': 'string'}}, 'required': ['prompt'], 'additionalProperties': False}
+    manifest = {'provider': slug, 'protocol_version': 1, 'manifest_version': 1, 'models': [
+        {'external_model_id': 'fixture', 'operation': 'text-to-video', 'input_schema': schema, 'output_schema': {}}]}
+    params = dict(user=user, wallet=wallet, model=model, price=price, provider=provider, route=route,
+                  account=account, credential=credential, identity=identity, slug=slug,
+                  email=f'{user}@example.test', schema=json.dumps(schema), manifest=json.dumps(manifest),
+                  digest='a'*64, nonce=b'\x00'*12, ciphertext=b'fixture-not-a-secret')
+    ids = [uuid4() for _ in range(10)]
+    try:
+        async with engine.begin() as conn:
+            for stmt in (
+                "INSERT INTO identity.user_accounts(id,email) VALUES (:user,:email)",
+                "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES (:wallet,:user,300)",
+                "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES (:provider,:slug,'Fixture',true)",
+                "INSERT INTO catalog.models(id,slug,display_name) VALUES (:model,:slug,'Fixture')",
+                "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) VALUES (:identity,:provider,'Fixture',:slug)",
+                "INSERT INTO catalog.provider_manifests(provider_id,manifest_version,manifest_digest,manifest,discovered_by) VALUES (:provider,1,:digest,CAST(:manifest AS jsonb),:identity)",
+                "INSERT INTO catalog.provider_models(id,provider_id,model_id,external_model_id,operation,input_schema,output_schema,enabled,manifest_version) VALUES (:route,:provider,:model,'fixture','text-to-video',CAST(:schema AS jsonb),'{}',true,1)",
+                "INSERT INTO billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES (:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
+                "INSERT INTO providers.provider_accounts(id,provider_id,label,status,max_concurrent_tasks,balance,balance_unit,balance_checked_at,health_status,last_health_at) VALUES (:account,:provider,'Fixture','active',2,100,'VENDOR',now(),'healthy',now())",
+                "INSERT INTO security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,wrapped_dek,kek_id,status) VALUES (:credential,:account,'api_key',1,:ciphertext,:nonce,:ciphertext,'fixture','active')",
+                "INSERT INTO providers.account_model_access(account_id,provider_model_id,provider_id) VALUES (:account,:route,:provider)",
+                "INSERT INTO providers.dispatch_limits(provider_id,max_active_tasks) VALUES (:provider,1)",
+                "INSERT INTO catalog.route_dispatch_costs(route_id,estimated_cost,cost_unit) VALUES (:route,1.5,'VENDOR')",
+            ):
+                await conn.execute(text(stmt), params)
+            for generation_id in ids:
+                values = {**params, 'id': generation_id, 'key': str(generation_id), 'hold': uuid4(),
+                    'snapshot': json.dumps({'credits': 30, 'routes': [{'id': str(route), 'manifest_digest': 'a'*64}]})}
+                await conn.execute(text("""INSERT INTO generation.generations(id,user_id,model_id,operation,requested_provider_id,
+                    request_payload,request_hash,idempotency_key,status,price_rule_id,quoted_price,price_snapshot,deadline_at)
+                    VALUES (:id,:user,:model,'text-to-video',:provider,'{"prompt":"fixture"}',:ciphertext,:key,'queued',:price,30,
+                    CAST(:snapshot AS jsonb),now()+interval '1 hour')"""), values)
+                await conn.execute(text("INSERT INTO billing.wallet_holds(id,wallet_id,generation_id,user_id,amount,status) VALUES (:hold,:wallet,:id,:user,30,'held')"), values)
+        candidate, = await repository.routes(generation_id=ids[0])
+        # A stale balance must not reserve capacity, even when catalog policy is present.
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE providers.provider_accounts SET balance_checked_at=now()-interval '1 hour' WHERE id=:account"), params)
+        assert await repository.reserve(generation_id=ids[0], route=candidate) is None
+        async with engine.begin() as conn:
+            await conn.execute(text('UPDATE providers.provider_accounts SET balance_checked_at=now() WHERE id=:account'), params)
+        results = await asyncio.gather(*(repository.reserve(generation_id=i, route=candidate) for i in ids))
+        assert sum(result is not None for result in results) == 1
+        async with engine.connect() as conn:
+            account_state = (await conn.execute(text('SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account'), params)).one()
+            assert account_state == (1, Decimal('1.5'))
+            count = (await conn.execute(text("SELECT count(*) FROM generation.account_reservations WHERE account_id=:account AND status='held'"), params)).scalar_one()
+            assert count == 1
+            result = next(r for r in results if r is not None)
+            events = (await conn.execute(text('SELECT event_type FROM integration.outbox WHERE aggregate_id=:id'), {'id': result.generation_id})).scalars().all()
+            assert sorted(events) == ['attempt.submit', 'generation.dispatched']
+            assert await repository.reserve(generation_id=result.generation_id, route=candidate) is None
+    finally:
+        await engine.dispose()
