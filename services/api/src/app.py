@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 
 from .errors.identity import IdentityError
 from .errors.billing import BillingError
+from .errors.subscriptions import SubscriptionError
 from .handlers.errors import identity_error, validation_error
 from .routes.auth import router as auth_router
 from .config.lifespan import ResourceFactory, ResourceScope, open_resources
@@ -11,6 +12,8 @@ from .dependencies.resources import get_resources, get_password_service
 from .routes.billing import router as billing_router
 from .routes.billing import admin_router as billing_admin_router
 from .routes.health import internal_router, public_router
+from .routes.subscriptions import router as subscriptions_router
+from .routes.subscriptions import admin_router as subscriptions_admin_router
 
 
 def _create_app(*, title: str, resource_factory: ResourceFactory) -> FastAPI:
@@ -22,6 +25,7 @@ def _create_app(*, title: str, resource_factory: ResourceFactory) -> FastAPI:
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(IdentityError, identity_error)
     app.add_exception_handler(BillingError, identity_error)
+    app.add_exception_handler(SubscriptionError, identity_error)
     return app
 
 
@@ -31,6 +35,8 @@ def create_gateway(*, resource_factory: ResourceFactory = open_resources) -> Fas
     app.include_router(auth_router)
     app.include_router(billing_router)
     app.include_router(billing_admin_router)
+    app.include_router(subscriptions_router)
+    app.include_router(subscriptions_admin_router)
     return app
 
 

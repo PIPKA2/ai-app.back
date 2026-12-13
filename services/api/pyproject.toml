@@ -35,7 +35,7 @@ build-backend = "setuptools.build_meta"
 package-dir = {ai_api = "src"}
 packages = [
     "ai_api", "ai_api.dependencies", "ai_api.cli", "ai_api.config", "ai_api.handlers",
-    "ai_api.middleware", "ai_api.routes", "ai_api.routes.auth", "ai_api.routes.billing",
+    "ai_api.middleware", "ai_api.routes", "ai_api.routes.auth", "ai_api.routes.billing", "ai_api.routes.subscriptions",
     "ai_api.errors", "ai_api.types.enums", "ai_api.routes.health",
     "ai_api.datasources", "ai_api.datasources.postgresql", "ai_api.datasources.postgresql.models",
     "ai_api.datasources.postgresql.repositories", "ai_api.datasources.redis",

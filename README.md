@@ -1,8 +1,9 @@
 # AI App Backend
 
-Stage 03 (partial): eleven migration revisions, provider/subscription persistence,
-Redis user sessions, scoped API keys, balance reads and media/analytics foundations. Python 3.12, uv workspace, hybrid DDD monolith +
-independent microservices. No live provider integrations or business mutation endpoints yet.
+Stage 04 (partial): thirteen migration revisions, Redis user sessions, scoped API keys,
+transactional wallet/ledger, manual subscriptions, and media/analytics foundations.
+Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
+No live provider integrations or PSP payments yet.
 
 ## Layout
 
@@ -20,14 +21,16 @@ services/
       cli/
       config/
         constants.py
+        lifespan.py
       handlers/
       middleware/
       routes/
-      dependencies.py
+      dependencies/
       datasources/
         postgresql/
           models/
           repositories/
+          uow.py
         redis/
           repositories/
           scripts.py
@@ -35,7 +38,6 @@ services/
       types/
         dataclasses/
         protocols/
-      uow.py
       app.py
     migrations/
     main.py
@@ -83,7 +85,7 @@ PostgreSQL and both Redis instances. ClickHouse is outside the critical path.
 ## Persistence (stage 02, partial)
 
 `make migrate` runs Alembic as the migration role, not the API role. The first
-revisions `0001`–`0011` cover identity, wallets, catalog, providers, security,
+revisions `0001`–`0013` cover identity, wallets, catalog, providers, security,
 generation, holds/ledger, integration, operational cost/refund facts,
 subscriptions, output metadata and the identity authentication version. Run `make migration-sql` to inspect generated SQL before
 applying it. Migrations are immutable snapshots, not imports of current ORM
@@ -133,10 +135,10 @@ for the agreed code structure. No balance mutations are exposed.
 - Stages 00 and 01 acceptance remain open: Docker, target Python 3.12, Ruff/mypy,
   actual driver connectivity, persistence and network isolation not verified.
 - Stage 02 is partial: remaining ORM models/repositories,
-  database integration tests, and credential encryption are not implemented.
+  database integration tests, and production credential-broker integration are incomplete.
   Stage 03 implementation has begun in parallel; neither stage has passed
   infrastructure acceptance. Admin invalidation operations,
-  internal service auth, ledger mutations, generation execution and real vendor
+  internal service auth, generation execution and real vendor
   integrations remain unimplemented. GitHub publication uses Git Data API with
   verified tree hashes because direct git transport is unavailable.
 
@@ -156,8 +158,7 @@ API keys, scoped principal dependencies, balance read, immutable error mapping, 
 
 Implemented transaction-scoped reserve/capture/release, audited administrator
 adjustments and user transaction history. See [Billing contract](docs/contracts/billing-v1.md).
-Migration head: `0012`. Generation workflows, PSP payments and full subscription
-lifecycle remain pending. The PostgreSQL concurrency acceptance test is opt-in
+Migration head: `0013`. Generation workflows and PSP payments remain pending. The PostgreSQL concurrency acceptance test is opt-in
 against a migrated disposable database (`TEST_BILLING_DATABASE_URL`).
 
 Application lifecycle lives in `services/api/src/config/lifespan.py`. Shared
@@ -165,3 +166,12 @@ FastAPI providers live in `src/dependencies/{resources,database,security}.py`;
 feature-local dependencies stay next to their routers. SQLAlchemy's transaction
 factory lives in `src/datasources/postgresql/uow.py` and services accept the
 `UnitOfWorkProtocol`, not the concrete adapter.
+
+### Stage 04 — Manual subscriptions (part 2)
+
+See [Subscription API contract](docs/contracts/subscriptions-v1.md). Public plan
+listing, own subscription reads, audited manual admin grants/revokes, versioned
+state and expiry-aware entitlements are implemented. External payment-provider
+subscriptions are protected from manual mutation. Paid renewal, the expiry
+worker, real PostgreSQL/Redis acceptance and entitlement enforcement in generation
+creation are not yet complete.

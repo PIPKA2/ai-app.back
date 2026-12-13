@@ -16,6 +16,9 @@ from ..errors.identity import (
     RateLimited,
     ResourceNotFound,
 )
+from ..errors.subscriptions import (
+    InvalidSubscriptionOperation, SubscriptionConflict, SubscriptionUnavailable,
+)
 from ..types.dataclasses.errors import ErrorSpec
 from ..types.enums.generation import GenerationStatus
 
@@ -62,6 +65,11 @@ MAX_LEDGER_PAGE_SIZE = 100
 DEFAULT_LEDGER_PAGE_SIZE = 50
 
 
+MAX_SUBSCRIPTION_PAGE_SIZE = 100
+DEFAULT_SUBSCRIPTION_PAGE_SIZE = 50
+MAX_MANUAL_SUBSCRIPTION_DAYS = 366
+
+
 # Generation lifecycle
 TERMINAL_STATES = frozenset({
     GenerationStatus.COMPLETED, GenerationStatus.FAILED,
@@ -79,6 +87,9 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    SubscriptionConflict: ErrorSpec(status_code=409, code="SUBSCRIPTION_CONFLICT", message="Conflicting subscription operation"),
+    InvalidSubscriptionOperation: ErrorSpec(status_code=422, code="INVALID_SUBSCRIPTION_OPERATION", message="Invalid subscription operation"),
+    SubscriptionUnavailable: ErrorSpec(status_code=503, code="SUBSCRIPTION_UNAVAILABLE", message="Subscriptions unavailable"),
     InsufficientCredits: ErrorSpec(
         status_code=409, code="INSUFFICIENT_CREDITS", message="Insufficient credits",
     ),
