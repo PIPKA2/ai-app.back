@@ -3,9 +3,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...types.dataclasses.wallet import WalletBalance
+from ....types.dataclasses.wallet import WalletBalance
 from ..models import WalletModel
-from ...types.dataclasses.billing import WalletSnapshot
+from ....types.dataclasses.billing import WalletSnapshot
 
 
 class WalletRepository:

@@ -4,8 +4,8 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...types.enums.identity import UserScope
-from ...types.dataclasses.api_keys import APIKey
+from ....types.enums.identity import UserScope
+from ....types.dataclasses.api_keys import APIKey
 from ..models.identity import UserAPIKeyModel
 
 

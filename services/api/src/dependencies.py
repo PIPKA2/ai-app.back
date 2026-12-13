@@ -2,12 +2,12 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from ..types.protocols.readiness import Readiness
-from ..types.dataclasses.resources import Resources
-from ..errors.identity import AuthUnavailable
-from ..services.passwords import PasswordService
-from ..uow import UnitOfWorkFactory
-from ..types.dataclasses.process import ProcessInfo
+from .types.protocols.readiness import Readiness
+from .types.dataclasses.resources import Resources
+from .errors.identity import AuthUnavailable
+from .services.passwords import PasswordService
+from .uow import UnitOfWorkFactory
+from .types.dataclasses.process import ProcessInfo
 
 
 def gateway_info() -> ProcessInfo:

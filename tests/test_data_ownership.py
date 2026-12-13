@@ -70,7 +70,7 @@ async def test_provider_tokens_encrypted_and_scoped() -> None:
     from cryptography.exceptions import InvalidTag
     from pydantic import SecretStr
 
-    from ai_api.datasources.repositories.provider_sessions import (
+    from ai_api.datasources.redis.repositories.provider_sessions import (
         ProviderSessionScope, ProviderTokenCipher, ProviderSessionStore,
     )
 

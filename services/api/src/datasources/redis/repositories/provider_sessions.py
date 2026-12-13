@@ -2,9 +2,9 @@ from secrets import token_bytes
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
-from ...types.dataclasses.provider_sessions import ProviderSessionScope
-from ...types.protocols.provider_sessions import RedisAuthClient
-from ...constants.provider_sessions import _INSTALL
+from ....types.dataclasses.provider_sessions import ProviderSessionScope
+from ....types.protocols.provider_sessions import RedisAuthClient
+from ..scripts import INSTALL_PROVIDER_SESSION
 
 
 class ProviderTokenCipher:
@@ -51,7 +51,7 @@ class ProviderSessionStore:
             raise ValueError("Empty token")
         access_key, refresh_key = f"{scope.prefix}:access", f"{scope.prefix}:refresh"
         result = await self._redis.eval(
-            _INSTALL, 3, access_key, refresh_key, f"{scope.prefix}:session",
+            INSTALL_PROVIDER_SESSION, 3, access_key, refresh_key, f"{scope.prefix}:session",
             self._cipher.encrypt(token=access, redis_key=access_key),
             self._cipher.encrypt(token=refresh, redis_key=refresh_key),
             access_ttl, refresh_ttl,

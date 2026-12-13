@@ -10,7 +10,7 @@ from pydantic import (
 
 from ai_types.interfaces import BModel
 
-from ...constants.auth import API_KEY_DEFAULT_DAYS, API_KEY_MAX_DAYS, TOKEN_LENGTH
+from ...config.constants import API_KEY_DEFAULT_DAYS, API_KEY_MAX_DAYS, TOKEN_LENGTH
 from ...types.dataclasses.user import UserAccount
 from ...types.enums.identity import UserScope
 from ...types.dataclasses.api_keys import IssuedAPIKey

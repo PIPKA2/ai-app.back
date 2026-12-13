@@ -15,7 +15,7 @@ from ai_api.types.dataclasses.user import UserAccount
 from ai_api.errors.identity import AuthUnavailable, InvalidCredentials, InvalidSession
 from ai_api.types.dataclasses.resources import Resources
 from ai_api.types.dataclasses.identity import LoginIdentity
-from ai_api.datasources.repositories.user_sessions import UserSessionStore
+from ai_api.datasources.redis.repositories.user_sessions import UserSessionStore
 from ai_api.types.dataclasses.user_sessions import SessionIdentity, TokenPair
 from ai_api.routes.auth.dependencies import get_identity_service, get_api_key_service
 from ai_api.services.identity import IdentityService

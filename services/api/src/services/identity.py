@@ -9,7 +9,7 @@ from ..errors.identity import (
     InvalidCredentials,
     InvalidSession,
 )
-from ..datasources.repositories.user_sessions import UserSessionStore
+from ..datasources.redis.repositories.user_sessions import UserSessionStore
 from ..types.dataclasses.user_sessions import SessionIdentity, TokenPair
 from ..uow import UnitOfWorkFactory
 from .passwords import PasswordService

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.providers import ProviderAccountModel
-from ...types.dataclasses.providers import ProviderAccountSnapshot
+from ....types.dataclasses.providers import ProviderAccountSnapshot
 
 
 class ProviderAccountRepository:

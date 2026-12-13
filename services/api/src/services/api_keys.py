@@ -18,7 +18,7 @@ from ..types.dataclasses.uow import UnitOfWork
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 
 
-from ..constants.auth import API_KEY_LIMIT, API_KEY_MAX_DAYS, KEY_PREFIX, TOKEN_BYTES, TOKEN_LENGTH
+from ..config.constants import API_KEY_LIMIT, API_KEY_MAX_DAYS, KEY_PREFIX, TOKEN_BYTES, TOKEN_LENGTH
 
 
 class APIKeyService:

@@ -4,10 +4,10 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...types.dataclasses.user import UserAccount
+from ....types.dataclasses.user import UserAccount
 from ..models import UserAccountModel
 from ..models.identity import UserAuthEventModel
-from ...types.dataclasses.identity import LoginIdentity
+from ....types.dataclasses.identity import LoginIdentity
 
 
 class UserRepository:

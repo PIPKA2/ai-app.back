@@ -7,7 +7,7 @@ import pytest
 from redis.asyncio import Redis
 
 from ai_api.errors.identity import InvalidSession
-from ai_api.datasources.repositories.user_sessions import UserSessionStore
+from ai_api.datasources.redis.repositories.user_sessions import UserSessionStore
 from ai_api.types.dataclasses.user_sessions import SessionPolicy, TokenPair
 
 

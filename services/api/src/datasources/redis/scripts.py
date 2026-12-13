@@ -1,7 +1,17 @@
-PREFIX = "auth:v1:user:"
+"""Atomic Redis operations; scripts execute only on Redis Auth."""
+
+# Initial provisioning only: never blindly replace a refresh session.
+INSTALL_PROVIDER_SESSION = """
+if redis.call('EXISTS', KEYS[1], KEYS[2], KEYS[3]) ~= 0 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
+redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[4])
+redis.call('SET', KEYS[3], '1', 'EX', math.max(tonumber(ARGV[3]), tonumber(ARGV[4])))
+return 1
+"""
+
 
 # Standalone Redis: atomic multi-key scripts. Absolute session TTL never extends.
-_CREATE = """
+USER_SESSION_CREATE = """
 local prefix, sid, uid, version, access, refresh = unpack(ARGV, 1, 6)
 local session = prefix .. 'session:' .. sid
 local ak, rk = prefix .. 'access:' .. access, prefix .. 'refresh:' .. refresh
@@ -15,7 +25,7 @@ redis.call('SET', rk, sid, 'EX', ARGV[8])
 return 1
 """
 
-_ACCESS = """
+USER_SESSION_ACCESS = """
 local prefix, digest = ARGV[1], ARGV[2]
 local sid = redis.call('GET', prefix .. 'access:' .. digest)
 if not sid then return {} end
@@ -26,7 +36,7 @@ return {data[1], sid, data[2]}
 """
 
 # A replay revokes the whole token family, including a concurrently issued pair.
-_ROTATE = """
+USER_SESSION_ROTATE = """
 local prefix, old, access, refresh = unpack(ARGV, 1, 4)
 local function revoke(sid)
     local session = prefix .. 'session:' .. sid
@@ -56,7 +66,7 @@ redis.call('SET', rk, sid, 'EX', rt)
 return {data[1], sid, data[2], at, rt}
 """
 
-_REVOKE = """
+USER_SESSION_REVOKE = """
 local prefix, sid = ARGV[1], ARGV[2]
 local session = prefix .. 'session:' .. sid
 local data = redis.call('HMGET', session, 'access', 'refresh')
@@ -65,7 +75,7 @@ if data[2] then redis.call('DEL', prefix .. 'refresh:' .. data[2]) end
 return redis.call('DEL', session)
 """
 
-_RATE = """
+USER_SESSION_RATE = """
 for i = 1, #KEYS do
     local count = tonumber(redis.call('GET', KEYS[i]) or '0')
     if count >= tonumber(ARGV[i]) then return 0 end

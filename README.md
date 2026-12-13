@@ -19,18 +19,22 @@ services/
     src/
       cli/
       config/
+        constants.py
       handlers/
       middleware/
       routes/
-      domain/
+      dependencies.py
       datasources/
-        models/
-        repositories/
+        postgresql/
+          models/
+          repositories/
+        redis/
+          repositories/
+          scripts.py
       services/
       types/
         dataclasses/
         protocols/
-      constants/
       uow.py
       app.py
     migrations/
@@ -53,6 +57,13 @@ Add application/repository modules when implementing real use cases; do not crea
 empty architectural trees. The API owns transactional domains. Provider workers
 must not import it, or access its DB directly. All permanent provider credentials
 remain encrypted in PostgreSQL; issued tokens belong exclusively to Redis Auth.
+
+Shared FastAPI dependencies live in `src/dependencies.py`; endpoint-specific
+dependencies stay in `routes/<group>/dependencies.py`. PostgreSQL ORM and
+repositories live under `datasources/postgresql`; Redis has its own repositories
+and Lua scripts. ClickHouse-specific persistence belongs in the analytics/infra
+owner when implemented, not in the transactional API. Immutable settings and
+HTTP error mappings live in `config/constants.py`.
 
 ## Local development
 

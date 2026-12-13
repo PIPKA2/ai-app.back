@@ -14,12 +14,12 @@ from ...types.enums.identity import UserScope
 from ...types.dataclasses.api_keys import UserPrincipal
 from ...errors.identity import InvalidSession, PermissionDenied
 from ...services.api_keys import APIKeyService
-from ...constants.auth import KEY_PREFIX
-from ...datasources.repositories.user_sessions import UserSessionStore
+from ...config.constants import KEY_PREFIX
+from ...datasources.redis.repositories.user_sessions import UserSessionStore
 from ...types.protocols.user_sessions import SessionRedis
 from ...services.identity import IdentityService
 from ...types.dataclasses.authenticated_user import AuthenticatedUser
-from ..dependencies import (
+from ...dependencies import (
     ResourcesDep,
     PasswordServiceDep,
     UnitOfWorkDep,
@@ -89,4 +89,3 @@ async def require_admin(user: CurrentUserDep) -> AuthenticatedUser:
 
 AdminDep = Annotated[AuthenticatedUser, Depends(require_admin)]
 ProfileDep = Annotated[UserPrincipal, Depends(require_scope(UserScope.PROFILE_READ))]
-BillingReadDep = Annotated[UserPrincipal, Depends(require_scope(UserScope.BILLING_READ))]

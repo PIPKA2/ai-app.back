@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...types.dataclasses.credentials import EncryptedCredential
+from ....types.dataclasses.credentials import EncryptedCredential
 from ..models.security import ProviderCredentialModel
 
 

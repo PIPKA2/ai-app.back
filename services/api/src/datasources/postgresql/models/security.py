@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from ai_postgresql.base import Base
 
-from ...constants.security import CREDENTIAL_ALGORITHM
+from ....config.constants import CREDENTIAL_ALGORITHM
 
 
 class ProviderCredentialModel(Base):

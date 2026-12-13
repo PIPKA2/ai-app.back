@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from uuid import UUID
-from ...constants.auth import ACCESS_TTL, REFRESH_TTL, SESSION_TTL
+from ...config.constants import ACCESS_TTL, REFRESH_TTL, SESSION_TTL
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -28,12 +28,23 @@ def test_libs_do_not_depend_on_services() -> None:
             assert not imports(path) & service_packages, path
 
 
-def test_domain_is_framework_free() -> None:
+def test_api_layout_and_framework_free_values() -> None:
+    api = ROOT / "services/api/src"
+    for old in ("domain", "constants", "datasources/models", "datasources/repositories",
+                "routes/dependencies.py"):
+        assert not (api / old).exists(), old
+    for new in ("dependencies.py", "config/constants.py", "datasources/postgresql/models",
+                "datasources/postgresql/repositories", "datasources/redis/repositories",
+                "datasources/redis/scripts.py"):
+        assert (api / new).exists(), new
     forbidden = {"fastapi", "sqlalchemy", "redis", "aio_pika", "httpx", "pydantic"}
-    paths = list((ROOT / "services/api/src/domain").rglob("*.py"))
-    assert paths
-    for path in paths:
-        assert not imports(path) & forbidden, path
+    for directory in (api / "types/dataclasses", api / "types/enums"):
+        for path in directory.rglob("*.py"):
+            # Resource containers and secret wrappers are infrastructure types, not domain values.
+            if path.name not in {"resources.py", "credentials.py"}:
+                assert not imports(path) & forbidden, path
+    for path in (api / "datasources/redis").rglob("*.py"):
+        assert "sqlalchemy" not in imports(path), path
 
 
 def test_provider_does_not_import_api() -> None:

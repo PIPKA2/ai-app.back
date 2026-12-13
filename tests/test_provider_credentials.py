@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr
 
-from ai_api.datasources.repositories.credentials import ProviderCredentialRepository
+from ai_api.datasources.postgresql.repositories.credentials import ProviderCredentialRepository
 from ai_api.errors.security import CredentialIntegrityError
 from ai_api.services.credentials import CredentialCipher, LocalKeyEncryptionProvider
 from ai_api.types.dataclasses.credentials import CredentialScope, ProviderSecrets

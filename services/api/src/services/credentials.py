@@ -5,7 +5,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 
-from ..constants.security import (
+from ..config.constants import (
     AES_KEY_BYTES,
     CREDENTIAL_FIELDS,
     CREDENTIAL_SCHEMA_VERSION,

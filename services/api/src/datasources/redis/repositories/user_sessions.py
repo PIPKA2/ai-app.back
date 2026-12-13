@@ -4,11 +4,24 @@ from uuid import UUID, uuid4
 
 from redis.exceptions import RedisError
 
-from ...constants.auth import AUTH_EMAIL_RATE_LIMIT, AUTH_IP_RATE_LIMIT, AUTH_RATE_WINDOW, TOKEN_BYTES, TOKEN_LENGTH
-from ...errors.identity import AuthUnavailable, InvalidSession, RateLimited
-from ...types.dataclasses.user_sessions import SessionPolicy, SessionIdentity, TokenPair
-from ...types.protocols.user_sessions import SessionRedis
-from ...constants.user_sessions import PREFIX, _CREATE, _ACCESS, _ROTATE, _REVOKE, _RATE
+from ....config.constants import (
+    AUTH_EMAIL_RATE_LIMIT,
+    AUTH_IP_RATE_LIMIT,
+    AUTH_RATE_WINDOW,
+    TOKEN_BYTES,
+    TOKEN_LENGTH,
+    USER_SESSION_PREFIX,
+)
+from ....errors.identity import AuthUnavailable, InvalidSession, RateLimited
+from ....types.dataclasses.user_sessions import SessionPolicy, SessionIdentity, TokenPair
+from ....types.protocols.user_sessions import SessionRedis
+from ..scripts import (
+    USER_SESSION_CREATE,
+    USER_SESSION_ACCESS,
+    USER_SESSION_ROTATE,
+    USER_SESSION_REVOKE,
+    USER_SESSION_RATE,
+)
 
 
 def _digest(token: str) -> str:
@@ -49,7 +62,7 @@ class UserSessionStore:
         identity = SessionIdentity(user_id=user_id, session_id=uuid4(), auth_version=auth_version)
         policy = self._policy
         result = await self._eval(
-            _CREATE, 0, PREFIX, str(identity.session_id), str(user_id), auth_version,
+            USER_SESSION_CREATE, 0, USER_SESSION_PREFIX, str(identity.session_id), str(user_id), auth_version,
             _digest(access), _digest(refresh), policy.access_ttl, policy.refresh_ttl,
             policy.absolute_ttl,
         )
@@ -59,7 +72,7 @@ class UserSessionStore:
                          expires_in=policy.access_ttl, refresh_expires_in=policy.refresh_ttl)
 
     async def resolve(self, token: str) -> SessionIdentity:
-        result = await self._eval(_ACCESS, 0, PREFIX, _token_digest(token))
+        result = await self._eval(USER_SESSION_ACCESS, 0, USER_SESSION_PREFIX, _token_digest(token))
         if not isinstance(result, list) or len(result) != 3:
             raise InvalidSession()
         return self._identity(result)
@@ -68,7 +81,7 @@ class UserSessionStore:
         old = _token_digest(token)
         access, refresh = token_urlsafe(TOKEN_BYTES), token_urlsafe(TOKEN_BYTES)
         result = await self._eval(
-            _ROTATE, 0, PREFIX, old, _digest(access), _digest(refresh),
+            USER_SESSION_ROTATE, 0, USER_SESSION_PREFIX, old, _digest(access), _digest(refresh),
             self._policy.access_ttl, self._policy.refresh_ttl,
         )
         if not isinstance(result, list) or len(result) != 5:
@@ -78,16 +91,16 @@ class UserSessionStore:
                          refresh_expires_in=int(str(result[4])))
 
     async def revoke(self, identity: SessionIdentity) -> None:
-        await self._eval(_REVOKE, 0, PREFIX, str(identity.session_id))
+        await self._eval(USER_SESSION_REVOKE, 0, USER_SESSION_PREFIX, str(identity.session_id))
 
     async def rate_limit(self, *, operation: str, ip: str, email: str | None = None) -> None:
         # Do not persist raw IP/email. Trust only the configured ingress/client address.
         def key(kind: str, value: str) -> str:
-            return f"{PREFIX}rate:{operation}:{kind}:{sha256(value.encode()).hexdigest()}"
+            return f"{USER_SESSION_PREFIX}rate:{operation}:{kind}:{sha256(value.encode()).hexdigest()}"
         keys = [key("ip", ip)]
         limits = [AUTH_IP_RATE_LIMIT]
         if email is not None:
             keys.append(key("email", email))
             limits.append(AUTH_EMAIL_RATE_LIMIT)
-        if await self._eval(_RATE, len(keys), *keys, *limits, AUTH_RATE_WINDOW) != 1:
+        if await self._eval(USER_SESSION_RATE, len(keys), *keys, *limits, AUTH_RATE_WINDOW) != 1:
             raise RateLimited()

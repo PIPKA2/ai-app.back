@@ -3,13 +3,13 @@ from contextlib import asynccontextmanager
 
 from ai_postgresql.session import PostgreSQLSessionFactory
 
-from .datasources.repositories import (
+from .datasources.postgresql.repositories import (
     UserRepository,
     WalletRepository,
 )
-from .datasources.repositories.api_keys import APIKeyRepository
-from .datasources.repositories.providers import ProviderAccountRepository
-from .datasources.repositories.subscriptions import SubscriptionRepository
+from .datasources.postgresql.repositories.api_keys import APIKeyRepository
+from .datasources.postgresql.repositories.providers import ProviderAccountRepository
+from .datasources.postgresql.repositories.subscriptions import SubscriptionRepository
 from .types.dataclasses.uow import UnitOfWork
 
 

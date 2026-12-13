@@ -1,7 +1,7 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from ..constants.errors import ERROR_MAPPING, INTERNAL_ERROR, VALIDATION_ERROR
+from ..config.constants import ERROR_MAPPING, INTERNAL_ERROR, VALIDATION_ERROR
 from ..types.dataclasses.errors import ErrorSpec
 
 

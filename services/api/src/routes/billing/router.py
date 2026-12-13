@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Response
 
-from ..auth.dependencies import BillingReadDep
-from .dependencies import BillingServiceDep
+from .dependencies import BillingReadDep, BillingServiceDep
 from .dto import BalanceResponse
 
 

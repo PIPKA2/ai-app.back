@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 from fastapi import Request
 
-from ai_api.constants.auth import API_KEY_LIMIT
-from ai_api.constants.errors import ERROR_MAPPING
+from ai_api.config.constants import API_KEY_LIMIT
+from ai_api.config.constants import ERROR_MAPPING
 from ai_api.errors.identity import (
     APIKeyLimitReached,
     IdentityError,

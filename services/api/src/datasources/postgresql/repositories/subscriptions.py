@@ -3,8 +3,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...types.enums.subscriptions import SubscriptionStatus
-from ...types.dataclasses.subscriptions import Subscription
+from ....types.enums.subscriptions import SubscriptionStatus
+from ....types.dataclasses.subscriptions import Subscription
 from ..models.subscriptions import UserSubscriptionModel
 
 

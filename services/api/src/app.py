@@ -6,7 +6,7 @@ from .handlers.errors import identity_error, validation_error
 from .routes.auth import router as auth_router
 from .lifespan import ResourceFactory, ResourceScope, open_resources
 from .middleware.request_id import request_id_middleware
-from .routes.dependencies import get_resources, get_password_service
+from .dependencies import get_resources, get_password_service
 from .routes.billing import router as billing_router
 from .routes.health import internal_router, public_router
 
