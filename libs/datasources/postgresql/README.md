@@ -1,3 +1,3 @@
 # postgresql
 
-Reserved for stage 01 connection and lifecycle primitives. Not implemented.
+Shared connection lifecycle. Stage 01 implementation; real infrastructure tests pending.

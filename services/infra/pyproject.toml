@@ -1,0 +1,26 @@
+[project]
+name = "ai-infra"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ['ai-postgresql', 'ai-redis', 'ai-clickhouse', 'ai-rabbitmq', 'ai-storage']
+
+[project.scripts]
+ai-infra-smoke = "ai_infra.smoke:main"
+
+[tool.uv.sources]
+ai-postgresql = { workspace = true }
+ai-redis = { workspace = true }
+ai-clickhouse = { workspace = true }
+ai-rabbitmq = { workspace = true }
+ai-storage = { workspace = true }
+
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {ai_infra = "src"}
+packages = ["ai_infra"]
+
+[tool.setuptools.package-data]
+ai_infra = ["py.typed"]

@@ -1,0 +1,16 @@
+[project]
+name = "ai-clickhouse"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ['clickhouse-connect>=0.8.3,<1']
+
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {ai_clickhouse = "."}
+packages = ["ai_clickhouse"]
+
+[tool.setuptools.package-data]
+ai_clickhouse = ["py.typed"]

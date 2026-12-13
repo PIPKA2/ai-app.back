@@ -1,3 +1,7 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import cast
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +12,13 @@ from ai_http.client import BaseHTTPClient
 from ai_errors.http import ResponseError
 from ai_api.routes.dependencies import ProcessInfo, gateway_info
 from ai_api.app import create_control, create_gateway
+from ai_api.lifespan import Resources
+
+
+@asynccontextmanager
+async def no_resources() -> AsyncIterator[Resources]:
+    # Existing liveness and error-handler tests never access resources.
+    yield cast(Resources, object())
 from ai_api.domain.billing.wallet import InsufficientCredits, WalletBalance
 
 
@@ -31,11 +42,11 @@ def test_contract_rejects_extra_secret() -> None:
 
 
 def test_api_dependencies() -> None:
-    app = create_gateway()
+    app = create_gateway(resource_factory=no_resources)
     app.dependency_overrides[gateway_info] = lambda: ProcessInfo(name="override")
     with TestClient(app) as client:
         assert client.get("/health/live").json()["service"] == "override"
-    with TestClient(create_control()) as client:
+    with TestClient(create_control(resource_factory=no_resources)) as client:
         assert client.get("/health/live").json()["service"] == "control-api"
 
 
@@ -59,7 +70,7 @@ async def test_http_no_retry_and_safe_error() -> None:
 
 
 def test_validation_error_does_not_echo_input() -> None:
-    app = create_gateway()
+    app = create_gateway(resource_factory=no_resources)
 
     @app.get("/test")
     async def probe(number: int) -> dict[str, int]:

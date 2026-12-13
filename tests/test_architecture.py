@@ -24,7 +24,8 @@ def test_libs_do_not_depend_on_services() -> None:
     # Shared provider SDK is also above libs in the dependency graph.
     assert {"ai_api", "mock_upstream"} <= service_packages
     for path in (ROOT / "libs").rglob("*.py"):
-        assert not imports(path) & service_packages, path
+        if "build" not in path.parts:
+            assert not imports(path) & service_packages, path
 
 
 def test_domain_is_framework_free() -> None:

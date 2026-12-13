@@ -1,22 +1,139 @@
-# Stage 00 only: no business persistence or external provider calls.
+name: ai-app
 services:
+  postgres:
+    image: postgres:16.8
+    environment:
+      POSTGRES_USER: bootstrap_admin
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?runtime bootstrap required}
+      POSTGRES_DB: ai_app
+      POSTGRES_CORE_USER: ai_core
+      POSTGRES_CORE_PASSWORD: ${POSTGRES_CORE_PASSWORD:?runtime bootstrap required}
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?runtime bootstrap required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./services/infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U bootstrap_admin -d ai_app']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis-auth:
+    image: redis:7.4.3
+    environment:
+      REDIS_PASSWORD: ${REDIS_AUTH_PASSWORD:?runtime bootstrap required}
+    command: [sh, /opt/redis-start.sh]
+    volumes:
+      - redis-auth-data:/data
+      - ./services/infra/redis/start.sh:/opt/redis-start.sh:ro
+    networks: [data]
+  redis-runtime:
+    image: redis:7.4.3
+    environment:
+      REDIS_PASSWORD: ${REDIS_RUNTIME_PASSWORD:?runtime bootstrap required}
+    command: [sh, /opt/redis-start.sh]
+    volumes:
+      - redis-runtime-data:/data
+      - ./services/infra/redis/start.sh:/opt/redis-start.sh:ro
+    networks: [data]
+  rabbitmq:
+    image: rabbitmq:4.0.7-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ai_bootstrap
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?runtime bootstrap required}
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    networks: [data, generation-network]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.3.2.39
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: ai_analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?runtime bootstrap required}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    volumes: [clickhouse-data:/var/lib/clickhouse]
+    networks: [data]
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: ai_bootstrap
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?runtime bootstrap required}
+    volumes: [media-data:/data]
+    networks: [data]
   api:
     build:
       context: .
       dockerfile: services/api/Dockerfile
-    ports:
-      - "127.0.0.1:8000:8000"
+    environment: &api-env
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ai_app
+      POSTGRES_CORE_USER: ai_core
+      POSTGRES_CORE_PASSWORD: ${POSTGRES_CORE_PASSWORD:?runtime bootstrap required}
+      REDIS_AUTH_HOST: redis-auth
+      REDIS_AUTH_PASSWORD: ${REDIS_AUTH_PASSWORD:?runtime bootstrap required}
+      REDIS_RUNTIME_HOST: redis-runtime
+      REDIS_RUNTIME_PASSWORD: ${REDIS_RUNTIME_PASSWORD:?runtime bootstrap required}
+    ports: ['127.0.0.1:8000:8000']
+    networks: [data, ingress]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
   control:
     build:
       context: .
       dockerfile: services/api/Dockerfile
-    command: ["/app/.venv/bin/ai-control"]
+    command: [/app/.venv/bin/ai-control]
     environment:
-      PORT: "8001"
+      <<: *api-env
+      PORT: '8001'
+    networks: [data, generation-network]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+  smoke:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    environment:
+      <<: *api-env
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ai_bootstrap
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?runtime bootstrap required}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ai_analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?runtime bootstrap required}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ai_bootstrap
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?runtime bootstrap required}
+    networks: [data]
   mock-upstream:
     profiles: [test]
     build:
       context: .
       dockerfile: services/providers/mock-upstream/Dockerfile
-    ports:
-      - "127.0.0.1:8002:8000"
+    networks: [generation-network]
+    ports: ['127.0.0.1:8002:8000']
+networks:
+  data:
+    internal: true
+  ingress: {}
+  generation-network:
+    external: true
+    name: generation-network
+volumes:
+  postgres-data:
+  redis-auth-data:
+  redis-runtime-data:
+  rabbit-data:
+  clickhouse-data:
+  media-data:

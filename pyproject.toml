@@ -9,11 +9,17 @@ package = false
 
 [tool.uv.workspace]
 members = [
+    "libs/datasources/postgresql",
+    "libs/datasources/redis",
+    "libs/datasources/clickhouse",
+    "libs/clients/rabbitmq",
+    "libs/clients/storage",
     "libs/types",
     "libs/tools",
     "libs/errors",
     "libs/clients/http",
     "services/api",
+    "services/infra",
     "services/providers/common",
     "services/providers/mock-upstream",
 ]
@@ -35,3 +41,8 @@ strict = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "strict"
+
+# boto3/botocore do not ship complete typing metadata.
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true

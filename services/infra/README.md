@@ -1,3 +1,9 @@
 # Infrastructure processes
 
-Reserved for independently launched dispatcher, scheduler, outbox, media and analytics roles. Transactional roles must use the API/core application contracts and preserve the single PostgreSQL transaction boundary; do not copy business rules into these processes. No runtime processes in this directory yet.
+Stage 01: `ai-infra-smoke` is a one-shot development check, not a business
+worker. PostgreSQL initialization and Redis startup scripts contain no secrets.
+Dispatcher, scheduler, outbox relay, state consumer and media worker are not
+implemented yet. They will reuse the API's transaction/application code where
+necessary; external provider services never import that code or access core DBs.
+
+See `docs/runbooks/local-infrastructure.md`.

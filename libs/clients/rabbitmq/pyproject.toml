@@ -1,0 +1,16 @@
+[project]
+name = "ai-rabbitmq"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ['aio-pika>=9.5,<10']
+
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {ai_rabbitmq = "."}
+packages = ["ai_rabbitmq"]
+
+[tool.setuptools.package-data]
+ai_rabbitmq = ["py.typed"]

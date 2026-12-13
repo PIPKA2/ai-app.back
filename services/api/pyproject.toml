@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "ai-types",
+    "ai-postgresql",
+    "ai-redis",
     "fastapi>=0.115,<1",
     "uvicorn>=0.34,<1",
 ]
@@ -14,6 +16,8 @@ ai-control = "ai_api.cli.control:main"
 
 [tool.uv.sources]
 ai-types = { workspace = true }
+ai-postgresql = { workspace = true }
+ai-redis = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]

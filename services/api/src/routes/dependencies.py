@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import Depends
+from fastapi import Depends, Request
+
+from ..lifespan import Readiness, Resources
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,3 +21,17 @@ def control_info() -> ProcessInfo:
 
 GatewayInfoDep = Annotated[ProcessInfo, Depends(gateway_info)]
 ControlInfoDep = Annotated[ProcessInfo, Depends(control_info)]
+
+
+def get_resources(request: Request) -> Resources:
+    return cast(Resources, request.app.state.resources)
+
+
+ResourcesDep = Annotated[Resources, Depends(get_resources)]
+
+
+def get_readiness(resources: ResourcesDep) -> Readiness:
+    return resources.readiness
+
+
+ReadinessDep = Annotated[Readiness, Depends(get_readiness)]

@@ -1,0 +1,16 @@
+[project]
+name = "ai-storage"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ['boto3>=1.35,<2']
+
+[build-system]
+requires = ["setuptools>=75,<83"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {ai_storage = "."}
+packages = ["ai_storage"]
+
+[tool.setuptools.package-data]
+ai_storage = ["py.typed"]
