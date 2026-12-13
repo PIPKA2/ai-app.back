@@ -73,6 +73,19 @@ class RedisInstanceRegistry:
         result = await self._eval(REGISTRY_UNREGISTER, self._key(identity.provider, instance_id), str(identity.id), identity.auth_version)
         self._check_result(result, errors=REGISTRY_UNREGISTER_ERRORS, success=REGISTRY_UNREGISTER_SUCCESS)
 
+    async def get_live(self, *, identity: ServiceIdentity, instance_id: UUID) -> InstanceLease | None:
+        try:
+            raw = await self._redis.get(self._key(identity.provider, instance_id))
+            if raw is None:
+                return None
+            lease = InstanceLease.model_validate_json(raw)
+        except Exception:
+            raise RegistryUnavailable() from None
+        if (lease.instance_id != instance_id or lease.provider != identity.provider
+                or lease.service_id != identity.id or lease.auth_version != identity.auth_version):
+            return None
+        return lease
+
     async def ready(self, *, provider: str, manifest_digest: str) -> tuple[InstanceLease, ...]:
         # Caller passes the exact approved manifest digest from PG, not latest discovered data.
         if not provider or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for c in provider):

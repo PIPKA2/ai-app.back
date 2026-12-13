@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0016"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0017"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -54,12 +54,14 @@ def test_migrations_offline() -> None:
     assert "GRANT SELECT, INSERT, UPDATE ON TABLE billing.wallet_ledger" not in sql
     assert "WHERE status IN ('reserved','submitting','processing','uploading','unknown')" in sql
     assert "one_active_credential_per_purpose" in sql
+    assert "fk_attempt_worker_service_provider" in sql
+    assert "worker_auth_version IS NOT NULL" in sql
 
 
 def test_migrations_downgrade_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    command.downgrade(config, "0016:base", sql=True)
+    command.downgrade(config, "0017:base", sql=True)
     sql = buffer.getvalue()
     assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
     assert "DROP TABLE identity.user_accounts" in sql

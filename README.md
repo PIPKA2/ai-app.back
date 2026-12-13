@@ -230,3 +230,13 @@ Provider SDK now has a dedicated service-authenticated Control client and an
 explicit single-incarnation worker lifecycle. See [Worker runtime](docs/contracts/worker-runtime-v1.md).
 Registration starts not ready; heartbeat failure or an ambiguous refresh response
 stops local admission. RabbitMQ consumer integration and durable claims remain pending.
+
+### Stage 07 — Attempt-bound credential broker groundwork (part 4)
+
+Migration 0017 persists service identity and auth-version binding for attempt claims.
+An internal API-key-only broker checks the durable binding and exact live Redis
+lease, decrypts outside the SQL transaction, audits and revalidates. See
+[Credential broker authorization](docs/contracts/credential-broker-v1.md).
+The HTTP endpoint stays unregistered until the durable claim writer is implemented.
+Password/OAuth auth claims, refresh fencing, production KMS and RabbitMQ ACLs remain
+pending. No live provider credentials or external requests are included.

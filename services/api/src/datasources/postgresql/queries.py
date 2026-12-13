@@ -328,3 +328,57 @@ def upsert_account_model_access(*, account_id: UUID, provider_model_id: UUID, pr
         index_elements=[AccountModelAccess.account_id, AccountModelAccess.provider_model_id],
         set_={'enabled': enabled},
     )
+
+
+# The attempt is the only source of account/credential identity. No caller-
+# supplied account ID, credential ID, or version participates in this query.
+AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
+    SELECT c.id, c.account_id, c.purpose, c.auth_type, c.version,
+           c.ciphertext, c.nonce, c.wrapped_dek, c.kek_id,
+           pm.manifest_version, manifest.manifest_digest
+    FROM generation.generation_attempts AS a
+    JOIN generation.generations AS g ON g.id = a.generation_id
+    JOIN providers.providers AS p ON p.id = a.provider_id
+    JOIN security.service_identities AS s ON s.id = a.worker_service_id
+        AND s.provider_id = a.provider_id
+    JOIN providers.provider_accounts AS pa ON pa.id = a.account_id
+        AND pa.provider_id = a.provider_id
+    JOIN security.provider_credentials AS c ON c.id = a.credential_id
+        AND c.account_id = a.account_id
+    JOIN catalog.provider_models AS pm ON pm.id = a.provider_model_id
+        AND pm.provider_id = a.provider_id
+    JOIN catalog.models AS cm ON cm.id = a.model_id
+    JOIN catalog.provider_manifests AS manifest ON manifest.provider_id = a.provider_id
+        AND manifest.manifest_version = pm.manifest_version
+    JOIN providers.account_model_access AS ma ON ma.account_id = a.account_id
+        AND ma.provider_model_id = a.provider_model_id AND ma.provider_id = a.provider_id
+    JOIN generation.account_reservations AS res ON res.attempt_id = a.id
+        AND res.account_id = a.account_id
+    WHERE a.id = :attempt_id AND a.provider_id = :provider_id AND p.slug = :provider
+      AND a.worker_service_id = :service_id AND s.enabled
+      AND s.auth_version = :auth_version AND a.worker_auth_version = :auth_version
+      AND a.worker_instance_id = :instance_id AND a.fence = :fence
+      AND a.lease_expires_at > clock_timestamp() AND res.status = 'held'
+      AND p.enabled AND c.purpose = 'generation' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND (
+        (:phase = 'submit' AND a.status = 'submitting' AND g.status = 'submitting'
+         AND a.external_task_id IS NULL AND g.deadline_at > clock_timestamp()
+         AND pa.status = 'active' AND c.status = 'active'
+         AND pm.enabled AND cm.enabled AND ma.enabled)
+        OR
+        (:phase IN ('poll', 'cancel') AND a.status IN ('processing', 'unknown')
+         AND a.external_task_id IS NOT NULL AND pa.status IN ('active', 'draining')
+         AND c.status IN ('active', 'retiring')
+         AND ((:phase = 'poll' AND g.status IN ('processing', 'cancel_requested', 'needs_reconciliation'))
+              OR (:phase = 'cancel' AND g.status = 'cancel_requested')))
+      )
+    FOR SHARE OF a, g, p, s, pa, c, pm, cm, ma, res
+""")
+
+
+AUDIT_ATTEMPT_CREDENTIAL = text("""
+    INSERT INTO security.audit_log
+        (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+    VALUES (:id, 'service', :actor, :action, 'generation_attempt', :attempt, :metadata)
+""").bindparams(bindparam('metadata', type_=JSONB))
