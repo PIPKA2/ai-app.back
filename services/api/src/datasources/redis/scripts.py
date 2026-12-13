@@ -95,7 +95,8 @@ local new = cjson.decode(ARGV[1])
 local raw = redis.call('GET', KEYS[1])
 if raw then
     local old = cjson.decode(raw)
-    if old.service_id ~= new.service_id or old.manifest_digest ~= new.manifest_digest
+    if old.service_id ~= new.service_id or (old.auth_version or 1) ~= new.auth_version
+       or old.manifest_digest ~= new.manifest_digest
        or old.adapter_version ~= new.adapter_version or old.draining then
         return -1
     end
@@ -108,7 +109,7 @@ REGISTRY_HEARTBEAT = """
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local old = cjson.decode(raw)
-if old.service_id ~= ARGV[1] then return -1 end
+if old.service_id ~= ARGV[1] or (old.auth_version or 1) ~= tonumber(ARGV[5]) then return -1 end
 if old.draining and ARGV[3] ~= '1' then return -1 end
 old.draining = ARGV[3] == '1'
 old.ready = ARGV[2] == '1' and not old.draining
@@ -120,7 +121,8 @@ return value
 REGISTRY_UNREGISTER = """
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
-if cjson.decode(raw).service_id ~= ARGV[1] then return -1 end
+local old = cjson.decode(raw)
+if old.service_id ~= ARGV[1] or (old.auth_version or 1) ~= tonumber(ARGV[2]) then return -1 end
 redis.call('DEL', KEYS[1])
 return 1
 """

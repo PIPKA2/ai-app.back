@@ -19,8 +19,8 @@ class RegistryCatalogRepository:
                     SELECT 1 FROM security.service_identities s
                     JOIN providers.providers p ON p.id = s.provider_id
                     WHERE s.id = :service AND s.provider_id = :provider_id
-                      AND p.slug = :slug AND s.enabled
-                """), {"service": identity.id, "provider_id": identity.provider_id, "slug": identity.provider})
+                      AND p.slug = :slug AND s.enabled AND s.auth_version = :auth_version
+                """), {"service": identity.id, "provider_id": identity.provider_id, "slug": identity.provider, "auth_version": identity.auth_version})
                 return result.scalar_one_or_none() is not None
         except SQLAlchemyError:
             raise RegistryUnavailable() from None
@@ -34,9 +34,9 @@ class RegistryCatalogRepository:
                     SELECT p.id FROM providers.providers p
                     JOIN security.service_identities s ON s.provider_id = p.id
                     WHERE p.id = :provider_id AND p.slug = :slug
-                      AND s.id = :service AND s.enabled
+                      AND s.id = :service AND s.enabled AND s.auth_version = :auth_version
                     FOR UPDATE OF p, s
-                """), {"provider_id": identity.provider_id, "slug": identity.provider, "service": identity.id})
+                """), {"provider_id": identity.provider_id, "slug": identity.provider, "service": identity.id, "auth_version": identity.auth_version})
                 if result.scalar_one_or_none() is None:
                     raise RegistryPermissionDenied()
                 existing = await session.execute(text("""

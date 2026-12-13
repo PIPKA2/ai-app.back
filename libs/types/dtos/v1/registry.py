@@ -26,6 +26,7 @@ class InstanceHeartbeat(Contract):
 class InstanceLease(Contract):
     instance_id: UUID
     service_id: UUID
+    auth_version: int = Field(default=1, ge=1, le=2**53 - 1)
     provider: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")
     adapter_version: AdapterVersion
     manifest_version: int = Field(ge=1, le=2**31 - 1)

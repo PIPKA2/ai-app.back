@@ -16,6 +16,13 @@ from ..errors.identity import (
     RateLimited,
     ResourceNotFound,
 )
+from ..errors.registry import (
+    InvalidManifest, RegistryConflict, RegistryLeaseExpired, RegistryPermissionDenied, RegistryUnavailable,
+)
+from ..errors.service_auth import (
+    InvalidServiceCredentials, InvalidServiceSession, ServiceAuthUnavailable, ServiceRateLimited,
+    ServiceIdentityConflict, ServiceIdentityNotFound,
+)
 from ..errors.subscriptions import (
     InvalidSubscriptionOperation, SubscriptionConflict, SubscriptionUnavailable,
 )
@@ -46,6 +53,17 @@ USER_SESSION_PREFIX = "auth:v1:user:"
 TOKEN_BYTES = 32
 TOKEN_LENGTH = 43
 API_KEY_DEFAULT_DAYS = 90
+
+
+# Service sessions (separate from users and provider tokens)
+SERVICE_AUTH_PREFIX = "auth:v1:service:"
+SERVICE_ACCESS_PREFIX = "svc_"
+SERVICE_REFRESH_PREFIX = "svr_"
+SERVICE_ACCESS_TTL = 5 * 60
+SERVICE_REFRESH_TTL = 60 * 60
+SERVICE_SESSION_TTL = 8 * 60 * 60
+SERVICE_AUTH_RATE_LIMIT = 30
+SERVICE_AUTH_RATE_WINDOW = 60
 
 
 # Credential encryption
@@ -87,6 +105,17 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    ServiceIdentityConflict: ErrorSpec(status_code=409, code="SERVICE_IDENTITY_CONFLICT", message="Service identity already exists"),
+    ServiceIdentityNotFound: ErrorSpec(status_code=404, code="SERVICE_IDENTITY_NOT_FOUND", message="Provider or service not found"),
+    InvalidServiceCredentials: INVALID_AUTH,
+    InvalidServiceSession: INVALID_AUTH,
+    ServiceAuthUnavailable: ErrorSpec(status_code=503, code="SERVICE_AUTH_UNAVAILABLE", message="Service authentication unavailable"),
+    ServiceRateLimited: ErrorSpec(status_code=429, code="SERVICE_RATE_LIMITED", message="Too many requests", headers=(("Retry-After", str(SERVICE_AUTH_RATE_WINDOW)),)),
+    RegistryConflict: ErrorSpec(status_code=409, code="REGISTRY_CONFLICT", message="Conflicting registry lease or manifest"),
+    RegistryLeaseExpired: ErrorSpec(status_code=409, code="REGISTRY_LEASE_EXPIRED", message="Registry lease expired"),
+    RegistryPermissionDenied: ErrorSpec(status_code=403, code="REGISTRY_FORBIDDEN", message="Insufficient service permissions"),
+    RegistryUnavailable: ErrorSpec(status_code=503, code="REGISTRY_UNAVAILABLE", message="Registry unavailable"),
+    InvalidManifest: ErrorSpec(status_code=422, code="INVALID_MANIFEST", message="Invalid provider manifest"),
     SubscriptionConflict: ErrorSpec(status_code=409, code="SUBSCRIPTION_CONFLICT", message="Conflicting subscription operation"),
     InvalidSubscriptionOperation: ErrorSpec(status_code=422, code="INVALID_SUBSCRIPTION_OPERATION", message="Invalid subscription operation"),
     SubscriptionUnavailable: ErrorSpec(status_code=503, code="SUBSCRIPTION_UNAVAILABLE", message="Subscriptions unavailable"),

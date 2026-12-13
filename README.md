@@ -197,3 +197,13 @@ are scoped to an exact manifest digest; discovery does not approve catalog route
 See [registry runbook](docs/runbooks/stage-06-registry.md). Service authentication,
 Control API registration routes, actual worker lifecycle and live infrastructure
 acceptance are still open.
+
+### Stage 06/07 — Service authentication and registry control (part 1)
+
+Private Control API now provides service bootstrap exchange, rotating service sessions
+and authenticated registry operations. Gateway has administrator provisioning, rotation
+and enable/disable operations with audit. Migration 0016 adds revocable service
+auth versions; lease updates are bound to the service/version. See
+[Control API contract](docs/contracts/control-registry-v1.md). Production workload
+identity, broker ACL provisioning, worker heartbeat runtime, scoped credential delivery
+and external account administration remain pending. No live credentials are included.

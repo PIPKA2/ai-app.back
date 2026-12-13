@@ -66,7 +66,7 @@ class RegistryService:
         digest = manifest_digest(request.manifest)
         await self._catalog.discover(identity=identity, manifest=request.manifest, digest=digest)
         return await self._registry.register(InstanceLease(
-            instance_id=request.instance_id, service_id=identity.id,
+            instance_id=request.instance_id, service_id=identity.id, auth_version=identity.auth_version,
             provider=identity.provider, adapter_version=request.adapter_version,
             manifest_version=request.manifest.manifest_version, manifest_digest=digest,
             ready=request.ready,

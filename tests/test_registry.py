@@ -100,8 +100,8 @@ async def test_registry_redis_commands_and_fail_closed_results():
         await store.register(value)
     key = f"{REGISTRY_PREFIX}mock:{value.instance_id}"
     assert redis.eval.await_args_list[0].args == (REGISTRY_REGISTER, 1, key, value.model_dump_json(), REGISTRY_TTL)
-    assert redis.eval.await_args_list[1].args == (REGISTRY_HEARTBEAT, 1, key, str(owner.id), 1, 0, REGISTRY_TTL)
-    assert redis.eval.await_args_list[4].args == (REGISTRY_UNREGISTER, 1, key, str(owner.id))
+    assert redis.eval.await_args_list[1].args == (REGISTRY_HEARTBEAT, 1, key, str(owner.id), 1, 0, REGISTRY_TTL, owner.auth_version)
+    assert redis.eval.await_args_list[4].args == (REGISTRY_UNREGISTER, 1, key, str(owner.id), owner.auth_version)
 
 
 @pytest.mark.asyncio

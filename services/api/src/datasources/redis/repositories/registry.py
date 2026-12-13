@@ -43,7 +43,7 @@ class RedisInstanceRegistry:
     async def heartbeat(self, *, identity: ServiceIdentity, heartbeat: InstanceHeartbeat) -> InstanceLease:
         result = await self._eval(
             REGISTRY_HEARTBEAT, self._key(identity.provider, heartbeat.instance_id),
-            str(identity.id), int(heartbeat.ready), int(heartbeat.draining), REGISTRY_TTL,
+            str(identity.id), int(heartbeat.ready), int(heartbeat.draining), REGISTRY_TTL, identity.auth_version,
         )
         if result == -1:
             raise RegistryConflict()
@@ -57,7 +57,7 @@ class RedisInstanceRegistry:
             raise RegistryUnavailable() from None
 
     async def unregister(self, *, identity: ServiceIdentity, instance_id: UUID) -> None:
-        result = await self._eval(REGISTRY_UNREGISTER, self._key(identity.provider, instance_id), str(identity.id))
+        result = await self._eval(REGISTRY_UNREGISTER, self._key(identity.provider, instance_id), str(identity.id), identity.auth_version)
         if result == -1:
             raise RegistryConflict()
         if result not in (0, 1):

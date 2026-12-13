@@ -8,12 +8,17 @@ from .config.lifespan import ResourceFactory, open_resources
 from .errors.billing import BillingError
 from .errors.identity import IdentityError
 from .errors.subscriptions import SubscriptionError
+from .errors.registry import RegistryError
+from .errors.service_auth import ServiceAuthError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
 from .routes.auth import router as auth_router
 from .routes.billing import admin_router as billing_admin_router
 from .routes.billing import router as billing_router
 from .routes.health import internal_router, public_router
+from .routes.registry import router as registry_router
+from .routes.service_auth import router as service_auth_router
+from .routes.service_admin import router as service_admin_router
 from .routes.subscriptions import admin_router as subscriptions_admin_router
 from .routes.subscriptions import router as subscriptions_router
 from .types.dataclasses.application import ApplicationConfig
@@ -26,6 +31,8 @@ _FACTORY = ApplicationFactory(
         IdentityError: identity_error,
         BillingError: identity_error,
         SubscriptionError: identity_error,
+        RegistryError: identity_error,
+        ServiceAuthError: identity_error,
     },
 )
 
@@ -38,12 +45,13 @@ _GATEWAY = ApplicationConfig(
         billing_admin_router,
         subscriptions_router,
         subscriptions_admin_router,
+        service_admin_router,
     ),
 )
 
 _CONTROL = ApplicationConfig(
     title="AI Generation Control",
-    routers=(internal_router,),
+    routers=(internal_router, service_auth_router, registry_router),
 )
 
 

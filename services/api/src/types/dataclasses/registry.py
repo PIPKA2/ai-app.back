@@ -9,3 +9,4 @@ class ServiceIdentity:
     id: UUID
     provider_id: UUID
     provider: str
+    auth_version: int = 1
