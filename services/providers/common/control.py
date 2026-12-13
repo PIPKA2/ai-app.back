@@ -12,10 +12,12 @@ from ai_types.dtos.v1.attempts import (
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 from ai_types.dtos.v1.messages import SubmitCommand
+from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 from ai_types.enums.claims import ClaimDisposition
 from ai_types.dtos.v1.registry import InstanceHeartbeat, InstanceLease, RegisterInstance
 
 from .constants import (
+    CONTROL_POLL_CLAIM, CONTROL_POLL_CREDENTIALS, CONTROL_POLL_RECEIPT,
     CONTROL_SUBMIT_CREDENTIALS, CONTROL_SUBMIT_RECEIPT, CONTROL_CLAIM, CONTROL_SUBMIT_INTENT, CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
     CONTROL_REGISTER, CONTROL_STATUS_ERRORS, CONTROL_TIMEOUT, CONTROL_UNREGISTER,
 )
@@ -164,6 +166,27 @@ class ControlClient:
     async def record_submission(self, request: SubmitReceiptRequest) -> SubmitReceiptResponse:
         result = await self._request(path=CONTROL_SUBMIT_RECEIPT, payload=request.model_dump(mode='json'),
             response_type=SubmitReceiptResponse, access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
+
+    async def claim_poll(self, request: PollClaimRequest) -> PollClaimResponse:
+        result = await self._request(path=CONTROL_POLL_CLAIM, payload=request.model_dump(mode='json'),
+            response_type=PollClaimResponse, access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
+
+    async def poll_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse:
+        result = await self._request(path=CONTROL_POLL_CREDENTIALS, payload=request.model_dump(mode='json'),
+            response_type=SubmitCredentialResponse, access=await self._access())
+        if result is None:
+            raise ControlUnavailable()
+        return result
+
+    async def record_poll(self, request: PollReceiptRequest) -> PollReceiptResponse:
+        result = await self._request(path=CONTROL_POLL_RECEIPT, payload=request.model_dump(mode='json'),
+            response_type=PollReceiptResponse, access=await self._access())
         if result is None:
             raise ControlUnavailable()
         return result

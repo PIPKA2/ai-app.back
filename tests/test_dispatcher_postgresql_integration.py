@@ -15,7 +15,10 @@ from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQL
 from ai_api.errors.attempt_claims import SubmitIntentDenied
 from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitReceiptRequest
 from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
-from ai_api.errors.attempt_claims import SubmitReceiptDenied
+from ai_api.errors.attempt_claims import SubmitReceiptDenied, PollReceiptDenied
+from ai_api.datasources.postgresql.repositories.polling import PostgreSQLPolling
+from ai_types.dtos.v1.polling import PollReceiptRequest
+from ai_types.enums.polling import PollState
 from ai_api.types.dataclasses.registry import ServiceIdentity
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.dtos.v1.registry import InstanceLease
@@ -121,6 +124,34 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert state == ('processing', receipt.external_task_id, True)
                 assert (await conn.execute(text("SELECT count(*) FROM generation.generation_events WHERE generation_id=:id AND event_type='generation.processing'"), {'id': result.generation_id})).scalar_one() == 1
                 assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+            polling = PostgreSQLPolling(sessions=PostgreSQLSessionFactory(engine=engine))
+            assert await polling.claim(identity=service, lease=winner) is None
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second', next_poll_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+            poll_claims = await asyncio.gather(*(polling.claim(identity=service, lease=lease) for lease in leases))
+            assert sum(item is not None for item in poll_claims) == 1
+            poll = next(item for item in poll_claims if item is not None)
+            poll_winner = leases[poll_claims.index(poll)]
+            assert poll.fence == command.fence + 1 and poll.external_task_id == receipt.external_task_id
+            # Expire a read-only claim; another worker may re-poll the same known task.
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})
+            new_winner = next(lease for lease in leases if lease.instance_id != poll_winner.instance_id)
+            next_poll = await polling.claim(identity=service, lease=new_winner)
+            assert next_poll is not None and next_poll.fence == poll.fence + 1
+            def observation(claim):
+                return PollReceiptRequest(generation_id=claim.generation_id, attempt_id=claim.attempt_id,
+                    instance_id=claim.instance_id, fence=claim.fence, state=PollState.SUCCEEDED, result_count=1)
+            with pytest.raises(PollReceiptDenied):
+                await polling.record(identity=service, lease=poll_winner, request=observation(poll))
+            observations = await asyncio.gather(*(polling.record(identity=service, lease=new_winner,
+                request=observation(next_poll)) for _ in range(10)))
+            assert observations.count(True) == 1 and observations.count(False) == 9
+            async with engine.connect() as conn:
+                assert (await conn.execute(text("SELECT status FROM generation.generations WHERE id=:id"), {'id': result.generation_id})).scalar_one() == 'uploading'
+                assert (await conn.execute(text("SELECT count(*) FROM generation.poll_observations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 1
+                assert (await conn.execute(text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"), {'id': result.generation_id})).scalar_one() == 'held'
+                assert (await conn.execute(text("SELECT status FROM generation.account_reservations WHERE attempt_id=:id"), {'id': result.attempt_id})).scalar_one() == 'held'
             return
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})

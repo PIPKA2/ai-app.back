@@ -3,7 +3,10 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ..errors.attempt_claims import AttemptClaimUnavailable, SubmitIntentDenied, SubmitReceiptDenied
+from ai_types.enums.polling import PollState
+
+from ..types.dataclasses.polling import PollTransition
+from ..errors.attempt_claims import AttemptClaimUnavailable, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
 from ..errors.credential_broker import (
     AccountAuthenticationRequired, CredentialBrokerUnavailable, CredentialClaimDenied,
 )
@@ -118,6 +121,8 @@ INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Inte
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
     AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
+    PollClaimDenied: ErrorSpec(status_code=409, code="POLL_CLAIM_DENIED", message="Poll claim not authorized"),
+    PollReceiptDenied: ErrorSpec(status_code=409, code="POLL_RECEIPT_DENIED", message="Poll receipt not accepted"),
     SubmitReceiptDenied: ErrorSpec(status_code=409, code="SUBMIT_RECEIPT_DENIED", message="Receipt not accepted"),
     CredentialClaimDenied: ErrorSpec(status_code=403, code="CREDENTIAL_CLAIM_DENIED", message="Credential claim denied"),
     AccountAuthenticationRequired: ErrorSpec(status_code=409, code="ACCOUNT_AUTH_REQUIRED", message="Account authentication required"),
@@ -251,7 +256,7 @@ OUTBOX_MAX_BACKOFF_EXPONENT = 8
 OUTBOX_MAX_BODY_BYTES = 128 * 1024
 OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
 OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
-OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.needs_reconciliation'})
+OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.uploading', 'generation.needs_reconciliation'})
 
 # Claim ownership is durable, but no upstream submit is allowed until intent.
 ATTEMPT_CLAIM_LEASE_SECONDS = 30
@@ -263,3 +268,15 @@ ATTEMPT_RECOVERY_BATCH_SIZE = 20
 
 # A confirmed task is eligible for its first status check after this delay.
 ATTEMPT_FIRST_POLL_SECONDS = 5
+
+# Read-only poll leases. No financial settlement on observation.
+POLL_LEASE_SECONDS = 30
+POLL_INTERVAL_SECONDS = 10
+
+POLL_TRANSITIONS = MappingProxyType({
+    PollState.PROCESSING: PollTransition(attempt_status='processing', generation_status='processing'),
+    PollState.SUCCEEDED: PollTransition(attempt_status='uploading', generation_status='uploading'),
+    PollState.FAILED: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_FAILED'),
+    PollState.CANCELLED: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_CANCELLED'),
+    PollState.UNKNOWN: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_STATUS_UNKNOWN'),
+})

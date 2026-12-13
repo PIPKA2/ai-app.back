@@ -2,17 +2,27 @@ from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse
 
 from ...errors.credential_broker import CredentialBrokerUnavailable
-from ...types.dataclasses.credential_broker import CredentialClaim
+from ...types.dataclasses.credential_broker import CredentialClaim, CredentialGrant
 from ...types.enums.credential_broker import CredentialPhase
 
-from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep
+from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep, PollServiceDep
 from .dto import (
     ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse,
+    PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse,
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 
 
 router = APIRouter(prefix='/internal/v1/attempts', tags=['Generation attempts'])
+
+
+def _credential_response(grant: CredentialGrant) -> Response:
+    key = grant.secrets.api_key
+    if key is None:
+        raise CredentialBrokerUnavailable()
+    # SecretStr remains masked everywhere except this explicitly authorized response.
+    return JSONResponse({'account_id': str(grant.account_id), 'credential_version': grant.credential_version,
+                         'api_key': key.get_secret_value()}, headers={'Cache-Control': 'no-store'})
 
 
 @router.post('/claim')
@@ -37,17 +47,37 @@ async def submit_credentials(body: SubmitCredentialRequest, identity: ServiceIde
     grant = await broker.issue(identity=identity, claim=CredentialClaim(
         attempt_id=body.attempt_id, instance_id=body.instance_id, fence=body.fence,
         phase=CredentialPhase.SUBMIT))
-    key = grant.secrets.api_key
-    if key is None:
-        raise CredentialBrokerUnavailable()
-    # SecretStr remains masked everywhere except this explicitly authorized response.
-    return JSONResponse({'account_id': str(grant.account_id), 'credential_version': grant.credential_version,
-                         'api_key': key.get_secret_value()}, headers={'Cache-Control': 'no-store'})
+    return _credential_response(grant)
 
 
 @router.post('/submit-receipt')
 async def submit_receipt(body: SubmitReceiptRequest, identity: ServiceIdentityDep,
                          service: ReceiptServiceDep, response: Response) -> SubmitReceiptResponse:
+    result = await service.record(identity=identity, request=body)
+    response.headers['Cache-Control'] = 'no-store'
+    return result
+
+
+@router.post('/poll-claim')
+async def poll_claim(body: PollClaimRequest, identity: ServiceIdentityDep,
+                     service: PollServiceDep, response: Response) -> PollClaimResponse:
+    result = await service.claim(identity=identity, request=body)
+    response.headers['Cache-Control'] = 'no-store'
+    return result
+
+
+@router.post('/poll-credentials', response_model=SubmitCredentialResponse)
+async def poll_credentials(body: SubmitCredentialRequest, identity: ServiceIdentityDep,
+                           broker: CredentialBrokerDep) -> Response:
+    grant = await broker.issue(identity=identity, claim=CredentialClaim(
+        attempt_id=body.attempt_id, instance_id=body.instance_id, fence=body.fence,
+        phase=CredentialPhase.POLL))
+    return _credential_response(grant)
+
+
+@router.post('/poll-receipt')
+async def poll_receipt(body: PollReceiptRequest, identity: ServiceIdentityDep,
+                       service: PollServiceDep, response: Response) -> PollReceiptResponse:
     result = await service.record(identity=identity, request=body)
     response.headers['Cache-Control'] = 'no-store'
     return result

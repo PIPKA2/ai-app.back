@@ -315,3 +315,15 @@ only the receipt can be retried. See [submit receipt contract](docs/contracts/su
 The executor is not enabled in the consumer until reserved-claim recovery and
 poll scheduling exist. No production KMS or password/OAuth account authentication
 is configured. The default resource factory has no credential key provider.
+
+### Stage 11 — Fenced polling (part 3)
+
+Migration 0020 stores poll claims and immutable normalized observations. A ready
+worker requests one due known task through Control, receives a new fence, and
+performs a bounded read-only provider poll. A lost read can be reclaimed after
+lease expiry; an old fence cannot commit observations. A successful observation
+moves the task to `uploading`; failed/cancelled/unknown are quarantined pending
+financial settlement. Neither hold is released or captured. No upstream URLs
+or error bodies are persisted. See [polling contract](docs/contracts/polling-v1.md).
+The SDK exposes `PollExecutor.run_once`; the automatic worker loop, reserved
+claim recovery, verified media upload and settlement are still pending.

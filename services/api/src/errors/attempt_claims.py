@@ -12,3 +12,11 @@ class SubmitIntentDenied(AttemptClaimError):
 
 class SubmitReceiptDenied(AttemptClaimError):
     """Receipt is incompatible with the durable attempt binding."""
+
+
+class PollClaimDenied(AttemptClaimError):
+    pass
+
+
+class PollReceiptDenied(AttemptClaimError):
+    pass

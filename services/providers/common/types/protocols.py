@@ -6,6 +6,7 @@ from ai_types.dtos.v1.attempts import (
     SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 from ai_types.dtos.v1.manifest import ProviderManifest
+from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
 from ai_types.enums.claims import ClaimDisposition
 
@@ -58,3 +59,11 @@ class SubmitControl(Protocol):
     async def submit_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
 
     async def record_submission(self, request: SubmitReceiptRequest) -> SubmitReceiptResponse: ...
+
+
+class PollControl(Protocol):
+    async def claim_poll(self, request: PollClaimRequest) -> PollClaimResponse: ...
+
+    async def poll_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+
+    async def record_poll(self, request: PollReceiptRequest) -> PollReceiptResponse: ...

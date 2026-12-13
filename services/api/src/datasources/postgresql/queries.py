@@ -370,7 +370,7 @@ AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
          AND pa.status = 'active' AND pa.health_status = 'healthy' AND c.status = 'active'
          AND pm.enabled AND cm.enabled AND ma.enabled)
         OR
-        (:phase IN ('poll', 'cancel') AND a.status IN ('processing', 'unknown')
+        (:phase IN ('poll', 'cancel') AND (:phase <> 'poll' OR a.poll_claimed_at IS NOT NULL) AND a.status IN ('processing', 'unknown')
          AND a.external_task_id IS NOT NULL AND pa.status IN ('active', 'draining')
          AND c.status IN ('active', 'retiring')
          AND ((:phase = 'poll' AND g.status IN ('processing', 'cancel_requested', 'needs_reconciliation'))
@@ -856,5 +856,110 @@ RECEIPT_UPDATE_GENERATION = text('''
     UPDATE generation.generations SET status = 'processing', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
+    RETURNING state_version
+''')
+
+
+# Polling is an upstream read, not submission. Reclaim only known task IDs.
+# Generation-before-attempt locking is shared with the submit path.
+POLL_LOCK_GENERATION = text('''
+    SELECT g.id FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
+        AND m.manifest_version = pm.manifest_version
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id
+    JOIN generation.account_reservations res ON res.attempt_id = a.id
+    JOIN billing.wallet_holds h ON h.generation_id = g.id
+    WHERE g.status = 'processing' AND a.status = 'processing'
+      AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+      AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND res.status = 'held' AND h.status = 'held'
+      AND a.external_task_id IS NOT NULL AND a.next_poll_at <= clock_timestamp()
+      AND a.fence < 9223372036854775807
+      AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
+    ORDER BY a.next_poll_at, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
+''')
+POLL_LOCK_ATTEMPT = text('''
+    SELECT a.id FROM generation.generation_attempts a
+    JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = a.provider_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
+        AND m.manifest_version = pm.manifest_version
+    JOIN generation.account_reservations res ON res.attempt_id = a.id
+    JOIN billing.wallet_holds h ON h.generation_id = a.generation_id
+    WHERE a.generation_id = :generation_id AND a.status = 'processing'
+      AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
+      AND s.enabled AND s.auth_version = :auth_version
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+      AND pa.status IN ('active', 'draining') AND c.status IN ('active', 'retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND res.status = 'held' AND h.status = 'held'
+      AND a.external_task_id IS NOT NULL AND a.next_poll_at <= clock_timestamp()
+      AND a.fence < 9223372036854775807
+      AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
+    FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
+''')
+POLL_BIND_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET worker_service_id = :service_id,
+        worker_auth_version = :auth_version, worker_instance_id = :instance_id,
+        fence = fence + 1, poll_claimed_at = clock_timestamp(),
+        lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
+    WHERE id = :attempt_id AND status = 'processing' AND external_task_id IS NOT NULL
+      AND next_poll_at <= clock_timestamp() AND fence < 9223372036854775807
+      AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
+    RETURNING id AS attempt_id, generation_id, account_id, fence, external_task_id
+''')
+POLL_REPORT_LOCK_GENERATION = text('''
+    SELECT status, state_version FROM generation.generations
+    WHERE id = :generation_id FOR UPDATE
+''')
+POLL_REPORT_LOCK_ATTEMPT = text('''
+    SELECT a.status FROM generation.generation_attempts a
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
+        AND m.manifest_version = pm.manifest_version
+    WHERE a.id = :attempt_id AND a.generation_id = :generation_id
+      AND a.provider_id = :provider_id AND p.slug = :provider
+      AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
+      AND s.enabled AND s.auth_version = :auth_version
+      AND a.worker_instance_id = :instance_id AND a.fence = :fence
+      AND a.external_task_id IS NOT NULL
+      AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
+    FOR UPDATE OF a FOR SHARE OF s
+''')
+POLL_FIND_OBSERVATION = text('''
+    SELECT state, result_count FROM generation.poll_observations
+    WHERE attempt_id = :attempt_id AND fence = :fence
+''')
+POLL_FINISH_ATTEMPT = text('''
+    UPDATE generation.generation_attempts SET status = :attempt_status,
+        error_code = :error_code, poll_claimed_at = NULL,
+        lease_expires_at = clock_timestamp(),
+        next_poll_at = CASE WHEN :attempt_status = 'processing'
+            THEN clock_timestamp() + make_interval(secs => :poll_seconds) ELSE NULL END
+    WHERE id = :attempt_id AND status = 'processing' AND fence = :fence
+      AND poll_claimed_at IS NOT NULL AND lease_expires_at > clock_timestamp()
+    RETURNING id
+''')
+POLL_INSERT_OBSERVATION = text('''
+    INSERT INTO generation.poll_observations (attempt_id, fence, state, result_count)
+    VALUES (:attempt_id, :fence, :state, :result_count)
+''')
+POLL_FINISH_GENERATION = text('''
+    UPDATE generation.generations SET status = :generation_status, error_code = :error_code,
+        state_version = state_version + 1, updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'processing' AND state_version = :state_version
     RETURNING state_version
 ''')

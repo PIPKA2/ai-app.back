@@ -20,8 +20,8 @@ class SubmitResult(Contract):
 
 class PollResult(Contract):
     state: Literal["processing", "succeeded", "failed", "cancelled", "unknown"]
-    result_refs: tuple[str, ...] = Field(default=(), max_length=16)
-    error_code: str | None = Field(default=None, max_length=64)
+    result_refs: tuple[str, ...] = Field(default=(), max_length=16, repr=False)
+    error_code: str | None = Field(default=None, max_length=64, repr=False)
 
     @model_validator(mode="after")
     def validate_results(self) -> "PollResult":

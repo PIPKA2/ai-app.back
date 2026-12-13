@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0019"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0020"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -42,7 +42,7 @@ def test_migrations_offline() -> None:
         "catalog.route_dispatch_costs", "providers.dispatch_limits",
         "security.provider_credentials", "security.service_identities",
         "generation.generations", "generation.generation_attempts",
-        "generation.account_reservations", "generation.assets", "billing.wallet_holds",
+        "generation.account_reservations", "generation.assets", "generation.poll_observations", "billing.wallet_holds",
         "billing.wallet_ledger", "billing.payment_orders", "integration.outbox",
         "integration.inbox", "security.audit_log", "billing.provider_cost_events",
         "subscriptions.plans", "subscriptions.user_subscriptions", "subscriptions.events",

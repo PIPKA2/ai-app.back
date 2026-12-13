@@ -3,10 +3,12 @@ from typing import Annotated, cast
 from fastapi import Depends
 
 from ...datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
+from ...datasources.postgresql.repositories.polling import PostgreSQLPolling
 from ...datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
 from ...datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
 from ...datasources.postgresql.repositories.credential_broker import PostgreSQLCredentialClaims
 from ...services.credential_broker import CredentialBroker
+from ...services.polling import PollService
 from ...services.credentials import CredentialCipher
 from ...datasources.redis.repositories.registry import RedisInstanceRegistry
 from ...dependencies.resources import ResourcesDep
@@ -42,4 +44,11 @@ def get_credential_broker(resources: ResourcesDep) -> CredentialBroker:
 ReceiptServiceDep = Annotated[SubmitReceiptService, Depends(get_receipt_service)]
 CredentialBrokerDep = Annotated[CredentialBroker, Depends(get_credential_broker)]
 
-__all__ = ['ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']
+def get_poll_service(resources: ResourcesDep) -> PollService:
+    return PollService(repository=PostgreSQLPolling(sessions=resources.sessions),
+        leases=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)))
+
+
+PollServiceDep = Annotated[PollService, Depends(get_poll_service)]
+
+__all__ = ['PollServiceDep', 'ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']
