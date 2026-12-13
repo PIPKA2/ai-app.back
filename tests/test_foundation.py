@@ -39,7 +39,7 @@ def test_contract_rejects_extra_secret() -> None:
     with pytest.raises(ValidationError):
         SubmitPayload.model_validate({
             "operation": "text-to-video", "external_model_id": "demo",
-            "input_ref": "ref", "access_token": "test-only",
+            "payload": {"prompt": "ref"}, "access_token": "test-only",
         })
 
 

@@ -51,7 +51,8 @@ class ProviderRouteModel(Base):
     __table_args__ = (
         UniqueConstraint("id", "provider_id"),
         UniqueConstraint("id", "provider_id", "model_id", "operation"),
-        UniqueConstraint("provider_id", "external_model_id", "operation"),
+        UniqueConstraint("provider_id", "external_model_id", "operation", "manifest_version",
+                         name="uq_provider_model_manifest_route"),
         {"schema": "catalog"},
     )
 

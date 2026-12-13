@@ -3,6 +3,7 @@
 Repositories own execution, transactions and result mapping; migrations own DDL.
 """
 from datetime import datetime
+from types import MappingProxyType
 from uuid import UUID
 
 from sqlalchemy import bindparam, func, or_, select, text, tuple_, update
@@ -16,6 +17,7 @@ from ...types.dataclasses.credentials import CredentialScope
 from ...types.dataclasses.subscriptions import Subscription
 from ...types.dataclasses.wallet import WalletBalance
 from ...types.enums.billing import HoldStatus
+from ...types.enums.catalog_admin import CatalogResource
 from .models.billing import WalletHoldModel, WalletLedgerModel, WalletModel
 from .models.identity import UserAccountModel, UserAPIKeyModel
 from .models.providers import AccountModelAccess, ProviderAccountModel, ProviderModel, ProviderRouteModel
@@ -470,3 +472,75 @@ INSERT_GENERATION_CREATED_OUTBOX = text("""
     INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
     VALUES (:id, 'generation.created', :generation_id, 'generation.events.v1', 'generation.created', :payload)
 """).bindparams(bindparam('payload', type_=JSONB))
+
+
+# Catalog administration: fixed table targets, never interpolated identifiers.
+INSERT_CATALOG_PROVIDER = text("""
+    INSERT INTO providers.providers (id, slug, display_name, enabled)
+    VALUES (:id, :slug, :name, false) RETURNING id, enabled
+""")
+INSERT_CATALOG_MODEL = text("""
+    INSERT INTO catalog.models (id, slug, display_name, enabled)
+    VALUES (:id, :slug, :name, false) RETURNING id, enabled
+""")
+SET_CATALOG_PROVIDER_ENABLED = text("""
+    UPDATE providers.providers SET enabled = :enabled, updated_at = clock_timestamp()
+    WHERE id = :id RETURNING id, enabled
+""")
+SET_CATALOG_MODEL_ENABLED = text("""
+    UPDATE catalog.models SET enabled = :enabled WHERE id = :id RETURNING id, enabled
+""")
+SET_CATALOG_ROUTE_ENABLED = text("""
+    UPDATE catalog.provider_models SET enabled = :enabled WHERE id = :id RETURNING id, enabled
+""")
+CATALOG_CREATE_STATEMENTS = MappingProxyType({
+    CatalogResource.PROVIDER: INSERT_CATALOG_PROVIDER,
+    CatalogResource.MODEL: INSERT_CATALOG_MODEL,
+})
+CATALOG_ENABLED_STATEMENTS = MappingProxyType({
+    CatalogResource.PROVIDER: SET_CATALOG_PROVIDER_ENABLED,
+    CatalogResource.MODEL: SET_CATALOG_MODEL_ENABLED,
+    CatalogResource.ROUTE: SET_CATALOG_ROUTE_ENABLED,
+})
+LOCK_CATALOG_MODEL = text("""
+    SELECT id FROM catalog.models WHERE id = :id FOR UPDATE
+""")
+LOCK_CATALOG_PROVIDER = text("""
+    SELECT id FROM providers.providers WHERE id = :id FOR UPDATE
+""")
+CATALOG_MANIFEST = text("""
+    SELECT manifest FROM catalog.provider_manifests
+    WHERE provider_id = :provider_id AND manifest_version = :version
+""")
+INSERT_CATALOG_ROUTE = text("""
+    INSERT INTO catalog.provider_models
+        (id, provider_id, model_id, external_model_id, operation, input_schema,
+         output_schema, capabilities, manifest_version, enabled)
+    VALUES (:id, :provider_id, :model_id, :external_model_id, :operation, :input_schema,
+            :output_schema, :capabilities, :version, false)
+    RETURNING id, enabled
+""").bindparams(bindparam('input_schema', type_=JSONB), bindparam('output_schema', type_=JSONB),
+                 bindparam('capabilities', type_=JSONB))
+CATALOG_PRICE_CLOCK = text('SELECT clock_timestamp()')
+CATALOG_PRICE_WINDOWS = text("""
+    SELECT id, version, pricing, valid_from, valid_until FROM billing.price_rules
+    WHERE model_id = :model_id AND operation = :operation
+    ORDER BY version DESC LIMIT 1 FOR UPDATE
+""")
+CATALOG_PRICE_OPEN_WINDOWS = text("""
+    SELECT id, version, pricing, valid_from, valid_until FROM billing.price_rules
+    WHERE model_id = :model_id AND operation = :operation
+      AND (valid_until IS NULL OR valid_until > :at)
+    ORDER BY version DESC LIMIT 2 FOR UPDATE
+""")
+CLOSE_CATALOG_PRICE = text("""
+    UPDATE billing.price_rules SET valid_until = :at WHERE id = :id
+""")
+INSERT_CATALOG_PRICE = text("""
+    INSERT INTO billing.price_rules (id, model_id, operation, version, pricing, valid_from)
+    VALUES (:id, :model_id, :operation, :version, :pricing, :at)
+""").bindparams(bindparam('pricing', type_=JSONB))
+AUDIT_CATALOG = text("""
+    INSERT INTO security.audit_log (id, actor_type, actor_id, action, resource_type, resource_id)
+    VALUES (:id, 'user', :actor, :action, :resource_type, :resource_id)
+""")

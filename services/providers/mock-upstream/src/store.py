@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -25,7 +26,7 @@ class JobStore:
         return db
 
     def submit(self, *, account: str, key: str, body: MockSubmit) -> SubmitResult:
-        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
         with closing(self._connect()) as db, db:
             db.execute(queries.BEGIN_WRITE)
             row = db.execute(queries.JOB_BY_IDEMPOTENCY_KEY, (account, key)).fetchone()

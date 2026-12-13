@@ -1,7 +1,7 @@
 {
   "provider": "mock",
   "protocol_version": 1,
-  "manifest_version": 1,
+  "manifest_version": 2,
   "models": [
     {
       "external_model_id": "mock-text-to-image",
@@ -9,12 +9,14 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "input_ref": {
-            "type": "string"
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
           }
         },
         "required": [
-          "input_ref"
+          "prompt"
         ],
         "additionalProperties": false
       },
@@ -41,12 +43,19 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "input_ref": {
-            "type": "string"
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
           }
         },
         "required": [
-          "input_ref"
+          "prompt"
         ],
         "additionalProperties": false
       },

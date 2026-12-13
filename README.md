@@ -1,7 +1,7 @@
 # AI App Backend
 
-Stage 04 (partial): thirteen migration revisions, Redis user sessions, scoped API keys,
-transactional wallet/ledger, manual subscriptions, and media/analytics foundations.
+Stage 08 (partial): eighteen migration revisions, identity and billing, provider registry and runtime,
+quoted generation admission, audited catalog administration and versioned mock routes.
 Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
 No live provider integrations or PSP payments yet.
 
@@ -246,4 +246,17 @@ pending. No live provider credentials or external requests are included.
 Owner-scoped generation history/status, approved text-only catalog and fixed-credit quote/create
 are implemented. See [Generation API contract](docs/contracts/generations-v1.md). A create transaction
 stores the accepted price, generation, hold, ledger, event and outbox atomically; no dispatch is performed.
-The current mock manifest, real provider admission, asset uploads, dispatcher and result delivery remain open.
+Real account health, asset uploads, dispatcher and result delivery remain open.
+
+### Stage 08 — Catalog administration and mock contract (part 2)
+
+Admin-session-only creation and enable/disable of providers/models/routes, immutable manifest
+approval and fixed-credit price publication with per-model locking and audit. Migration 0018
+allows distinct route IDs for each manifest version without altering prior generation snapshots.
+Mock manifest v2 and the shared submit envelope now accept `payload.prompt` (optional video
+duration). Legacy test-only `input_ref` is incompatible. See [Catalog admin API](docs/contracts/catalog-admin-v1.md)
+and its [Postman collection](docs/contracts/catalog-admin-v1.postman_collection.json).
+
+Verification: 136 available tests passed, five live integration tests skipped, four test modules
+blocked by missing redis package. PostgreSQL concurrency test prepared but not run; no live
+provider/account activation, dispatcher, or broker publication in this stage.

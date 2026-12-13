@@ -1,0 +1,199 @@
+{
+  "info": {
+    "name": "Catalog administration v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Disposable environment only. Before inspecting/approving manifest, register mock manifest v2 through the internal service API. Use admin access token from a private environment."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{admin_access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "provider_id",
+      "value": ""
+    },
+    {
+      "key": "model_id",
+      "value": ""
+    },
+    {
+      "key": "route_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Create provider",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/admin/v1/catalog/provider",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slug\": \"mock\",\n  \"display_name\": \"Mock\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) { pm.collectionVariables.set(\"provider_id\", pm.response.json().id); pm.test(\"Disabled initially\", () => pm.expect(pm.response.json().enabled).to.eql(false)); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create model",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/admin/v1/catalog/model",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slug\": \"example-video\",\n  \"display_name\": \"Example video\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) { pm.collectionVariables.set(\"model_id\", pm.response.json().id); pm.test(\"Disabled initially\", () => pm.expect(pm.response.json().enabled).to.eql(false)); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inspect manifest",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/catalog/providers/{{provider_id}}/manifests/2",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve route",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/admin/v1/catalog/routes/approve",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"provider_id\": \"{{provider_id}}\",\n  \"model_id\": \"{{model_id}}\",\n  \"manifest_version\": 2,\n  \"external_model_id\": \"mock-text-to-video\",\n  \"operation\": \"text-to-video\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) { pm.collectionVariables.set(\"route_id\", pm.response.json().id); pm.test(\"Disabled initially\", () => pm.expect(pm.response.json().enabled).to.eql(false)); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Publish price",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/admin/v1/catalog/models/{{model_id}}/prices",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"operation\": \"text-to-video\",\n  \"credits\": 30\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Enable route",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/admin/v1/catalog/route/{{route_id}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

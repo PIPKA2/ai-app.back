@@ -6,6 +6,7 @@ from types import MappingProxyType
 from ..errors.generation import (
     InvalidGeneration, GenerationConflict, GenerationUnavailable, GenerationLimitReached, QuoteChanged,
 )
+from ..errors.catalog_admin import CatalogConflict, CatalogUnavailable, InvalidCatalogOperation
 from ..errors.billing import (
     BillingConflict, BillingUnavailable, InsufficientCredits, InvalidBillingOperation,
 )
@@ -112,6 +113,9 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    InvalidCatalogOperation: ErrorSpec(status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"),
+    CatalogConflict: ErrorSpec(status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"),
+    CatalogUnavailable: ErrorSpec(status_code=503, code="CATALOG_UNAVAILABLE", message="Catalog unavailable"),
     InvalidGeneration: ErrorSpec(status_code=422, code="INVALID_GENERATION", message="Invalid generation request or unsupported route"),
     QuoteChanged: ErrorSpec(status_code=409, code="QUOTE_CHANGED", message="Request a new quote"),
     GenerationConflict: ErrorSpec(status_code=409, code="GENERATION_CONFLICT", message="Conflicting generation operation"),

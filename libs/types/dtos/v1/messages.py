@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, JsonValue
 
 
 from ai_types._types.operation import OperationName
@@ -10,7 +10,7 @@ from ai_types.schemas.base import Contract
 class SubmitPayload(Contract):
     operation: OperationName
     external_model_id: str = Field(min_length=1, max_length=256)
-    input_ref: str = Field(min_length=1, max_length=256)
+    payload: dict[str, JsonValue] = Field(min_length=1, max_length=33, repr=False)
 
 
 class SubmitCommand(Contract):

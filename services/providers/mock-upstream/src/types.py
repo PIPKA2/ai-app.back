@@ -1,11 +1,24 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from ai_types.schemas.base import Contract
+from ai_types.dtos.v1.messages import SubmitPayload
 
 
-class MockSubmit(Contract):
-    operation: Literal["text-to-image", "text-to-video"]
+class MockSubmit(SubmitPayload):
+    operation: Literal['text-to-image', 'text-to-video']
     external_model_id: str = Field(min_length=1, max_length=256)
-    input_ref: str = Field(min_length=1, max_length=256)
+
+    @model_validator(mode='after')
+    def validate_inputs(self) -> 'MockSubmit':
+        prompt = self.payload.get('prompt')
+        allowed = {'prompt', 'duration'} if self.operation == 'text-to-video' else {'prompt'}
+        if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000
+                or set(self.payload) - allowed):
+            raise ValueError('Invalid mock inputs')
+        if 'duration' in self.payload:
+            duration = self.payload['duration']
+            if (type(duration) not in (int, float) or not 1 <= duration <= 10
+                    or int(duration) != duration):
+                raise ValueError('Invalid mock duration')
+        return self

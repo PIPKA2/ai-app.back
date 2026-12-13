@@ -49,9 +49,7 @@ prompts, credentials, internal account IDs or upstream task IDs. Cursor timestam
 
 ## Remaining work
 
-The legacy Mock Provider v1 manifest uses `input_ref`, not the public `prompt` contract; it is intentionally
-not an eligible text route yet. Version the SDK/manifest and add approved catalog provisioning, price
-administration and mock fixtures before end-to-end dispatch. Asset admission and ownership, dynamic
+Mock manifest version 2 accepts the public `prompt` contract. The shared submit envelope carries a nested `payload` object; old test-only `input_ref` requests are incompatible. Administrators can provision catalog entries and publish prices through the catalog administration API. Dispatcher mapping and live account activation are still required before end-to-end dispatch. Asset admission and ownership, dynamic
 pricing, filters, cancellation, final result metadata, dispatcher, outbox publisher, RabbitMQ consumers,
 real account health/credential grants, and Apphud synchronization are not implemented in this iteration.
 An outbox row is durable but not yet published. No real PostgreSQL or Redis test environment is assumed.
