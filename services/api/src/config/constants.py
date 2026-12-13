@@ -3,6 +3,9 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from ..errors.generation import (
+    InvalidGeneration, GenerationConflict, GenerationUnavailable, GenerationLimitReached, QuoteChanged,
+)
 from ..errors.billing import (
     BillingConflict, BillingUnavailable, InsufficientCredits, InvalidBillingOperation,
 )
@@ -109,6 +112,11 @@ INVALID_AUTH = ErrorSpec(
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
+    InvalidGeneration: ErrorSpec(status_code=422, code="INVALID_GENERATION", message="Invalid generation request or unsupported route"),
+    QuoteChanged: ErrorSpec(status_code=409, code="QUOTE_CHANGED", message="Request a new quote"),
+    GenerationConflict: ErrorSpec(status_code=409, code="GENERATION_CONFLICT", message="Conflicting generation operation"),
+    GenerationLimitReached: ErrorSpec(status_code=429, code="GENERATION_LIMIT", message="Generation limit reached"),
+    GenerationUnavailable: ErrorSpec(status_code=503, code="GENERATION_UNAVAILABLE", message="Generation unavailable"),
     ProviderAccountNotFound: ErrorSpec(status_code=404, code="PROVIDER_ACCOUNT_NOT_FOUND", message="Provider, account or model not found"),
     ProviderAccountConflict: ErrorSpec(status_code=409, code="PROVIDER_ACCOUNT_CONFLICT", message="Conflicting provider account operation"),
     InvalidProviderAccount: ErrorSpec(status_code=422, code="INVALID_PROVIDER_ACCOUNT", message="Invalid provider account operation"),
@@ -201,3 +209,15 @@ PROVIDER_AUTH_FIELDS: Mapping[ProviderAuthType, frozenset[str]] = MappingProxyTy
 })
 PROVIDER_ACCOUNT_MAX_CONCURRENCY = 100
 PROVIDER_ACCOUNT_MAX_PAGE_SIZE = 100
+
+# Stage 08 admission policy (text-only fixed credit prices).
+CATALOG_MAX_ROUTES = 200
+GENERATION_MAX_PAYLOAD_BYTES = 16_384
+GENERATION_MAX_PROMPT_LENGTH = 4_000
+GENERATION_MAX_PARAMETERS = 32
+GENERATION_DEADLINE_SECONDS = 3600
+DEFAULT_GENERATION_PENDING_LIMIT = 20
+DEFAULT_GENERATION_DAILY_CREDITS = 10_000
+GENERATION_PAGE_SIZE = 50
+GENERATION_MAX_PAGE_SIZE = 100
+GENERATION_TEXT_OPERATIONS = frozenset({"text-to-image", "text-to-video"})

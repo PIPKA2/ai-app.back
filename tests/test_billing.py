@@ -30,7 +30,7 @@ def wallet_context():
                               status=GenerationStatus.QUEUED)
     tx = UnitOfWork(api_keys=AsyncMock(), users=AsyncMock(), wallets=AsyncMock(),
                     subscriptions=AsyncMock(), provider_accounts=AsyncMock(), ledger=AsyncMock(),
-                    holds=AsyncMock(), generation_charges=AsyncMock())
+                    holds=AsyncMock(), generation_charges=AsyncMock(), generations=AsyncMock())
     tx.wallets.get.return_value = wallet
     tx.generation_charges.lock.return_value = charge
     tx.ledger.find.return_value = None

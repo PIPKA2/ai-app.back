@@ -10,6 +10,7 @@ from .repositories import (
 from .repositories.billing import (
     GenerationChargeRepository, HoldRepository, LedgerRepository,
 )
+from .repositories.generation import GenerationRepository
 from .repositories.api_keys import APIKeyRepository
 from .repositories.providers import ProviderAccountRepository
 from .repositories.subscriptions import SubscriptionRepository
@@ -34,6 +35,7 @@ class UnitOfWorkFactory:
                 ledger=LedgerRepository(session=session),
                 holds=HoldRepository(session=session),
                 generation_charges=GenerationChargeRepository(session=session),
+                generations=GenerationRepository(session=session),
                 subscriptions=SubscriptionRepository(session=session),
                 provider_accounts=ProviderAccountRepository(session=session),
             )

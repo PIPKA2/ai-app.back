@@ -240,3 +240,10 @@ lease, decrypts outside the SQL transaction, audits and revalidates. See
 The HTTP endpoint stays unregistered until the durable claim writer is implemented.
 Password/OAuth auth claims, refresh fencing, production KMS and RabbitMQ ACLs remain
 pending. No live provider credentials or external requests are included.
+
+### Stage 08 — Catalog, quote and generation admission (part 1)
+
+Owner-scoped generation history/status, approved text-only catalog and fixed-credit quote/create
+are implemented. See [Generation API contract](docs/contracts/generations-v1.md). A create transaction
+stores the accepted price, generation, hold, ledger, event and outbox atomically; no dispatch is performed.
+The current mock manifest, real provider admission, asset uploads, dispatcher and result delivery remain open.

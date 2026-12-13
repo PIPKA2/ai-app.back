@@ -6,6 +6,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .config.application import ApplicationFactory
 from .config.lifespan import ResourceFactory, open_resources
 from .errors.billing import BillingError
+from .errors.generation import GenerationError
 from .errors.identity import IdentityError
 from .errors.subscriptions import SubscriptionError
 from .errors.registry import RegistryError
@@ -16,6 +17,7 @@ from .middleware.request_id import request_id_middleware
 from .routes.auth import router as auth_router
 from .routes.billing import admin_router as billing_admin_router
 from .routes.billing import router as billing_router
+from .routes.generations import router as generations_router
 from .routes.health import internal_router, public_router
 from .routes.registry import router as registry_router
 from .routes.provider_admin import router as provider_admin_router
@@ -32,6 +34,7 @@ _FACTORY = ApplicationFactory(
         RequestValidationError: validation_error,
         IdentityError: identity_error,
         BillingError: identity_error,
+        GenerationError: identity_error,
         SubscriptionError: identity_error,
         RegistryError: identity_error,
         ProviderAccountError: identity_error,
@@ -50,6 +53,7 @@ _GATEWAY = ApplicationConfig(
         subscriptions_admin_router,
         service_admin_router,
         provider_admin_router,
+        generations_router,
     ),
 )
 

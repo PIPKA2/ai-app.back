@@ -32,7 +32,7 @@ def setup_service():
     repo.enabled_plan.return_value = plan
     tx = UnitOfWork(api_keys=AsyncMock(), users=users, wallets=AsyncMock(),
                     subscriptions=repo, provider_accounts=AsyncMock(), ledger=AsyncMock(),
-                    holds=AsyncMock(), generation_charges=AsyncMock())
+                    holds=AsyncMock(), generation_charges=AsyncMock(), generations=AsyncMock())
 
     class Uow:
         @asynccontextmanager

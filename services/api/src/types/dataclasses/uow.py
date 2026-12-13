@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from ..protocols.generation import GenerationRepositoryProtocol
 from ..protocols.repositories import (APIKeyRepositoryProtocol, UserRepositoryProtocol, WalletRepositoryProtocol, SubscriptionRepositoryProtocol, ProviderAccountRepositoryProtocol, LedgerRepositoryProtocol, HoldRepositoryProtocol, GenerationChargeRepositoryProtocol)
 
 
@@ -12,3 +13,4 @@ class UnitOfWork:
     ledger: LedgerRepositoryProtocol
     holds: HoldRepositoryProtocol
     generation_charges: GenerationChargeRepositoryProtocol
+    generations: GenerationRepositoryProtocol

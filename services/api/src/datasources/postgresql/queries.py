@@ -382,3 +382,91 @@ AUDIT_ATTEMPT_CREDENTIAL = text("""
         (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
     VALUES (:id, 'service', :actor, :action, 'generation_attempt', :attempt, :metadata)
 """).bindparams(bindparam('metadata', type_=JSONB))
+
+
+# Generation admission: discovered manifests alone never authorize a route.
+GENERATION_CATALOG = text("""
+    SELECT r.id, m.id AS model_id, m.slug AS model_slug, m.display_name AS model_name,
+           p.id AS provider_id, p.slug AS provider, p.display_name AS provider_name,
+           r.operation, d.manifest_digest, r.input_schema,
+           b.id AS price_rule_id, b.version AS price_version, b.pricing, b.valid_until
+    FROM catalog.provider_models r
+    JOIN catalog.models m ON m.id = r.model_id
+    JOIN providers.providers p ON p.id = r.provider_id
+    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version = r.manifest_version
+    JOIN billing.price_rules b ON b.model_id = m.id AND b.operation = r.operation
+    WHERE m.enabled AND p.enabled AND r.enabled
+      AND r.operation IN ('text-to-image', 'text-to-video')
+      AND b.valid_from <= :at AND (b.valid_until IS NULL OR b.valid_until > :at)
+      AND (CAST(:model AS text) IS NULL OR m.slug = :model)
+      AND (CAST(:operation AS text) IS NULL OR r.operation = :operation)
+      AND (CAST(:provider AS text) IS NULL OR p.slug = :provider)
+      AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(d.manifest->'models') AS capability(value)
+          WHERE capability.value->>'external_model_id' = r.external_model_id
+            AND capability.value->>'operation' = r.operation
+            AND capability.value->'input_schema' = r.input_schema
+            AND capability.value->'output_schema' = r.output_schema
+      )
+      AND EXISTS (
+          SELECT 1 FROM providers.account_model_access a
+          JOIN providers.provider_accounts pa ON pa.id = a.account_id AND pa.provider_id = a.provider_id
+          JOIN security.provider_credentials c ON c.account_id = pa.id
+          WHERE a.provider_model_id = r.id AND a.provider_id = p.id AND a.enabled
+            AND pa.status = 'active' AND c.status = 'active' AND c.purpose = 'generation'
+            AND (c.expires_at IS NULL OR c.expires_at > :at)
+      )
+    ORDER BY m.slug, r.operation, p.priority, p.slug, r.id, b.version
+    LIMIT :limit
+""")
+
+GENERATION_BY_KEY = text("""
+    SELECT id, user_id, model_id, operation, requested_provider_id, price_rule_id,
+           quoted_price, status, created_at, deadline_at, request_hash, state_version, error_code
+    FROM generation.generations WHERE user_id = :user_id AND idempotency_key = :key
+""")
+
+GENERATION_BY_ID = text("""
+    SELECT id, user_id, model_id, operation, requested_provider_id, price_rule_id,
+           quoted_price, status, created_at, deadline_at, request_hash, state_version, error_code
+    FROM generation.generations WHERE user_id = :user_id AND id = :id
+""")
+
+GENERATION_HISTORY = text("""
+    SELECT id, user_id, model_id, operation, requested_provider_id, price_rule_id,
+           quoted_price, status, created_at, deadline_at, request_hash, state_version, error_code
+    FROM generation.generations
+    WHERE user_id = :user_id AND (CAST(:before_at AS timestamptz) IS NULL
+        OR (created_at, id) < (:before_at, :before_id))
+    ORDER BY created_at DESC, id DESC LIMIT :limit
+""")
+
+GENERATION_LIMITS = text("""
+    SELECT max_pending_generations, daily_credit_limit FROM identity.user_limits WHERE user_id = :user_id FOR UPDATE
+""")
+
+GENERATION_USAGE = text("""
+    SELECT count(*) FILTER (WHERE status NOT IN ('completed','failed','cancelled','expired')) AS pending,
+           coalesce(sum(quoted_price) FILTER (WHERE created_at >= :day_start), 0) AS daily
+    FROM generation.generations WHERE user_id = :user_id
+      AND (status NOT IN ('completed','failed','cancelled','expired') OR created_at >= :day_start)
+""")
+
+INSERT_GENERATION = text("""
+    INSERT INTO generation.generations
+       (id, user_id, model_id, operation, requested_provider_id, request_payload, request_hash,
+        idempotency_key, status, price_rule_id, quoted_price, price_snapshot, created_at,
+        updated_at, next_action_at, deadline_at)
+    VALUES (:id, :user_id, :model_id, :operation, :requested_provider_id, :payload, :request_hash,
+        :key, 'queued', :price_rule_id, :credits, :price_snapshot, :at, :at, :at, :deadline_at)
+""").bindparams(bindparam('payload', type_=JSONB), bindparam('price_snapshot', type_=JSONB))
+
+INSERT_GENERATION_CREATED_EVENT = text("""
+    INSERT INTO generation.generation_events (id, generation_id, event_type, state_version, payload)
+    VALUES (:id, :generation_id, 'generation.created', 0, :payload)
+""").bindparams(bindparam('payload', type_=JSONB))
+
+INSERT_GENERATION_CREATED_OUTBOX = text("""
+    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
+    VALUES (:id, 'generation.created', :generation_id, 'generation.events.v1', 'generation.created', :payload)
+""").bindparams(bindparam('payload', type_=JSONB))

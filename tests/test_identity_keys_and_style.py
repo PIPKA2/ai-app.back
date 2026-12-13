@@ -72,7 +72,7 @@ async def test_api_key_lifecycle_and_scopes() -> None:
     keys.count_active.return_value = 0
     tx = UnitOfWork(api_keys=keys, users=users, wallets=wallets,
                     subscriptions=AsyncMock(), provider_accounts=AsyncMock(), ledger=AsyncMock(), holds=AsyncMock(),
-                                 generation_charges=AsyncMock())
+                                 generation_charges=AsyncMock(), generations=AsyncMock())
 
     class FakeUow:
         @asynccontextmanager
