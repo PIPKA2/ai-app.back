@@ -124,3 +124,73 @@ async def test_already_stopped_does_not_register():
     await build(runtime, poll, AsyncMock()).run(stop=stop)
     assert runtime.events == []
     poll.assert_not_awaited()
+
+
+class Broker:
+    def __init__(self, runtime, *, fail_start=False, fail_stop=False):
+        self.runtime = runtime
+        self.fail_start = fail_start
+        self.fail_stop = fail_stop
+
+    async def start(self):
+        assert not self.runtime.ready
+        self.runtime.events.append("broker-start")
+        if self.fail_start:
+            raise RuntimeError("startup failed")
+
+    async def stop(self):
+        assert not self.runtime.ready
+        self.runtime.events.append("broker-stop")
+        if self.fail_stop:
+            raise RuntimeError("shutdown failed")
+
+
+@pytest.mark.asyncio
+async def test_broker_lifecycle():
+    runtime = Runtime()
+    stop = asyncio.Event()
+
+    async def poll():
+        assert runtime.ready
+        assert "broker-start" in runtime.events
+        stop.set()
+
+    supervisor = WorkerSupervisor(
+        runtime=runtime, polling=Mock(run_once=AsyncMock(side_effect=poll)),
+        media=Mock(run_and_stage_once=AsyncMock()), broker=Broker(runtime),
+    )
+    await asyncio.wait_for(supervisor.run(stop=stop), 1)
+    assert runtime.events == ["open", "broker-start", "drain", "broker-stop", "close"]
+
+
+@pytest.mark.asyncio
+async def test_partial_broker_start_failure_cleans_up():
+    runtime = Runtime()
+    poll = AsyncMock()
+    supervisor = WorkerSupervisor(
+        runtime=runtime, polling=Mock(run_once=poll),
+        media=Mock(run_and_stage_once=AsyncMock()),
+        broker=Broker(runtime, fail_start=True),
+    )
+    with pytest.raises(RuntimeError, match="startup failed"):
+        await supervisor.run(stop=asyncio.Event())
+    assert runtime.events == ["open", "broker-start", "broker-stop", "close"]
+    poll.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_broker_stop_failure_still_closes_runtime():
+    runtime = Runtime()
+    stop = asyncio.Event()
+
+    async def poll():
+        stop.set()
+
+    supervisor = WorkerSupervisor(
+        runtime=runtime, polling=Mock(run_once=AsyncMock(side_effect=poll)),
+        media=Mock(run_and_stage_once=AsyncMock()),
+        broker=Broker(runtime, fail_stop=True),
+    )
+    with pytest.raises(RuntimeError, match="shutdown failed"):
+        await supervisor.run(stop=stop)
+    assert runtime.events[-1] == "close"
