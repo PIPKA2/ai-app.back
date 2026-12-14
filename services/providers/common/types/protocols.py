@@ -88,3 +88,9 @@ class MediaProviderAdapter(Protocol):
 
 class SubmitExecution(Protocol):
     async def execute(self, *, command: SubmitCommand, instance_id: UUID) -> SubmitResult: ...
+
+
+class BrokerLifecycle(Protocol):
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
