@@ -1270,6 +1270,7 @@ MOCK_HEALTH_CANDIDATES = text("""
     WHERE p.slug = 'mock' AND p.enabled
       AND a.status IN ('pending', 'active') AND a.active_tasks = 0
       AND a.reserved_balance = 0
+      AND (a.cooldown_until IS NULL OR a.cooldown_until <= clock_timestamp())
       AND c.status = 'active' AND c.purpose = 'generation'
       AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
       AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
@@ -1287,6 +1288,9 @@ MOCK_HEALTH_RECORD = text("""
         balance = CASE WHEN :available THEN :balance ELSE a.balance END,
         balance_unit = CASE WHEN :available THEN :unit ELSE a.balance_unit END,
         balance_checked_at = CASE WHEN :available THEN clock_timestamp() ELSE NULL END,
+        cooldown_until = CASE WHEN :cooldown > 0 THEN
+            GREATEST(a.cooldown_until, clock_timestamp() + make_interval(secs => :cooldown))
+            ELSE a.cooldown_until END,
         updated_at = clock_timestamp()
     WHERE a.id = :account_id AND a.updated_at = :updated_at
       AND a.status IN ('pending', 'active') AND a.active_tasks = 0
