@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0022"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0023"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -40,7 +40,7 @@ def test_migrations_offline() -> None:
     for table in (
         "catalog.models", "catalog.provider_models", "catalog.provider_manifests", "providers.provider_accounts",
         "catalog.route_dispatch_costs", "providers.dispatch_limits",
-        "security.provider_credentials", "security.service_identities",
+        "security.provider_credentials", "security.service_identities", "security.provider_session_revocations",
         "generation.generations", "generation.generation_attempts",
         "generation.account_reservations", "generation.assets", "generation.poll_observations", "generation.media_receipts", "billing.wallet_holds",
         "billing.wallet_ledger", "billing.payment_orders", "integration.outbox",
@@ -64,7 +64,7 @@ def test_migrations_offline() -> None:
 def test_migrations_downgrade_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    command.downgrade(config, "0022:base", sql=True)
+    command.downgrade(config, "0023:base", sql=True)
     sql = buffer.getvalue()
     assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
     assert "DROP TABLE identity.user_accounts" in sql
