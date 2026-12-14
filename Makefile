@@ -51,3 +51,7 @@ mock-pipeline-logs:
 .PHONY: e2e-mock
 e2e-mock:
 	uv run --locked --package ai-api python scripts/e2e_mock.py
+
+.PHONY: mock-bootstrap
+mock-bootstrap:
+	uv run --locked --package ai-api python scripts/bootstrap_mock.py
