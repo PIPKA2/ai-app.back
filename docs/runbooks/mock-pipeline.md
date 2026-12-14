@@ -58,3 +58,19 @@ The startup target assumes infrastructure, migrations, bucket, broker
 identities/topology and account/catalog provisioning are complete. It is not
 an end-to-end test. The actual acceptance target still needs an authenticated
 fixture setup, generation polling, asset download and ledger assertions.
+
+## Acceptance test
+
+After provisioning the disposable stack and starting the pipeline, inject
+E2E_MOCK_CONFIRM=disposable, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD and
+E2E_STORAGE_ORIGIN (trusted HTTPS storage origin), then run `make e2e-mock`.
+The Gateway defaults to http://127.0.0.1:8000; E2E_GATEWAY_URL accepts only
+local HTTP origins. The script creates a fresh user, funds it using audited
+adjustment, quotes a paid mock image route, replays the creation request,
+polls completion, downloads and verifies the asset, and checks history,
+wallet and one hold/capture. No token, signed URL or response body is printed.
+It leaves test records for inspection. Use only disposable infrastructure.
+This test requires pre-provisioned admin, mock route, worker and account,
+S3 principals and HTTPS endpoint. It does not provision those resources.
+Video, concurrent dispatch, crash recovery and cross-tenant tests remain.
+The script has not been executed against live infrastructure.
