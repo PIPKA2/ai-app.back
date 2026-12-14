@@ -1258,3 +1258,45 @@ ASSET_BY_ID = text('''
         AND a.storage_state = 'ready' AND a.deleted_at IS NULL
         AND a.kind IN ('image', 'video') AND a.output_index IS NOT NULL
 ''')
+
+
+# Mock-only account health probe. Do not refresh balances while jobs are held.
+MOCK_HEALTH_CANDIDATES = text("""
+    SELECT a.id AS account_id, a.updated_at, c.id, c.purpose, c.auth_type,
+           c.version, c.ciphertext, c.nonce, c.wrapped_dek, c.kek_id
+    FROM providers.provider_accounts a
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN security.provider_credentials c ON c.account_id = a.id
+    WHERE p.slug = 'mock' AND p.enabled
+      AND a.status IN ('pending', 'active') AND a.active_tasks = 0
+      AND a.reserved_balance = 0
+      AND c.status = 'active' AND c.purpose = 'generation'
+      AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND (a.last_health_at IS NULL OR a.last_health_at <
+           clock_timestamp() - interval '30 seconds')
+    ORDER BY a.last_health_at NULLS FIRST, a.id
+    LIMIT :limit
+""")
+
+MOCK_HEALTH_RECORD = text("""
+    UPDATE providers.provider_accounts a
+    SET status = CASE WHEN :available THEN 'active' ELSE a.status END,
+        health_status = CASE WHEN :available THEN 'healthy' ELSE 'unknown' END,
+        last_health_at = clock_timestamp(),
+        balance = CASE WHEN :available THEN :balance ELSE a.balance END,
+        balance_unit = CASE WHEN :available THEN :unit ELSE a.balance_unit END,
+        balance_checked_at = CASE WHEN :available THEN clock_timestamp() ELSE NULL END,
+        updated_at = clock_timestamp()
+    WHERE a.id = :account_id AND a.updated_at = :updated_at
+      AND a.status IN ('pending', 'active') AND a.active_tasks = 0
+      AND a.reserved_balance = 0
+      AND EXISTS (SELECT 1 FROM providers.providers p
+                  WHERE p.id = a.provider_id AND p.slug = 'mock' AND p.enabled)
+      AND EXISTS (SELECT 1 FROM security.provider_credentials c
+                  WHERE c.id = :credential_id AND c.account_id = a.id
+                    AND c.status = 'active' AND c.purpose = 'generation'
+                    AND c.auth_type = 'api_key'
+                    AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()))
+    RETURNING a.id
+""")
