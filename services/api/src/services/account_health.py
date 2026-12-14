@@ -29,7 +29,7 @@ class AccountHealthService:
             except Exception:
                 # A failed check is not evidence of a zero balance or invalid
                 # credentials. Disable dispatch eligibility until a fresh check.
-                observation = HealthObservation(available=False)
+                observation = HealthObservation(available=False, cooldown_seconds=30)
             count += int(await self._repository.record(
                 candidate=candidate, observation=observation,
             ))
