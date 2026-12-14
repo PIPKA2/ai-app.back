@@ -188,6 +188,24 @@ services:
       CLICKHOUSE_USER: ai_analytics
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?runtime bootstrap required}
     networks: [data]
+  rabbitmq-provision:
+    profiles: [migration]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    command: [/app/.venv/bin/ai-rabbitmq-provision]
+    environment:
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_MANAGEMENT_USER: ai_bootstrap
+      RABBITMQ_MANAGEMENT_PASSWORD: ${RABBITMQ_PASSWORD:?runtime bootstrap required}
+      RABBITMQ_VHOST: /
+      RABBITMQ_PROVIDER: ${RABBITMQ_PROVIDER:-mock}
+      RUNTIME_RABBITMQ_USER: ${RUNTIME_RABBITMQ_USER:-}
+      PROVIDER_RABBITMQ_USER: ${PROVIDER_RABBITMQ_USER:-}
+    networks: [data]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
   storage-init:
     profiles: [migration]
     build:
