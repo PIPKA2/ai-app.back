@@ -16,7 +16,7 @@ def exact(*names: str) -> str:
 
 
 def topology(provider: str, vhost: str, publisher: str, worker: str):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", provider):
+    if provider == "analytics" or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", provider):
         raise ValueError("Invalid provider")
     if not publisher or not worker or publisher == worker or not vhost:
         raise ValueError("Distinct runtime identities and vhost required")
@@ -64,7 +64,7 @@ def topology(provider: str, vhost: str, publisher: str, worker: str):
         permissions(publisher, DENY, exact(COMMANDS, EVENTS), DENY),
         # The FastStream direct-reply consumer may require the special
         # reply-to pseudo-queue. Never allow arbitrary queue declarations.
-        permissions(worker, exact(queue, "amq.rabbitmq.reply-to"), DENY,
+        permissions(worker, exact("amq.rabbitmq.reply-to"), DENY,
                     exact(queue, "amq.rabbitmq.reply-to")),
     ]
 
