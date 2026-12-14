@@ -84,3 +84,7 @@ class MediaProviderAdapter(Protocol):
 
     async def download_result(self, *, external_task_id: str, output_index: int,
                               credential: CredentialContext, max_bytes: int) -> DownloadedMedia: ...
+
+
+class SubmitExecution(Protocol):
+    async def execute(self, *, command: SubmitCommand, instance_id: UUID) -> SubmitResult: ...
