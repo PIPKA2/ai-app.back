@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from uuid import UUID
 
 from ai_types.dtos.v1.manifest import ProviderManifest
@@ -57,3 +58,22 @@ class CatalogAdminService:
         if operation not in GENERATION_TEXT_OPERATIONS or type(credits) is not int or not 0 <= credits <= MAX_CREDIT_BALANCE:
             raise InvalidCatalogOperation()
         return await self._catalog.publish_price(actor=actor, model_id=model_id, operation=operation, credits=credits)
+
+    async def set_dispatch_limit(self, *, actor: AuthenticatedUser, provider_id: UUID,
+                                 max_active_tasks: int) -> None:
+        self._require_admin(actor)
+        if type(max_active_tasks) is not int or not 1 <= max_active_tasks <= 10000:
+            raise InvalidCatalogOperation()
+        await self._catalog.set_dispatch_limit(actor=actor, provider_id=provider_id,
+                                               max_active_tasks=max_active_tasks)
+
+    async def set_dispatch_cost(self, *, actor: AuthenticatedUser, route_id: UUID,
+                                estimated_cost: Decimal, cost_unit: str) -> None:
+        self._require_admin(actor)
+        if (not isinstance(estimated_cost, Decimal) or not estimated_cost.is_finite()
+                or not 0 <= estimated_cost < Decimal('10000000000000000')
+                or estimated_cost.as_tuple().exponent < -8
+                or not re.fullmatch(r'[A-Z0-9_]{1,32}', cost_unit)):
+            raise InvalidCatalogOperation()
+        await self._catalog.set_dispatch_cost(actor=actor, route_id=route_id,
+                                              estimated_cost=estimated_cost, cost_unit=cost_unit)
