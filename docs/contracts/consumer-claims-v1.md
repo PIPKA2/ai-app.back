@@ -82,3 +82,26 @@ one inbox receipt. `TEST_OUTBOX_AMQP_URL` enables the isolated RabbitMQ test
 `tests/test_faststream_rabbitmq_integration.py` for actual manual ACK and DLQ.
 Never point either variable at production. These live checks require installed
 transport dependencies and infrastructure.
+
+
+## Stage 12 part 9 — opt-in execution
+
+CommandConsumer now accepts an optional typed SubmitExecution dependency.
+Only a fresh CLAIMED disposition invokes it, with the original validated
+command and claiming instance ID. The five-second claim timeout is separate
+from the 25-second execution budget. DUPLICATE never executes. After a durable
+claim, normalized or unexpected execution exceptions and timeout are logged
+without exception details and ACKed; the database recovery job owns the
+reserved/ambiguous distinction. Cancellation propagates without ACK.
+A failed ACK may redeliver, but the inbox suppresses execution on duplicates.
+No exactly-once external provider guarantee is asserted.
+
+The existing create_command_broker factory can receive this configured consumer.
+No automatic broker startup, deployment wiring or recovery scheduling is added.
+Do not enable unattended execution until recovery is continuously supervised,
+broker topology and ACLs are provisioned, and live infrastructure tests pass.
+The claim-only default remains unchanged.
+
+New consumer unit scenarios cover all claim dispositions, execution failure
+followed by duplicate delivery, cancellation and timeout. They have been
+authored but not run in the repository environment.
