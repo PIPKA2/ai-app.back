@@ -1,10 +1,11 @@
-from secrets import token_bytes
+from secrets import token_bytes, token_hex
+from ....types.dataclasses.provider_sessions import RefreshGrant
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 from ....types.dataclasses.provider_sessions import ProviderSessionScope
 from ....types.protocols.provider_sessions import RedisAuthClient
-from ..scripts import INSTALL_PROVIDER_SESSION
+from ..scripts import INSTALL_PROVIDER_SESSION, PROVIDER_REFRESH_TAKE, PROVIDER_REFRESH_COMMIT
 
 
 class ProviderTokenCipher:
@@ -64,3 +65,35 @@ class ProviderSessionStore:
         if value is None:
             return None
         return self._cipher.decrypt(value=value, redis_key=key)
+
+
+    async def take_refresh(self, *, scope: ProviderSessionScope) -> RefreshGrant | None:
+        owner = token_hex(32)
+        prefix = scope.prefix
+        result = await self._redis.eval(
+            PROVIDER_REFRESH_TAKE, 4, f"{prefix}:access", f"{prefix}:refresh",
+            f"{prefix}:session", f"{prefix}:refresh-owner", owner, 30,
+        )
+        if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], bytes):
+            return None
+        return RefreshGrant(
+            owner=owner, token=self._cipher.decrypt(value=result[0], redis_key=f"{prefix}:refresh"),
+        )
+
+    async def commit_refresh(
+        self, *, scope: ProviderSessionScope, grant: RefreshGrant,
+        access: SecretStr, refresh: SecretStr, access_ttl: int, refresh_ttl: int,
+    ) -> bool:
+        if not 1 <= access_ttl <= 86400 or not 1 <= refresh_ttl <= 2592000:
+            raise ValueError("Invalid token expiry")
+        if not access.get_secret_value() or not refresh.get_secret_value():
+            raise ValueError("Empty token")
+        prefix = scope.prefix
+        result = await self._redis.eval(
+            PROVIDER_REFRESH_COMMIT, 4, f"{prefix}:access", f"{prefix}:refresh",
+            f"{prefix}:session", f"{prefix}:refresh-owner", grant.owner,
+            self._cipher.encrypt(token=access, redis_key=f"{prefix}:access"),
+            self._cipher.encrypt(token=refresh, redis_key=f"{prefix}:refresh"),
+            access_ttl, refresh_ttl,
+        )
+        return result == 1
