@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
@@ -127,3 +128,25 @@ class CatalogAdminRepository:
                                   'pricing': {'credits': credits}, 'at': at})
             await self._audit(session, actor=actor, resource='price_rule', resource_id=price.id, action='catalog.publish_price')
             return price
+
+    async def set_dispatch_limit(self, *, actor: AuthenticatedUser, provider_id: UUID,
+                                 max_active_tasks: int) -> None:
+        async with self._transaction(actor) as session:
+            if (await session.execute(queries.LOCK_CATALOG_PROVIDER, {'id': provider_id})).scalar_one_or_none() is None:
+                raise ResourceNotFound()
+            await session.execute(queries.UPSERT_PROVIDER_DISPATCH_LIMIT, {
+                'provider_id': provider_id, 'max_active_tasks': max_active_tasks,
+            })
+            await self._audit(session, actor=actor, resource='provider', resource_id=provider_id,
+                              action='catalog.set_dispatch_limit')
+
+    async def set_dispatch_cost(self, *, actor: AuthenticatedUser, route_id: UUID,
+                                estimated_cost: Decimal, cost_unit: str) -> None:
+        async with self._transaction(actor) as session:
+            if (await session.execute(queries.LOCK_CATALOG_ROUTE, {'id': route_id})).scalar_one_or_none() is None:
+                raise ResourceNotFound()
+            await session.execute(queries.UPSERT_ROUTE_DISPATCH_COST, {
+                'route_id': route_id, 'estimated_cost': estimated_cost, 'cost_unit': cost_unit,
+            })
+            await self._audit(session, actor=actor, resource='route', resource_id=route_id,
+                              action='catalog.set_dispatch_cost')
