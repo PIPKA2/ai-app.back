@@ -1,0 +1,73 @@
+import re
+
+import httpx
+import pytest
+
+from ai_infra.rabbitmq_topology import provision, topology
+
+
+def test_provider_queue_and_dead_letter_binding():
+    operations = topology("pixverse", "/", "relay", "pixverse-worker")
+    queue = "generation.pixverse.v1"
+    payload = next(body for method, path, body in operations
+                   if method == "PUT" and path == f"/api/queues/%2F/{queue}")
+    assert payload["arguments"]["x-delivery-limit"] == 5
+    assert payload["arguments"]["x-queue-type"] == "quorum"
+    assert payload["arguments"]["x-dead-letter-routing-key"] == queue
+    assert all(method in ("PUT", "POST") for method, _, _ in operations)
+
+
+def test_permissions_are_provider_scoped():
+    operations = topology("mock", "/", "relay", "mock-worker")
+    worker = operations[-1][2]
+    publisher = operations[-2][2]
+    assert re.fullmatch(worker["read"], "generation.mock.v1")
+    assert not re.fullmatch(worker["read"], "generation.pika.v1")
+    assert not re.fullmatch(worker["configure"], "generation.mock.v1")
+    assert not re.fullmatch(worker["write"], "")
+    assert re.fullmatch(publisher["write"], "generation.commands.v1")
+    assert not re.fullmatch(publisher["write"], "generationXcommandsXv1")
+
+
+@pytest.mark.parametrize("provider", ["analytics", "../mock", "", "UPPER"])
+def test_invalid_provider(provider):
+    with pytest.raises(ValueError):
+        topology(provider, "/", "relay", "worker")
+
+
+def test_admin_runtime_identity_rejected_before_request():
+    with httpx.Client(transport=httpx.MockTransport(
+        lambda _: pytest.fail("unexpected network call")
+    ), base_url="http://rabbitmq") as client:
+        with pytest.raises(ValueError):
+            provision(client, provider="mock", vhost="/", publisher="admin",
+                      worker="worker", administrator="admin")
+
+
+def test_tagged_runtime_user_rejected_before_writes():
+    def handler(request):
+        assert request.method == "GET"
+        return httpx.Response(200, json={"tags": ["administrator"]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler),
+                      base_url="http://rabbitmq") as client:
+        with pytest.raises(ValueError):
+            provision(client, provider="mock", vhost="/", publisher="relay",
+                      worker="worker", administrator="admin")
+
+
+def test_conflicting_topology_stops_without_delete():
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            return httpx.Response(200, json={"tags": []})
+        return httpx.Response(400)
+
+    with httpx.Client(transport=httpx.MockTransport(handler),
+                      base_url="http://rabbitmq") as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            provision(client, provider="mock", vhost="/", publisher="relay",
+                      worker="worker", administrator="admin")
+    assert calls == ["GET", "GET", "PUT"]
