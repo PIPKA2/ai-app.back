@@ -14,6 +14,9 @@ from ai_config.options import (
 )
 
 
+from .credential_keys import DevelopmentKeyOptions
+
+
 class PostgreSQLCoreConfig(BSettings):
     postgres_host: str = Field(min_length=1)
     postgres_db: str = Field(min_length=1)
@@ -58,6 +61,7 @@ class AssetDownloadOptions(S3Options):
 
 
 class ResourceConfig(PostgreSQLCoreConfig):
+    development_keys: DevelopmentKeyOptions | None = None
     asset_download: AssetDownloadOptions | None = None
     media_staging: MediaStagingOptions | None = None
     redis_auth_host: str = Field(min_length=1)
