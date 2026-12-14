@@ -32,6 +32,6 @@ class PostgreSQLAccountHealth:
                 "account_id": scope.account_id, "credential_id": scope.id,
                 "updated_at": candidate.updated_at,
                 "available": observation.available, "balance": observation.balance,
-                "unit": observation.unit,
+                "unit": observation.unit, "cooldown": observation.cooldown_seconds,
             })
             return result.scalar_one_or_none() is not None
