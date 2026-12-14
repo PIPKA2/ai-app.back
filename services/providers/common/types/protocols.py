@@ -94,3 +94,7 @@ class BrokerLifecycle(Protocol):
     async def start(self) -> None: ...
 
     async def stop(self) -> None: ...
+
+
+class WorkerAdapter(ProviderAdapter, MediaProviderAdapter, Protocol):
+    """Adapter with generation and bounded result acquisition support."""
