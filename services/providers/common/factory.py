@@ -1,5 +1,3 @@
-from typing import Protocol
-
 from pydantic import SecretStr
 
 from .consumer import CommandConsumer
@@ -10,11 +8,7 @@ from .rabbit import create_command_broker
 from .runtime import WorkerRuntime
 from .submit import SubmitExecutor
 from .supervisor import WorkerSupervisor
-from .types.protocols import MediaProviderAdapter, ProviderAdapter
-
-
-class WorkerAdapter(ProviderAdapter, MediaProviderAdapter, Protocol):
-    """Adapter with both generation and bounded result acquisition support."""
+from .types.protocols import WorkerAdapter
 
 
 def create_worker(
