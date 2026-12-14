@@ -5,28 +5,32 @@ import re
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.enums.claims import ClaimDisposition
 
-from .constants import COMMAND_EXCHANGE, COMMAND_MAX_BODY_BYTES, CONTROL_TIMEOUT
+from .constants import (
+    COMMAND_EXCHANGE, COMMAND_MAX_BODY_BYTES, CONTROL_TIMEOUT, SUBMIT_EXECUTION_BUDGET,
+)
 from .runtime import WorkerRuntime
-from .types.protocols import CommandDelivery, DurableCommandHandler
+from .types.protocols import CommandDelivery, DurableCommandHandler, SubmitExecution
 
 
 logger = logging.getLogger(__name__)
 
 
 class CommandConsumer:
-    """Transport boundary only. No upstream calls or credentials here.
+    """Transport boundary with optional execution after a fresh durable claim.
 
     A positive disposition is a durable handoff, not a completed generation.
     The Control-side recovery loop must exist before enabling this consumer.
     """
 
     def __init__(self, *, provider: str, runtime: WorkerRuntime,
-                 handler: DurableCommandHandler) -> None:
+                 handler: DurableCommandHandler,
+                 executor: SubmitExecution | None = None) -> None:
         if re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', provider) is None:
             raise ValueError('Invalid provider')
         self._provider = provider
         self._runtime = runtime
         self._handler = handler
+        self._executor = executor
 
     @property
     def queue_name(self) -> str:
@@ -60,7 +64,18 @@ class CommandConsumer:
         # No automatic ACK on malformed or undocumented handler return values.
         if result is ClaimDisposition.REJECT:
             await delivery.reject(requeue=False)
-        elif result is ClaimDisposition.CLAIMED or result is ClaimDisposition.DUPLICATE:
+        elif result is ClaimDisposition.CLAIMED:
+            if self._executor is not None:
+                try:
+                    async with asyncio.timeout(SUBMIT_EXECUTION_BUDGET):
+                        await self._executor.execute(command=command, instance_id=lease.instance_id)
+                except Exception:
+                    # Durable ownership already exists. Recovery distinguishes
+                    # reserved claims from ambiguous submit intents; do not
+                    # replay a paid call or expose provider exception contents.
+                    logger.warning('Claimed execution unconfirmed: id=%s', command.message_id)
+            await delivery.ack()
+        elif result is ClaimDisposition.DUPLICATE:
             await delivery.ack()
         else:
             await delivery.nack(requeue=True)
