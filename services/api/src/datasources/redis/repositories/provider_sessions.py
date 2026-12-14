@@ -5,7 +5,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 from ....types.dataclasses.provider_sessions import ProviderSessionScope
 from ....types.protocols.provider_sessions import RedisAuthClient
-from ..scripts import INSTALL_PROVIDER_SESSION, PROVIDER_REFRESH_TAKE, PROVIDER_REFRESH_COMMIT
+from ..scripts import INSTALL_PROVIDER_SESSION, PROVIDER_REFRESH_TAKE, PROVIDER_REFRESH_COMMIT, PROVIDER_SESSION_REVOKE
 
 
 class ProviderTokenCipher:
@@ -97,3 +97,11 @@ class ProviderSessionStore:
             access_ttl, refresh_ttl,
         )
         return result == 1
+
+
+    async def revoke(self, *, scope: ProviderSessionScope) -> None:
+        prefix = scope.prefix
+        await self._redis.eval(
+            PROVIDER_SESSION_REVOKE, 4, f"{prefix}:access", f"{prefix}:refresh",
+            f"{prefix}:session", f"{prefix}:refresh-owner",
+        )
