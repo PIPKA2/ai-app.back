@@ -1,5 +1,8 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import cast
+
+from anyio import CapacityLimiter
 from contextlib import AsyncExitStack, AbstractAsyncContextManager, asynccontextmanager
 
 from libs.datasources.postgresql.connection import PostgreSQLConnection, ping
@@ -7,9 +10,16 @@ from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from ai_redis.connection import RedisConnection
 from ai_storage.connection import S3Connection
 from ai_storage.download import S3DownloadSigner
+from ai_storage.media import S3MediaStore
 from fastapi import FastAPI
 
 from .resources import ResourceConfig
+from .constants import MEDIA_UPLOAD_CONCURRENCY
+from ..datasources.postgresql.repositories.media_staging import PostgreSQLMediaStaging
+from ..datasources.redis.repositories.registry import RedisInstanceRegistry
+from ..services.media_staging import MediaStagingService
+from ..services.media_upload import MediaUploadService
+from ..types.protocols.registry import RegistryRedis
 from ..errors.identity import AuthUnavailable
 from ..services.passwords import PasswordService, create_password_service
 from ..types.dataclasses.resources import Resources
@@ -34,7 +44,7 @@ class DependencyReadiness:
 
 
 @asynccontextmanager
-async def open_resources() -> AsyncIterator[Resources]:
+async def open_resources(*, control: bool = False) -> AsyncIterator[Resources]:
     config = ResourceConfig.from_env()
     async with AsyncExitStack() as stack:
         engine = await stack.enter_async_context(PostgreSQLConnection(options=config.postgres).open())
@@ -49,18 +59,33 @@ async def open_resources() -> AsyncIterator[Resources]:
                 raise RuntimeError("Redis Runtime ping failed")
 
         signer = None
-        if config.asset_download is not None:
+        if not control and config.asset_download is not None:
             download_client = await stack.enter_async_context(S3Connection(options=config.asset_download).open())
             signer = S3DownloadSigner(client=download_client, bucket=config.asset_download.bucket)
 
+        sessions = PostgreSQLSessionFactory(engine=engine)
+        media_upload = None
+        if control and config.media_staging is not None:
+            staging_client = await stack.enter_async_context(S3Connection(options=config.media_staging).open())
+            staging = MediaStagingService(repository=PostgreSQLMediaStaging(sessions=sessions),
+                leases=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, runtime)),
+                store=S3MediaStore(client=staging_client, bucket=config.media_staging.bucket))
+            media_upload = MediaUploadService(staging=staging, limiter=CapacityLimiter(MEDIA_UPLOAD_CONCURRENCY))
+
         yield Resources(
-            postgres=engine, sessions=PostgreSQLSessionFactory(engine=engine),
+            postgres=engine, sessions=sessions, media_upload=media_upload,
             redis_auth=auth, redis_runtime=runtime, asset_download_signer=signer,
             readiness=DependencyReadiness({
                 "postgres": lambda: ping(engine), "redis_auth": auth_ping,
                 "redis_runtime": runtime_ping,
             }),
         )
+
+
+@asynccontextmanager
+async def open_control_resources() -> AsyncIterator[Resources]:
+    async with open_resources(control=True) as resources:
+        yield resources
 
 
 ResourceFactory = Callable[[], AbstractAsyncContextManager[Resources]]

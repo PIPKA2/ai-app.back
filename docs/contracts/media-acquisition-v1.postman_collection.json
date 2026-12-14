@@ -28,6 +28,14 @@
     {
       "key": "service_access_token",
       "value": ""
+    },
+    {
+      "key": "media_byte_length",
+      "value": ""
+    },
+    {
+      "key": "media_content_type",
+      "value": "image/png"
     }
   ],
   "item": [
@@ -118,6 +126,55 @@
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
               "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stage one media file (select local binary and set byte length)",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{service_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{control_url}}/internal/v1/attempts/media-stage?generation_id={{generation_id}}&attempt_id={{attempt_id}}&instance_id={{instance_id}}&fence={{fence}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "{{media_content_type}}"
+          },
+          {
+            "key": "X-Media-Lengths",
+            "value": "{{media_byte_length}}"
+          },
+          {
+            "key": "Content-Length",
+            "value": "{{media_byte_length}}"
+          }
+        ],
+        "body": {
+          "mode": "file",
+          "file": {
+            "src": null
+          }
+        },
+        "description": "Select the already downloaded single output file, set media_byte_length to its exact size, and use a live media claim. No production tokens in the collection."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Receipt accepted\", function () { pm.response.to.have.status(200); pm.expect(pm.response.json().recorded).to.be.a(\"boolean\"); });"
             ]
           }
         }

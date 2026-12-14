@@ -6,6 +6,7 @@ from ..protocols.readiness import Readiness
 from ..protocols.assets import AssetDownloadSigner
 from ..protocols.credentials import KeyEncryptionProvider
 if TYPE_CHECKING:
+    from ...services.media_upload import MediaUploadService
     from redis.asyncio import Redis
     from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -19,3 +20,4 @@ class Resources:
     readiness: Readiness
     credential_keys: KeyEncryptionProvider | None = None
     asset_download_signer: AssetDownloadSigner | None = None
+    media_upload: MediaUploadService | None = None

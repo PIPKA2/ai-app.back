@@ -1,6 +1,7 @@
 # Validated media staging and receipts (internal core contract)
 
-Stage 12 part 3. No HTTP route is exposed. A trusted caller supplies the bytes
+Stage 12 part 3 introduced the core service; part 7 adds the internal
+[media upload transport](media-upload-v1.md). A trusted caller supplies the bytes
 from the media acquisition boundary and a verified service identity. It cannot
 supply an object key, owner, expected count or operation. The service determines
 these from PostgreSQL and the active worker binding. This is not proof of
@@ -42,7 +43,7 @@ media processing, use an isolated, patched media runtime with memory/CPU/disk
 limits and denied network access. Duration metadata and video decoding are not
 proof that every non-video stream is safe. The current bounded in-memory batch
 and sequential decode may exceed a claim lease; the final checks then reject
-receipt recording. The runtime/transport, lease renewal or smaller batch budget,
+receipt recording. The automatic runtime, lease renewal or smaller batch budget,
 and orphan cleanup are still pending. A PUT can succeed after lease expiry or a
 DB failure, leaving a private orphan; deterministic keys permit identical retry,
 while different bytes at that key fail closed. Stale writers cannot register

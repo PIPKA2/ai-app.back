@@ -18,6 +18,7 @@ CONTROL_STATUS_ERRORS = MappingProxyType({
     403: ControlUnauthorized,
     404: ControlRejected,
     409: ControlConflict,
+    413: ControlRejected,
     422: ControlRejected,
 })
 
@@ -38,6 +39,10 @@ SUBMIT_UPSTREAM_TIMEOUT = 10.0
 
 CONTROL_MEDIA_CLAIM = '/internal/v1/attempts/media-claim'
 CONTROL_MEDIA_CREDENTIALS = '/internal/v1/attempts/media-credentials'
+CONTROL_MEDIA_STAGE = '/internal/v1/attempts/media-stage'
+CONTROL_MEDIA_STAGE_TIMEOUT = 120.0
+MEDIA_STAGE_EXECUTION_BUDGET = 175.0
+MEDIA_UPLOAD_CHUNK_BYTES = 64 * 1024
 
 CONTROL_POLL_CLAIM = '/internal/v1/attempts/poll-claim'
 CONTROL_POLL_CREDENTIALS = '/internal/v1/attempts/poll-credentials'

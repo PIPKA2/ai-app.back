@@ -9,7 +9,7 @@ from ai_storage.keys import MediaFormat
 from ..errors.assets import AssetUnavailable
 
 from ..types.dataclasses.polling import PollTransition
-from ..errors.attempt_claims import AttemptClaimUnavailable, MediaClaimDenied, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
+from ..errors.attempt_claims import InvalidMediaUpload, MediaUploadTooLarge, MediaUploadBusy, AttemptClaimUnavailable, MediaClaimDenied, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
 from ..errors.credential_broker import (
     AccountAuthenticationRequired, CredentialBrokerUnavailable, CredentialClaimDenied,
 )
@@ -124,6 +124,9 @@ INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Inte
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
     AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
+    InvalidMediaUpload: ErrorSpec(status_code=422, code="INVALID_MEDIA_UPLOAD", message="Invalid media upload"),
+    MediaUploadTooLarge: ErrorSpec(status_code=413, code="MEDIA_UPLOAD_TOO_LARGE", message="Media upload exceeds limit"),
+    MediaUploadBusy: ErrorSpec(status_code=503, code="MEDIA_UPLOAD_BUSY", message="Media upload capacity exhausted"),
     MediaClaimDenied: ErrorSpec(status_code=409, code="MEDIA_CLAIM_DENIED", message="Media claim not authorized"),
     PollClaimDenied: ErrorSpec(status_code=409, code="POLL_CLAIM_DENIED", message="Poll claim not authorized"),
     PollReceiptDenied: ErrorSpec(status_code=409, code="POLL_RECEIPT_DENIED", message="Poll receipt not accepted"),
@@ -276,7 +279,9 @@ ATTEMPT_FIRST_POLL_SECONDS = 5
 
 # Read-only poll leases. No financial settlement on observation.
 POLL_LEASE_SECONDS = 30
-MEDIA_LEASE_SECONDS = 60
+MEDIA_LEASE_SECONDS = 180
+MEDIA_UPLOAD_READ_TIMEOUT = 20
+MEDIA_UPLOAD_CONCURRENCY = 1
 POLL_INTERVAL_SECONDS = 10
 
 POLL_TRANSITIONS = MappingProxyType({

@@ -10,6 +10,8 @@ from ...datasources.postgresql.repositories.credential_broker import PostgreSQLC
 from ...services.credential_broker import CredentialBroker
 from ...services.polling import PollService
 from ...services.media import MediaClaimService
+from ...services.media_upload import MediaUploadService
+from ...errors.attempt_claims import AttemptClaimUnavailable
 from ...datasources.postgresql.repositories.media import PostgreSQLMediaClaims
 from ...services.credentials import CredentialCipher
 from ...datasources.redis.repositories.registry import RedisInstanceRegistry
@@ -61,3 +63,12 @@ def get_media_service(resources: ResourcesDep) -> MediaClaimService:
 MediaClaimServiceDep = Annotated[MediaClaimService, Depends(get_media_service)]
 
 __all__ = ['MediaClaimServiceDep', 'PollServiceDep', 'ClaimServiceDep', 'IntentServiceDep', 'ReceiptServiceDep', 'CredentialBrokerDep', 'ServiceIdentityDep']
+
+
+def get_media_upload_service(resources: ResourcesDep) -> MediaUploadService:
+    if resources.media_upload is None:
+        raise AttemptClaimUnavailable()
+    return resources.media_upload
+
+
+MediaUploadServiceDep = Annotated[MediaUploadService, Depends(get_media_upload_service)]

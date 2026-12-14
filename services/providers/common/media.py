@@ -1,10 +1,10 @@
 import asyncio
 
 from ai_types.dtos.v1.attempts import SubmitCredentialRequest
-from ai_types.dtos.v1.media import MediaClaimRequest
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaStageResponse
 from ai_types.dtos.v1.registry import InstanceLease
 
-from .constants import MEDIA_EXECUTION_BUDGET, MEDIA_MAX_BYTES, POLL_UPSTREAM_TIMEOUT
+from .constants import MEDIA_EXECUTION_BUDGET, MEDIA_MAX_BYTES, MEDIA_STAGE_EXECUTION_BUDGET, POLL_UPSTREAM_TIMEOUT
 from .errors import ControlUnavailable, ProviderRejected, WorkerLeaseLost
 from .runtime import WorkerRuntime
 from .types.dtos import CredentialContext, DownloadedMedia, MediaBatch
@@ -12,7 +12,7 @@ from .types.protocols import MediaControl, MediaProviderAdapter
 
 
 class MediaExecutor:
-    """Read-only acquisition. Does not create assets, upload or settle money."""
+    """Read-only acquisition and optional handoff to trusted Control staging."""
 
     def __init__(self, *, runtime: WorkerRuntime, control: MediaControl,
                  adapter: MediaProviderAdapter) -> None:
@@ -66,3 +66,16 @@ class MediaExecutor:
                 outputs.append(output)
             self._require_binding(lease=lease)
             return MediaBatch(claim=claim, outputs=tuple(outputs))
+
+    async def run_and_stage_once(self) -> MediaStageResponse | None:
+        lease = self._runtime.lease
+        if lease is None:
+            raise WorkerLeaseLost()
+        async with asyncio.timeout(MEDIA_STAGE_EXECUTION_BUDGET):
+            batch = await self.run_once()
+            if batch is None:
+                return None
+            self._require_binding(lease=lease)
+            # Never submit again on failed/ambiguous upload. Recovery obtains a
+            # new fence only when no durable receipt was committed.
+            return await self._control.stage_media(batch)

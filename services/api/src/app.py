@@ -4,7 +4,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config.application import ApplicationFactory
-from .config.lifespan import ResourceFactory, open_resources
+from .config.lifespan import ResourceFactory, open_resources, open_control_resources
 from .errors.attempt_claims import AttemptClaimError
 from .errors.billing import BillingError
 from .errors.credential_broker import CredentialBrokerError
@@ -78,5 +78,5 @@ def create_gateway(*, resource_factory: ResourceFactory = open_resources) -> Fas
     return _FACTORY.create(config=_GATEWAY, resource_factory=resource_factory)
 
 
-def create_control(*, resource_factory: ResourceFactory = open_resources) -> FastAPI:
+def create_control(*, resource_factory: ResourceFactory = open_control_resources) -> FastAPI:
     return _FACTORY.create(config=_CONTROL, resource_factory=resource_factory)

@@ -5,13 +5,13 @@ from ai_types.dtos.v1.attempts import (
     SubmitIntentRequest, SubmitIntentResponse, SubmitCredentialRequest,
     SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
-from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse, MediaStageResponse
 from ai_types.dtos.v1.manifest import ProviderManifest
 from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
 from ai_types.enums.claims import ClaimDisposition
 
-from .dtos import AccountResult, CredentialContext, DownloadedMedia, PollResult, SubmitResult
+from .dtos import AccountResult, CredentialContext, DownloadedMedia, MediaBatch, PollResult, SubmitResult
 
 
 class ProviderAdapter(Protocol):
@@ -74,6 +74,9 @@ class MediaControl(Protocol):
     async def claim_media(self, request: MediaClaimRequest) -> MediaClaimResponse: ...
 
     async def media_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+
+
+    async def stage_media(self, batch: MediaBatch) -> MediaStageResponse: ...
 
 
 class MediaProviderAdapter(Protocol):

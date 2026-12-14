@@ -9,7 +9,7 @@ URLs are sent to Control or stored in PostgreSQL. Generation and attempt must
 both be `uploading`. Selection locks the generation (`SKIP LOCKED`) before the
 attempt, matches provider, service identity, manifest, credentials, both held
 reserves and existing external task, and checks lease expiry. Acquisition sets
-`media_claimed_at`, increases fence and leases the attempt for 60 seconds. Loss
+`media_claimed_at`, increases fence and leases the attempt for 180 seconds (as of part 7). Loss
 of a response can be recovered by another claim after expiry. Redis/DB errors
 fail closed; mismatched or draining live instances get 409. No status/financial
 transition takes place on acquisition.
@@ -40,9 +40,8 @@ and production clients must use TLS and egress restrictions. This is not a
 fetcher for arbitrary signed CDN URLs; separate per-provider origin policies and
 DNS/network controls will be required for those adapters.
 
-Stage 12 remains partial. Full PNG/MP4 decode validation, fenced S3 transfer
-and immutable verified media receipt, asset creation, billing settlement,
-customer download links, production orchestration are deliberately not enabled.
+Stage 12 now includes validated staging, settlement, assets and the internal
+[media upload transport](media-upload-v1.md). Production orchestration remains disabled.
 Mock HTTP tests use in-process ASGI and substituted Control repositories; they
 do not prove live PostgreSQL/Redis/S3 operation. An opt-in integration test
 covers concurrent claims and expiry/reclaim on a migrated PostgreSQL.

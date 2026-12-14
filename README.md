@@ -394,3 +394,15 @@ Existing generation history pagination is unchanged. See the
 [assets contract](docs/contracts/assets-v1.md) and Postman collection.
 Media transport, queued expiry, cancellation requests, automatic runtime and
 live infrastructure acceptance remain open.
+
+
+### Stage 12 — Authenticated binary media handoff (part 7)
+
+Control `POST /internal/v1/attempts/media-stage` accepts an exact, bounded binary
+batch bound to a live attempt. `MediaUploadService` preauthorizes before reading,
+limits concurrent uploads, and delegates validated S3 staging and durable receipts
+to `MediaStagingService`. `MediaExecutor.run_and_stage_once()` connects the worker
+without exposing storage credentials. Optional `MEDIA_STAGING__*` configuration
+is opened only in Control; Gateway uses separate read-only signing credentials.
+Media claim lease is 180 seconds; runtime is still opt-in/manual, no automatic
+submit retry. See [media upload contract](docs/contracts/media-upload-v1.md).

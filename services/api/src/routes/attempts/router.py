@@ -1,15 +1,20 @@
-from fastapi import APIRouter, Response
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request, Response
+from starlette.requests import ClientDisconnect
 from fastapi.responses import JSONResponse
 
+from ...errors.attempt_claims import InvalidMediaUpload
 from ...errors.credential_broker import CredentialBrokerUnavailable
 from ...types.dataclasses.credential_broker import CredentialClaim, CredentialGrant
 from ...types.enums.credential_broker import CredentialPhase
 
-from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep, PollServiceDep, MediaClaimServiceDep
+from .dependencies import ClaimServiceDep, IntentServiceDep, ServiceIdentityDep, ReceiptServiceDep, CredentialBrokerDep, PollServiceDep, MediaClaimServiceDep, MediaUploadServiceDep
 from .dto import (
     ClaimRequest, ClaimResponse, SubmitIntentRequest, SubmitIntentResponse,
     PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse,
-    MediaClaimRequest, MediaClaimResponse,
+    MediaClaimRequest, MediaClaimResponse, MediaStageResponse,
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 
@@ -99,3 +104,27 @@ async def media_credentials(body: SubmitCredentialRequest, identity: ServiceIden
         attempt_id=body.attempt_id, instance_id=body.instance_id, fence=body.fence,
         phase=CredentialPhase.MEDIA))
     return _credential_response(grant)
+
+
+@router.post('/media-stage', openapi_extra={'requestBody': {'required': True, 'content': {
+    'image/png': {'schema': {'type': 'string', 'format': 'binary'}},
+    'video/mp4': {'schema': {'type': 'string', 'format': 'binary'}},
+}}})
+async def media_stage(request: Request, response: Response, identity: ServiceIdentityDep,
+                      service: MediaUploadServiceDep, generation_id: UUID, attempt_id: UUID,
+                      instance_id: UUID, fence: Annotated[int, Query(ge=1, le=2**63 - 1)]) -> MediaStageResponse:
+    headers = request.headers
+    required = ('content-length', 'content-type', 'x-media-lengths')
+    if (any(len(headers.getlist(name)) != 1 for name in required)
+            or 'transfer-encoding' in headers or headers.get('content-encoding', 'identity') != 'identity'):
+        raise InvalidMediaUpload()
+    lengths = service.lengths(declared=headers['x-media-lengths'], content_length=headers['content-length'])
+    binding = SubmitIntentRequest(generation_id=generation_id, attempt_id=attempt_id,
+                                  instance_id=instance_id, fence=fence)
+    try:
+        recorded = await service.upload(identity=identity, request=binding, lengths=lengths,
+            content_type=headers['content-type'], stream=request.stream())
+    except ClientDisconnect:
+        raise InvalidMediaUpload() from None
+    response.headers['Cache-Control'] = 'no-store'
+    return MediaStageResponse(recorded=recorded)

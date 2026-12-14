@@ -1,6 +1,7 @@
 import asyncio
 from time import monotonic
 from typing import TypeVar
+from collections.abc import AsyncIterator
 from uuid import UUID
 
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -12,18 +13,20 @@ from ai_types.dtos.v1.attempts import (
     SubmitCredentialRequest, SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
 )
 from ai_types.dtos.v1.messages import SubmitCommand
-from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse, MediaStageResponse
 from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
 from ai_types.enums.claims import ClaimDisposition
 from ai_types.dtos.v1.registry import InstanceHeartbeat, InstanceLease, RegisterInstance
 
 from .constants import (
-    CONTROL_MEDIA_CLAIM, CONTROL_MEDIA_CREDENTIALS,
+    CONTROL_MEDIA_CLAIM, CONTROL_MEDIA_CREDENTIALS, CONTROL_MEDIA_STAGE, CONTROL_MEDIA_STAGE_TIMEOUT,
+    MEDIA_UPLOAD_CHUNK_BYTES,
     CONTROL_POLL_CLAIM, CONTROL_POLL_CREDENTIALS, CONTROL_POLL_RECEIPT,
     CONTROL_SUBMIT_CREDENTIALS, CONTROL_SUBMIT_RECEIPT, CONTROL_CLAIM, CONTROL_SUBMIT_INTENT, CONTROL_EXCHANGE, CONTROL_HEARTBEAT, CONTROL_REFRESH, CONTROL_REFRESH_MARGIN,
     CONTROL_REGISTER, CONTROL_STATUS_ERRORS, CONTROL_TIMEOUT, CONTROL_UNREGISTER,
 )
-from .errors import ControlUnauthorized, ControlUnavailable
+from .errors import ControlRejected, ControlUnauthorized, ControlUnavailable
+from .types.dtos import MediaBatch
 from .types.control import ServiceTokens, UnregisterInstance
 
 
@@ -206,6 +209,38 @@ class ControlClient:
         if result is None:
             raise ControlUnavailable()
         return result
+
+    async def stage_media(self, batch: MediaBatch) -> MediaStageResponse:
+        claim = batch.claim
+        outputs = batch.outputs
+        if not outputs or any(item.content_type != outputs[0].content_type for item in outputs):
+            raise ControlRejected()
+        lengths = tuple(len(item.data) for item in outputs)
+
+        async def content() -> AsyncIterator[bytes]:
+            for output in outputs:
+                for offset in range(0, len(output.data), MEDIA_UPLOAD_CHUNK_BYTES):
+                    yield output.data[offset:offset + MEDIA_UPLOAD_CHUNK_BYTES]
+
+        access = await self._access()
+        try:
+            async with asyncio.timeout(CONTROL_MEDIA_STAGE_TIMEOUT):
+                response = await self._http.request('POST', CONTROL_MEDIA_STAGE,
+                    params={'generation_id': str(claim.generation_id), 'attempt_id': str(claim.attempt_id),
+                            'instance_id': str(claim.instance_id), 'fence': str(claim.fence)},
+                    headers={'Authorization': f'Bearer {access.get_secret_value()}',
+                             'Content-Type': outputs[0].content_type,
+                             'Content-Length': str(sum(lengths)),
+                             'X-Media-Lengths': ','.join(map(str, lengths))},
+                    content=content(), follow_redirects=False, timeout=CONTROL_MEDIA_STAGE_TIMEOUT)
+        except (RequestError, TimeoutError):
+            raise ControlUnavailable() from None
+        except ResponseError as exc:
+            raise CONTROL_STATUS_ERRORS.get(exc.status_code, ControlUnavailable)() from None
+        try:
+            return MediaStageResponse.model_validate_json(response.content)
+        except (ValidationError, ValueError):
+            raise ControlUnavailable() from None
 
     async def forget(self) -> None:
         async with self._lock:

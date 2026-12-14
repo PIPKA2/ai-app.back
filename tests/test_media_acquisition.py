@@ -64,7 +64,7 @@ async def test_claim_order_and_no_financial_writes(binding):
     assert await PostgreSQLMediaClaims(sessions=sessions).claim(identity=identity, lease=lease) == claim
     assert [q for q, _ in sessions.calls] == [queries.MEDIA_LOCK_GENERATION,
         queries.MEDIA_LOCK_ATTEMPT, queries.MEDIA_BIND_ATTEMPT, 'commit']
-    assert sessions.calls[2][1]['lease_seconds'] == 60
+    assert sessions.calls[2][1]['lease_seconds'] == 180
     for statement in (queries.MEDIA_LOCK_GENERATION, queries.MEDIA_LOCK_ATTEMPT, queries.MEDIA_BIND_ATTEMPT):
         sql = str(statement.compile(dialect=dialect()))
         assert "'uploading'" in sql and "'succeeded'" in sql
@@ -186,7 +186,18 @@ async def test_lease_loss_denies_download(binding):
 async def test_control_and_real_mock_download(binding, tmp_path, operation, mime):
     from fastapi import FastAPI
     from ai_api.routes.attempts.router import router
-    from ai_api.routes.attempts.dependencies import get_media_service, get_credential_broker
+    from ai_api.routes.attempts.dependencies import get_media_service, get_credential_broker, get_media_upload_service
+    from ai_api.services.media_upload import MediaUploadService
+    from ai_api.services.media_staging import MediaStagingService
+    from ai_api.types.dataclasses.media import MediaTarget
+    from ai_storage.media import S3MediaStore
+    from anyio import CapacityLimiter
+    from contextlib import closing
+    from base64 import b64decode, b64encode
+    from hashlib import sha256
+    from pathlib import Path
+    import boto3
+    from botocore.stub import Stubber
     from ai_api.routes.service_auth.dependencies import get_service_identity
     from ai_api.types.dataclasses.credential_broker import CredentialGrant
     from ai_api.types.dataclasses.credentials import ProviderSecrets
@@ -211,6 +222,14 @@ async def test_control_and_real_mock_download(binding, tmp_path, operation, mime
         leases.get_live.return_value = lease
         broker.issue.return_value = CredentialGrant(account_id=claim.account_id, credential_version=1,
             secrets=ProviderSecrets(api_key=SecretStr('fixture-key')))
+        staging_repository = AsyncMock()
+        target = MediaTarget(user_id=uuid4(), operation=operation, result_count=1)
+        staging_repository.authorize.return_value = target
+        staging_repository.record.return_value = True
+        fixture = b64decode((Path(__file__).resolve().parents[1] / 'services/providers/mock-upstream/src' /
+            ('image.b64' if mime == 'image/png' else 'video.b64')).read_text())
+        key = f'users/{target.user_id}/generations/{claim.generation_id}/attempts/{claim.attempt_id}/0.' + ('png' if mime == 'image/png' else 'mp4')
+        checksum = b64encode(sha256(fixture).digest()).decode('ascii')
         app.dependency_overrides.update({get_service_identity: lambda: identity,
             get_media_service: lambda: MediaClaimService(repository=repository, leases=leases),
             get_credential_broker: lambda: broker})
@@ -223,16 +242,31 @@ async def test_control_and_real_mock_download(binding, tmp_path, operation, mime
                 bootstrap_secret=SecretStr('fixture-bootstrap'))
             await client.authenticate()
             runtime = SimpleNamespace(lease=lease, require_ready=MagicMock())
-            batch = await MediaExecutor(runtime=runtime, control=client, adapter=adapter).run_once()
-            assert batch.claim == claim and batch.outputs[0].content_type == mime
-            assert len(batch.outputs[0].data) > 8
+            executor = MediaExecutor(runtime=runtime, control=client, adapter=adapter)
+            with closing(boto3.client('s3', region_name='us-east-1', aws_access_key_id='test',
+                    aws_secret_access_key='test')) as storage, Stubber(storage) as stub:
+                stub.add_response('put_object', {}, dict(Bucket='fixture-bucket', Key=key,
+                    Body=fixture, ContentType=mime, ContentLength=len(fixture),
+                    ChecksumSHA256=checksum, IfNoneMatch='*'))
+                stub.add_response('head_object', dict(ContentLength=len(fixture), ContentType=mime,
+                    ChecksumSHA256=checksum), dict(Bucket='fixture-bucket', Key=key, ChecksumMode='ENABLED'))
+                upload = MediaUploadService(staging=MediaStagingService(repository=staging_repository,
+                    leases=leases, store=S3MediaStore(client=storage, bucket='fixture-bucket')),
+                    limiter=CapacityLimiter(1))
+                app.dependency_overrides[get_media_upload_service] = lambda: upload
+                assert (await executor.run_and_stage_once()).recorded is True
+                stub.assert_no_pending_responses()
+            assert staging_repository.authorize.await_count == 2
+            stored = staging_repository.record.await_args.kwargs['stored'][0]
+            assert stored.key == key and stored.sha256 == sha256(fixture).hexdigest()
             assert broker.issue.await_args.kwargs['claim'].phase is CredentialPhase.MEDIA
 
 
 def test_media_routes_are_control_only():
     pytest.importorskip('redis')
     from ai_api.app import create_control, create_gateway
-    paths = {'/internal/v1/attempts/media-claim', '/internal/v1/attempts/media-credentials'}
+    paths = {'/internal/v1/attempts/media-claim', '/internal/v1/attempts/media-credentials',
+             '/internal/v1/attempts/media-stage'}
     assert paths <= set(create_control().openapi()['paths'])
     assert not paths & set(create_gateway().openapi()['paths'])
 

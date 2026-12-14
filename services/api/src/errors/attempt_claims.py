@@ -24,3 +24,15 @@ class PollReceiptDenied(AttemptClaimError):
 
 class MediaClaimDenied(AttemptClaimError):
     pass
+
+
+class InvalidMediaUpload(AttemptClaimError):
+    pass
+
+
+class MediaUploadTooLarge(AttemptClaimError):
+    pass
+
+
+class MediaUploadBusy(AttemptClaimError):
+    pass
