@@ -19,18 +19,42 @@ Before running:
 3. Provision an enabled mock service identity and inject WORKER_SERVICE_ID
    and WORKER_BOOTSTRAP_SECRET; never commit them. Approve its manifest,
    model routes, price and provider limits. Fund a disposable user wallet.
-4. The stock Control resource factory still has no credential key provider.
-   An injected test-only KEK adapter and valid encrypted mock account with
-   current health/balance are required before submit. Configure Control media
-   staging credentials, private bucket and isolated FFmpeg/Pillow decoder;
-   these are not automatically provisioned by this profile. Gateway download
-   signing requires separate read-only credentials and a reachable HTTPS origin.
+4. Use the explicit docker-compose.mock.yaml overlay with the development key
+   ring, staging credentials and HTTPS read-only signer configuration below.
+   Provision a valid encrypted mock account. The mock-health process refreshes
+   eligible idle accounts. Initialize the private bucket and separate storage
+   principals first. FFmpeg and Pillow are included in the API image; this is
+   not a production decoder sandbox.
 
 After those gates are met, the intended launch command is:
-    docker compose --env-file /dev/null --profile pipeline up -d --build control-runtime mock-worker
+    make mock-config
+    make mock-pipeline-up
 
 Do not treat container startup as end-to-end acceptance. The worker/runtime
 currently have no independent readiness probe or continuous broker health gate.
 Mock upstream has a liveness healthcheck; Control and RabbitMQ startup checks
 are reused. Docker Compose configuration, builds, tests and live pipeline have
 not been executed for this increment. Do not enable against production.
+
+
+## Local overlay settings
+
+Export these three JSON environment values using a trusted local secret
+injection mechanism. Shapes below contain placeholders, not usable secrets:
+
+    MOCK_DEVELOPMENT_KEYS={"enabled":true,"active_key_id":"local-v1","keys":{"local-v1":"<64 hex characters>"}}
+    MOCK_MEDIA_STAGING={"endpoint_url":"http://minio:9000","bucket":"user-generations","access_key":"<staging principal>","secret_key":"<secret>"}
+    MOCK_ASSET_DOWNLOAD={"endpoint_url":"https://<reachable storage origin>","bucket":"user-generations","access_key":"<read-only principal>","secret_key":"<secret>"}
+
+Keep the development ring identical across API, Control and mock-health.
+Do not share staging/root credentials with the signer. Staging needs PutObject
+and GetObject (HEAD/checksum verification) for its object prefix. Signer needs
+GetObject only. Configure HTTPS routing to the private bucket origin; do not
+replace it with plain HTTP or expose anonymous downloads. The overlay does
+not provision these principals, the TLS endpoint or the bucket. Do not print
+resolved Compose configuration; use config --quiet.
+
+The startup target assumes infrastructure, migrations, bucket, broker
+identities/topology and account/catalog provisioning are complete. It is not
+an end-to-end test. The actual acceptance target still needs an authenticated
+fixture setup, generation polling, asset download and ledger assertions.
