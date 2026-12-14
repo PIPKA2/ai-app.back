@@ -1314,7 +1314,60 @@ AUTHORIZE_PROVIDER_SESSION = text("""
     WHERE a.id = :account_id AND p.id = :provider_id AND p.enabled
       AND a.status IN ('pending', 'active')
       AND c.version = :credential_version AND c.purpose = 'generation'
+      AND NOT EXISTS (SELECT 1 FROM security.provider_session_revocations r
+          WHERE r.provider_id = p.id AND r.account_id = a.id
+            AND r.credential_version = c.version)
       AND c.status = 'active' AND c.auth_type IN ('password', 'client_credentials')
       AND c.encryption_alg = 'AES-256-GCM'
       AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+""")
+
+
+# Permanent denial for token sessions, independent of Redis availability.
+ENQUEUE_SESSION_REVOCATIONS = text("""
+    INSERT INTO security.provider_session_revocations
+        (provider_id, account_id, credential_version)
+    SELECT :provider_id, c.account_id, c.version
+    FROM security.provider_credentials c
+    WHERE c.account_id = :account_id AND c.purpose = 'generation'
+      AND c.auth_type IN ('password', 'client_credentials')
+      AND c.version <= :through_version
+    ON CONFLICT (provider_id, account_id, credential_version) DO NOTHING
+""")
+
+SESSION_REVOCATION_CLAIM = text("""
+    WITH due AS (
+        SELECT provider_id, account_id, credential_version
+        FROM security.provider_session_revocations
+        WHERE processed_at IS NULL AND next_attempt_at <= clock_timestamp()
+          AND (lease_until IS NULL OR lease_until <= clock_timestamp())
+        ORDER BY next_attempt_at, created_at, provider_id, account_id, credential_version
+        LIMIT 1 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE security.provider_session_revocations r
+    SET lease_token = :token, lease_until = clock_timestamp() + interval '30 seconds',
+        attempts = LEAST(r.attempts::bigint + 1, 2147483647)::integer
+    FROM due
+    WHERE (r.provider_id, r.account_id, r.credential_version) =
+          (due.provider_id, due.account_id, due.credential_version)
+    RETURNING r.provider_id, r.account_id, r.credential_version, r.lease_token, r.attempts
+""")
+
+SESSION_REVOCATION_CONFIRM = text("""
+    UPDATE security.provider_session_revocations
+    SET processed_at = clock_timestamp(), lease_token = NULL, lease_until = NULL
+    WHERE provider_id = :provider_id AND account_id = :account_id
+      AND credential_version = :credential_version AND lease_token = :token
+      AND lease_until > clock_timestamp() AND processed_at IS NULL
+    RETURNING account_id
+""")
+
+SESSION_REVOCATION_DEFER = text("""
+    UPDATE security.provider_session_revocations
+    SET next_attempt_at = clock_timestamp() + make_interval(secs => :delay),
+        lease_token = NULL, lease_until = NULL
+    WHERE provider_id = :provider_id AND account_id = :account_id
+      AND credential_version = :credential_version AND lease_token = :token
+      AND lease_until > clock_timestamp() AND processed_at IS NULL
+    RETURNING account_id
 """)
