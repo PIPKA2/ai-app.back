@@ -36,3 +36,14 @@ storage-init:
 .PHONY: clickhouse-migrate
 clickhouse-migrate:
 	docker compose --env-file /dev/null --profile migration run --rm --build clickhouse-migrate
+
+
+MOCK_COMPOSE = docker compose --env-file /dev/null -f docker-compose.yaml -f docker-compose.mock.yaml --profile pipeline
+
+.PHONY: mock-config mock-pipeline-up mock-pipeline-logs
+mock-config:
+	$(MOCK_COMPOSE) config --quiet
+mock-pipeline-up: mock-config
+	$(MOCK_COMPOSE) up -d --build api control control-runtime mock-worker mock-health
+mock-pipeline-logs:
+	$(MOCK_COMPOSE) logs --tail 100 control-runtime mock-worker mock-health
