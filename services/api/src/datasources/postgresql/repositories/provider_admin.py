@@ -74,6 +74,14 @@ class ProviderAdminRepository:
         value = (await session.execute(queries.latest_credential_version(account_id))).scalar_one()
         return (value or 0) + 1
 
+    @staticmethod
+    async def _revoke_sessions(session: AsyncSession, *, row: ProviderAccountModel,
+                               through_version: int) -> None:
+        await session.execute(queries.ENQUEUE_SESSION_REVOCATIONS, {
+            'provider_id': row.provider_id, 'account_id': row.id,
+            'through_version': through_version,
+        })
+
     async def create(self, *, actor: AuthenticatedUser, provider: str, label: str,
                      max_concurrent_tasks: int, credential: EncryptedCredential) -> ProviderAccountSnapshot:
         scope = credential.scope
@@ -115,6 +123,7 @@ class ProviderAdminRepository:
             row = await self._lock_account(session, scope.account_id)
             if scope.version != await self._next_version(session, scope.account_id):
                 raise ProviderAccountConflict()
+            await self._revoke_sessions(session, row=row, through_version=scope.version - 1)
             # Retire the previous active version before inserting the next one.
             await session.execute(queries.retire_provider_credentials(scope))
             await ProviderCredentialRepository(session=session).add(credential=credential)
@@ -133,6 +142,9 @@ class ProviderAdminRepository:
             raise InvalidProviderAccount()
         async with self._transaction(actor) as session:
             row = await self._lock_account(session, account_id)
+            if status in (ProviderAccountStatus.DISABLED, ProviderAccountStatus.DRAINING):
+                await self._revoke_sessions(session, row=row,
+                                            through_version=await self._next_version(session, account_id) - 1)
             row.status = status
             row.updated_at = datetime.now(timezone.utc)
             await self._audit(session, actor=actor, account_id=account_id, action=f'provider_account.{status.value}')
