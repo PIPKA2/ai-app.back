@@ -1371,3 +1371,19 @@ SESSION_REVOCATION_DEFER = text("""
       AND lease_until > clock_timestamp() AND processed_at IS NULL
     RETURNING account_id
 """)
+
+
+UPSERT_PROVIDER_DISPATCH_LIMIT = text("""
+    INSERT INTO providers.dispatch_limits (provider_id, max_active_tasks)
+    VALUES (:provider_id, :max_active_tasks)
+    ON CONFLICT (provider_id) DO UPDATE SET max_active_tasks = EXCLUDED.max_active_tasks
+""")
+LOCK_CATALOG_ROUTE = text("""
+    SELECT id FROM catalog.provider_models WHERE id = :id FOR UPDATE
+""")
+UPSERT_ROUTE_DISPATCH_COST = text("""
+    INSERT INTO catalog.route_dispatch_costs (route_id, estimated_cost, cost_unit)
+    VALUES (:route_id, :estimated_cost, :cost_unit)
+    ON CONFLICT (route_id) DO UPDATE SET
+        estimated_cost = EXCLUDED.estimated_cost, cost_unit = EXCLUDED.cost_unit
+""")
