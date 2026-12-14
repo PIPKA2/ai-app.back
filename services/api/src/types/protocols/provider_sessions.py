@@ -2,6 +2,8 @@ from typing import Protocol
 
 from pydantic import SecretStr
 
+from ..enums.providers import ProviderAuthType
+
 from ..dataclasses.provider_sessions import IssuedTokenPair, ProviderSessionScope, RefreshGrant
 
 
@@ -26,4 +28,4 @@ class TokenAuthStrategy(Protocol):
 
 
 class ProviderSessionAuthorizer(Protocol):
-    async def authorize(self, *, scope: ProviderSessionScope) -> bool: ...
+    async def resolve(self, *, scope: ProviderSessionScope) -> ProviderAuthType | None: ...
