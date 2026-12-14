@@ -126,3 +126,26 @@ if old.service_id ~= ARGV[1] or (old.auth_version or 1) ~= tonumber(ARGV[2]) the
 redis.call('DEL', KEYS[1])
 return 1
 """
+
+
+# Consume the old pair BEFORE upstream refresh. An ambiguous outcome leaves
+# a persistent blocked marker; lease expiry must never authorize a replay.
+PROVIDER_REFRESH_TAKE = """
+if redis.call('GET', KEYS[3]) ~= '1' then return {} end
+local refresh = redis.call('GET', KEYS[2])
+if not refresh then return {} end
+if not redis.call('SET', KEYS[4], ARGV[1], 'NX', 'EX', ARGV[2]) then return {} end
+redis.call('SET', KEYS[3], 'blocked:' .. ARGV[1])
+redis.call('DEL', KEYS[1], KEYS[2])
+return {refresh}
+"""
+
+PROVIDER_REFRESH_COMMIT = """
+if redis.call('GET', KEYS[3]) ~= 'blocked:' .. ARGV[1]
+   or redis.call('GET', KEYS[4]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[4])
+redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[5])
+redis.call('SET', KEYS[3], '1', 'EX', math.max(tonumber(ARGV[4]), tonumber(ARGV[5])))
+redis.call('DEL', KEYS[4])
+return 1
+"""
