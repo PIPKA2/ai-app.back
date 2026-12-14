@@ -99,6 +99,52 @@ services:
       interval: 10s
       timeout: 6s
       retries: 10
+  control-runtime:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: [/app/.venv/bin/ai-control-runtime]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ai_app
+      POSTGRES_CORE_USER: ai_core
+      POSTGRES_CORE_PASSWORD: ${POSTGRES_CORE_PASSWORD:?runtime bootstrap required}
+      REDIS_RUNTIME_HOST: redis-runtime
+      REDIS_RUNTIME_PASSWORD: ${REDIS_RUNTIME_PASSWORD:?runtime bootstrap required}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RUNTIME_RABBITMQ_USER:-}
+      RABBITMQ_PASSWORD: ${RUNTIME_RABBITMQ_PASSWORD:-}
+    networks: [data]
+    stop_grace_period: 120s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      control:
+        condition: service_healthy
+  mock-worker:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/providers/mock-upstream/Dockerfile
+    command: [/app/.venv/bin/ai-mock-worker]
+    environment:
+      CONTROL_URL: http://control:8001
+      MOCK_UPSTREAM_URL: http://mock-upstream:8000
+      WORKER_SERVICE_ID: ${WORKER_SERVICE_ID:-}
+      WORKER_BOOTSTRAP_SECRET: ${WORKER_BOOTSTRAP_SECRET:-}
+      WORKER_BROKER_URL: ${WORKER_BROKER_URL:-}
+    networks: [generation-network]
+    stop_grace_period: 30s
+    depends_on:
+      control:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mock-upstream:
+        condition: service_healthy
   migrate:
     profiles: [migration]
     build:
@@ -155,7 +201,7 @@ services:
       S3_MEDIA_BUCKET: user-generations
     networks: [data]
   mock-upstream:
-    profiles: [test]
+    profiles: [test, pipeline]
     build:
       context: .
       dockerfile: services/providers/mock-upstream/Dockerfile
@@ -165,6 +211,11 @@ services:
       MOCK_JOB_DB: /var/lib/mock/jobs.sqlite3
     volumes: [mock-jobs:/var/lib/mock]
     ports: ['127.0.0.1:8002:8000']
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 10
 networks:
   data:
     internal: true
