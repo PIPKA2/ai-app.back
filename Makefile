@@ -47,3 +47,7 @@ mock-pipeline-up: mock-config
 	$(MOCK_COMPOSE) up -d --build api control control-runtime mock-worker mock-health
 mock-pipeline-logs:
 	$(MOCK_COMPOSE) logs --tail 100 control-runtime mock-worker mock-health
+
+.PHONY: e2e-mock
+e2e-mock:
+	uv run --locked --package ai-api python scripts/e2e_mock.py
