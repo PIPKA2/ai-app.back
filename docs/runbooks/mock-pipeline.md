@@ -74,3 +74,26 @@ This test requires pre-provisioned admin, mock route, worker and account,
 S3 principals and HTTPS endpoint. It does not provision those resources.
 Video, concurrent dispatch, crash recovery and cross-tenant tests remain.
 The script has not been executed against live infrastructure.
+
+
+## Fresh disposable catalog bootstrap
+
+After infrastructure, migrations, S3 and broker provisioning, start only API
+and Control using the explicit mock overlay. Use an existing authorized test
+administrator. Set E2E_MOCK_CONFIRM=disposable, E2E_ADMIN_EMAIL,
+E2E_ADMIN_PASSWORD, MOCK_API_KEY and WORKER_BROKER_URL along with overlay
+settings. The mock key must match the upstream fixture. Run make mock-bootstrap.
+
+This is a one-shot fresh-stack helper, not an idempotent provisioning tool.
+A partial failure leaves administrative records; inspect them and recover
+explicitly instead of blindly retrying or resetting a database. It starts
+worker and health containers with a newly provisioned service bootstrap secret
+in the child environment. Docker operators can inspect container environment;
+use only disposable infrastructure. Do not rerun a full compose startup with
+empty worker credentials, which could recreate the worker.
+
+The helper creates model access and user prices but leaves routes and models
+disabled. Dispatch limit and route cost administrative provisioning is not yet
+implemented by this helper; those rows are mandatory. Enable the models and
+routes only after policies are configured and account health is confirmed.
+The script has not been executed against a live stack.
