@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pydantic import SecretStr
@@ -100,3 +101,75 @@ def test_faststream_broker_factory_import_and_registration():
     broker = create_command_broker(url=SecretStr('amqp://guest:guest@localhost:5672/'), consumer=consumer)
     assert broker is not None
     assert consumer.queue_name == 'generation.mock.v1'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("disposition, count", [
+    (ClaimDisposition.CLAIMED, 1),
+    (ClaimDisposition.DUPLICATE, 0),
+    (ClaimDisposition.RETRY, 0),
+    (ClaimDisposition.REJECT, 0),
+    (RuntimeError("claim unavailable"), 0),
+])
+async def test_submit_only_after_fresh_claim(disposition, count):
+    cmd, worker = command(), runtime()
+    delivery = Delivery(cmd)
+    executor = Mock(execute=AsyncMock())
+    consumer = CommandConsumer(provider="mock", runtime=worker,
+                               handler=Handler(disposition), executor=executor)
+    await consumer.consume(delivery)
+    assert executor.execute.await_count == count
+    if count:
+        executor.execute.assert_awaited_once_with(
+            command=cmd, instance_id=worker.lease.instance_id)
+        assert delivery.events == ["ack"]
+
+
+@pytest.mark.asyncio
+async def test_submit_failure_does_not_replay_paid_request():
+    cmd, worker = command(), runtime()
+    executor = Mock(execute=AsyncMock(side_effect=RuntimeError("private error")))
+    handler = Handler(ClaimDisposition.CLAIMED)
+    consumer = CommandConsumer(provider="mock", runtime=worker,
+                               handler=handler, executor=executor)
+    first, second = Delivery(cmd), Delivery(cmd)
+    await consumer.consume(first)
+    handler.disposition = ClaimDisposition.DUPLICATE
+    await consumer.consume(second)
+    executor.execute.assert_awaited_once()
+    assert first.events == second.events == ["ack"]
+
+
+@pytest.mark.asyncio
+async def test_cancelled_submit_does_not_ack():
+    executor = Mock(execute=AsyncMock(side_effect=asyncio.CancelledError()))
+    delivery = Delivery(command())
+    consumer = CommandConsumer(provider="mock", runtime=runtime(),
+                               handler=Handler(ClaimDisposition.CLAIMED),
+                               executor=executor)
+    with pytest.raises(asyncio.CancelledError):
+        await consumer.consume(delivery)
+    assert delivery.events == []
+
+
+@pytest.mark.asyncio
+async def test_executor_timeout_is_recovered_by_durable_claim(monkeypatch):
+    from ai_provider_sdk import consumer as module
+
+    monkeypatch.setattr(module, "SUBMIT_EXECUTION_BUDGET", .01)
+    cancelled = asyncio.Event()
+
+    async def execute(**kwargs):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    delivery = Delivery(command())
+    executor = Mock(execute=AsyncMock(side_effect=execute))
+    consumer = CommandConsumer(provider="mock", runtime=runtime(),
+                               handler=Handler(ClaimDisposition.CLAIMED),
+                               executor=executor)
+    await asyncio.wait_for(consumer.consume(delivery), 1)
+    assert cancelled.is_set()
+    assert delivery.events == ["ack"]
