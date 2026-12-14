@@ -1,0 +1,30 @@
+# Explicit local-only overlay. Never load for production deployments.
+services:
+  api:
+    environment:
+      DEVELOPMENT_KEYS: ${MOCK_DEVELOPMENT_KEYS:?explicit development key ring required}
+      ASSET_DOWNLOAD: ${MOCK_ASSET_DOWNLOAD:?explicit HTTPS read-only signer configuration required}
+  control:
+    environment:
+      DEVELOPMENT_KEYS: ${MOCK_DEVELOPMENT_KEYS:?explicit development key ring required}
+      MEDIA_STAGING: ${MOCK_MEDIA_STAGING:?explicit staging configuration required}
+  mock-health:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: [/app/.venv/bin/ai-mock-health-runtime]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ai_app
+      POSTGRES_CORE_USER: ai_core
+      POSTGRES_CORE_PASSWORD: ${POSTGRES_CORE_PASSWORD:?runtime bootstrap required}
+      DEVELOPMENT_KEYS: ${MOCK_DEVELOPMENT_KEYS:?explicit development key ring required}
+      MOCK_UPSTREAM_URL: http://mock-upstream:8000
+    networks: [data, generation-network]
+    stop_grace_period: 120s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-upstream:
+        condition: service_healthy
