@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "ai-provider-sdk",
+    "ai-config",
+    "ai-http",
     "ai-types",
     "fastapi>=0.115,<1",
     "uvicorn>=0.34,<1",
@@ -11,10 +13,13 @@ dependencies = [
 
 [tool.uv.sources]
 ai-provider-sdk = { workspace = true }
+ai-config = { workspace = true }
+ai-http = { workspace = true }
 ai-types = { workspace = true }
 
 [project.scripts]
 ai-mock-upstream = "mock_upstream.app:main"
+ai-mock-worker = "mock_upstream.worker:main"
 
 [build-system]
 requires = ["setuptools>=75,<83"]
