@@ -149,3 +149,11 @@ redis.call('SET', KEYS[3], '1', 'EX', math.max(tonumber(ARGV[4]), tonumber(ARGV[
 redis.call('DEL', KEYS[4])
 return 1
 """
+
+
+# A revoked scope cannot be reinstalled or committed by an old refresh owner.
+PROVIDER_SESSION_REVOKE = """
+redis.call('SET', KEYS[3], 'revoked')
+redis.call('DEL', KEYS[1], KEYS[2], KEYS[4])
+return 1
+"""
