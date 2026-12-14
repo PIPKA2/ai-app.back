@@ -1,4 +1,6 @@
 import json
+from collections.abc import Mapping
+from types import MappingProxyType
 from secrets import token_bytes
 
 from cryptography.exceptions import InvalidTag
@@ -56,6 +58,34 @@ class LocalKeyEncryptionProvider:
             )
         except (ValueError, InvalidTag):
             raise CredentialIntegrityError("Credential integrity check failed") from None
+
+
+class LocalKeyRingProvider:
+    """Immutable development key ring; new wraps use only the active key."""
+
+    def __init__(self, *, active_key_id: str, keys: Mapping[str, bytes]) -> None:
+        if active_key_id not in keys or not 1 <= len(keys) <= 16:
+            raise ValueError("Invalid development key ring")
+        if len(set(keys.values())) != len(keys):
+            raise ValueError("Distinct key versions require distinct key material")
+        self._keys = MappingProxyType({
+            key_id: LocalKeyEncryptionProvider(key_id=key_id, key=key)
+            for key_id, key in keys.items()
+        })
+        self._active_key_id = active_key_id
+
+    @property
+    def key_id(self) -> str:
+        return self._active_key_id
+
+    async def wrap(self, *, key: bytes, context: bytes) -> bytes:
+        return await self._keys[self.key_id].wrap(key=key, context=context)
+
+    async def unwrap(self, *, wrapped: bytes, key_id: str, context: bytes) -> bytes:
+        provider = self._keys.get(key_id)
+        if provider is None:
+            raise CredentialIntegrityError("Credential key unavailable")
+        return await provider.unwrap(wrapped=wrapped, key_id=key_id, context=context)
 
 
 class CredentialCipher:
