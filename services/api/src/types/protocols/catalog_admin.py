@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -19,3 +20,8 @@ class CatalogAdminRepositoryProtocol(Protocol):
                       manifest_version: int, external_model_id: str, operation: str) -> CatalogEntry: ...
     async def publish_price(self, *, actor: AuthenticatedUser, model_id: UUID,
                             operation: str, credits: int) -> PublishedPrice: ...
+
+    async def set_dispatch_limit(self, *, actor: AuthenticatedUser, provider_id: UUID,
+                                 max_active_tasks: int) -> None: ...
+    async def set_dispatch_cost(self, *, actor: AuthenticatedUser, route_id: UUID,
+                                estimated_cost: Decimal, cost_unit: str) -> None: ...
