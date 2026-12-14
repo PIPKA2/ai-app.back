@@ -267,6 +267,18 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND event_type='generation.completed'",
                 ):
                     assert (await conn.execute(text(statement), {'id': result.generation_id})).scalar_one() == 1
+            from ai_api.datasources.postgresql.repositories.assets import PostgreSQLAssets
+            assets = PostgreSQLAssets(sessions=PostgreSQLSessionFactory(engine=engine))
+            records = await assets.list_for_generation(user_id=user, generation_id=result.generation_id)
+            assert records is not None and len(records) == 1
+            assert records[0].object_key == stored[0].key
+            assert await assets.get(user_id=user, asset_id=records[0].id) == records[0]
+            assert await assets.get(user_id=uuid4(), asset_id=records[0].id) is None
+            assert await assets.list_for_generation(user_id=uuid4(), generation_id=result.generation_id) is None
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE generation.assets SET deleted_at=now() WHERE id=:id"), {'id': records[0].id})
+            assert await assets.get(user_id=user, asset_id=records[0].id) is None
+            assert await assets.list_for_generation(user_id=user, generation_id=result.generation_id) == ()
             return
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"), {'id': result.attempt_id})

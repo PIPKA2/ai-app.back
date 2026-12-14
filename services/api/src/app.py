@@ -17,6 +17,7 @@ from .errors.provider_accounts import ProviderAccountError
 from .errors.service_auth import ServiceAuthError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
+from .routes.assets import router as assets_router
 from .routes.attempts import router as attempts_router
 from .routes.auth import router as auth_router
 from .routes.billing import admin_router as billing_admin_router
@@ -62,6 +63,7 @@ _GATEWAY = ApplicationConfig(
         service_admin_router,
         provider_admin_router,
         generations_router,
+        assets_router,
         catalog_admin_router,
     ),
 )

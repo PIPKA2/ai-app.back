@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from ..protocols.readiness import Readiness
+from ..protocols.assets import AssetDownloadSigner
 from ..protocols.credentials import KeyEncryptionProvider
 if TYPE_CHECKING:
     from redis.asyncio import Redis
@@ -17,3 +18,4 @@ class Resources:
     redis_runtime: "Redis"
     readiness: Readiness
     credential_keys: KeyEncryptionProvider | None = None
+    asset_download_signer: AssetDownloadSigner | None = None

@@ -1224,3 +1224,37 @@ SETTLEMENT_FAIL_GENERATION = text('''
     WHERE id = :generation_id AND user_id = :user_id AND status = 'needs_reconciliation'
       AND error_code = :error_code RETURNING state_version
 ''')
+
+# Read side: a completed generation and a succeeded attempt must agree on ownership.
+# A single statement distinguishes an owned empty generation from a foreign one.
+ASSETS_BY_GENERATION = text('''
+    SELECT g.id AS generation_id, g.user_id, outputs.*
+    FROM generation.generations g
+    LEFT JOIN LATERAL (
+        SELECT a.id, a.attempt_id, a.output_index, a.kind, a.object_key,
+            a.content_type, a.byte_size, a.sha256, a.created_at
+        FROM generation.assets a
+        JOIN generation.generation_attempts t
+            ON t.id = a.attempt_id AND t.generation_id = a.generation_id
+        WHERE a.user_id = g.user_id AND a.generation_id = g.id
+            AND g.status = 'completed' AND t.status = 'succeeded'
+            AND a.storage_state = 'ready' AND a.deleted_at IS NULL
+            AND a.kind IN ('image', 'video') AND a.output_index IS NOT NULL
+        ORDER BY a.output_index, a.id
+        LIMIT :limit
+    ) outputs ON true
+    WHERE g.id = :generation_id AND g.user_id = :user_id
+    ORDER BY outputs.output_index, outputs.id
+''')
+ASSET_BY_ID = text('''
+    SELECT a.id, a.user_id, a.generation_id, a.attempt_id, a.output_index,
+        a.kind, a.object_key, a.content_type, a.byte_size, a.sha256, a.created_at
+    FROM generation.assets a
+    JOIN generation.generations g ON g.id = a.generation_id AND g.user_id = a.user_id
+    JOIN generation.generation_attempts t
+        ON t.id = a.attempt_id AND t.generation_id = a.generation_id
+    WHERE a.id = :asset_id AND a.user_id = :user_id
+        AND g.status = 'completed' AND t.status = 'succeeded'
+        AND a.storage_state = 'ready' AND a.deleted_at IS NULL
+        AND a.kind IN ('image', 'video') AND a.output_index IS NOT NULL
+''')

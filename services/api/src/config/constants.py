@@ -4,6 +4,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from ai_types.enums.polling import PollState
+from ai_storage.keys import MediaFormat
+
+from ..errors.assets import AssetUnavailable
 
 from ..types.dataclasses.polling import PollTransition
 from ..errors.attempt_claims import AttemptClaimUnavailable, MediaClaimDenied, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
@@ -132,6 +135,7 @@ ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
     InvalidCatalogOperation: ErrorSpec(status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"),
     CatalogConflict: ErrorSpec(status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"),
     CatalogUnavailable: ErrorSpec(status_code=503, code="CATALOG_UNAVAILABLE", message="Catalog unavailable"),
+    AssetUnavailable: ErrorSpec(status_code=503, code="ASSET_UNAVAILABLE", message="Asset unavailable"),
     InvalidGeneration: ErrorSpec(status_code=422, code="INVALID_GENERATION", message="Invalid generation request or unsupported route"),
     QuoteChanged: ErrorSpec(status_code=409, code="QUOTE_CHANGED", message="Request a new quote"),
     GenerationConflict: ErrorSpec(status_code=409, code="GENERATION_CONFLICT", message="Conflicting generation operation"),
@@ -298,4 +302,10 @@ SETTLEMENT_MAX_BYTES = 64 * 1024 * 1024
 SETTLEMENT_FAILURE_STATES = MappingProxyType({
     PollState.FAILED: GenerationStatus.FAILED,
     PollState.CANCELLED: GenerationStatus.CANCELLED,
+})
+
+ASSET_DOWNLOAD_TTL = 300
+ASSET_OUTPUT_FORMATS = MappingProxyType({
+    ("image", "image/png"): MediaFormat.PNG,
+    ("video", "video/mp4"): MediaFormat.MP4,
 })

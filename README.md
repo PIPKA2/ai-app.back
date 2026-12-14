@@ -381,3 +381,16 @@ outcomes, missing observations and contradictory success evidence retain holds.
 No automatic upstream refund is inferred. See [settlement contract](docs/contracts/settlement-v1.md).
 Public assets, media transport, queued expiry, cancellation requests, automatic
 runtime and live infrastructure acceptance remain open.
+
+### Stage 12 — User assets and private downloads (part 6)
+
+Gateway `GET /v1/generations/{generation_id}/assets` lists bounded ready results;
+`POST /v1/assets/{asset_id}/download` signs a five-minute private GET URL. Both
+require ownership and `generation:read`; incomplete or deleted output is not
+exposed. The key is derived from persisted IDs and verified before signing.
+Configure the optional `ASSET_DOWNLOAD__*` settings with a separate read-only
+credential and a client-reachable HTTPS origin (not an internal MinIO host).
+Existing generation history pagination is unchanged. See the
+[assets contract](docs/contracts/assets-v1.md) and Postman collection.
+Media transport, queued expiry, cancellation requests, automatic runtime and
+live infrastructure acceptance remain open.

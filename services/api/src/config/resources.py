@@ -10,6 +10,7 @@ from ai_config import BSettings
 from ai_config.options import (
     PostgreSQLOptions,
     RedisOptions,
+    S3Options,
 )
 
 
@@ -33,7 +34,20 @@ class PostgreSQLCoreConfig(BSettings):
         return cls()  # type: ignore[call-arg]  # BaseSettings loads required fields from env.
 
 
+class AssetDownloadOptions(S3Options):
+    bucket: str = Field(min_length=3, max_length=63, pattern=r'^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+
+    @model_validator(mode="after")
+    def validate_origin(self) -> Self:
+        url = self.endpoint_url
+        if (url.scheme != 'https' or url.username or url.password or url.query
+                or url.fragment or url.path not in (None, '/')):
+            raise ValueError('Asset download requires an HTTPS origin')
+        return self
+
+
 class ResourceConfig(PostgreSQLCoreConfig):
+    asset_download: AssetDownloadOptions | None = None
     redis_auth_host: str = Field(min_length=1)
     redis_auth_password: SecretStr = Field(min_length=1)
     redis_runtime_host: str = Field(min_length=1)

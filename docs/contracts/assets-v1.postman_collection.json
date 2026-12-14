@@ -1,0 +1,185 @@
+{
+  "info": {
+    "name": "Gateway Assets v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Use a disposable Gateway with a completed generation, configured download signer, two separate users and an API key without generation:read. Keep all tokens in local variables. Do not log signed URLs."
+  },
+  "variable": [
+    {
+      "key": "gateway_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "generation_id",
+      "value": ""
+    },
+    {
+      "key": "asset_id",
+      "value": ""
+    },
+    {
+      "key": "user_access_token",
+      "value": ""
+    },
+    {
+      "key": "other_user_access_token",
+      "value": ""
+    },
+    {
+      "key": "restricted_api_key",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "List completed generation outputs",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{user_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{gateway_url}}/v1/generations/{{generation_id}}/assets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Owned output list\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));",
+              "const data = pm.response.json();",
+              "pm.test(\"Bounded ready results\", () => pm.expect(data.items.length).to.be.within(1,16));",
+              "for (const item of data.items) { pm.test(\"No storage locator\", () => { pm.expect(item).not.to.have.property(\"object_key\"); pm.expect(item).not.to.have.property(\"download_url\"); }); }",
+              "if (data.items.length) pm.collectionVariables.set(\"asset_id\", data.items[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign owned asset",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{user_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{gateway_url}}/v1/assets/{{asset_id}}/download"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Signed\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));",
+              "pm.test(\"Short-lived HTTPS GET URL\", () => { const data = pm.response.json(); pm.expect(data.expires_in).to.eql(300); pm.expect(data.download_url).to.match(/^https:\\/\\//); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Foreign generation is hidden",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{other_user_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{gateway_url}}/v1/generations/{{generation_id}}/assets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Not found\", () => pm.response.to.have.status(404));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Foreign asset is hidden",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{other_user_access_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{gateway_url}}/v1/assets/{{asset_id}}/download"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Not found\", () => pm.response.to.have.status(404));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing generation read scope",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{restricted_api_key}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{gateway_url}}/v1/assets/{{asset_id}}/download"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Forbidden\", () => pm.response.to.have.status(403));",
+              "pm.test(\"No store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

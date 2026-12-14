@@ -5,6 +5,8 @@ from contextlib import AsyncExitStack, AbstractAsyncContextManager, asynccontext
 from libs.datasources.postgresql.connection import PostgreSQLConnection, ping
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 from ai_redis.connection import RedisConnection
+from ai_storage.connection import S3Connection
+from ai_storage.download import S3DownloadSigner
 from fastapi import FastAPI
 
 from .resources import ResourceConfig
@@ -46,9 +48,14 @@ async def open_resources() -> AsyncIterator[Resources]:
             if not await runtime.ping():
                 raise RuntimeError("Redis Runtime ping failed")
 
+        signer = None
+        if config.asset_download is not None:
+            download_client = await stack.enter_async_context(S3Connection(options=config.asset_download).open())
+            signer = S3DownloadSigner(client=download_client, bucket=config.asset_download.bucket)
+
         yield Resources(
             postgres=engine, sessions=PostgreSQLSessionFactory(engine=engine),
-            redis_auth=auth, redis_runtime=runtime,
+            redis_auth=auth, redis_runtime=runtime, asset_download_signer=signer,
             readiness=DependencyReadiness({
                 "postgres": lambda: ping(engine), "redis_auth": auth_ping,
                 "redis_runtime": runtime_ping,
