@@ -46,6 +46,7 @@ class DependencyReadiness:
 @asynccontextmanager
 async def open_resources(*, control: bool = False) -> AsyncIterator[Resources]:
     config = ResourceConfig.from_env()
+    credential_keys = config.development_keys.build() if config.development_keys else None
     async with AsyncExitStack() as stack:
         engine = await stack.enter_async_context(PostgreSQLConnection(options=config.postgres).open())
         auth = await stack.enter_async_context(RedisConnection(options=config.redis_auth).open())
@@ -74,6 +75,7 @@ async def open_resources(*, control: bool = False) -> AsyncIterator[Resources]:
 
         yield Resources(
             postgres=engine, sessions=sessions, media_upload=media_upload,
+            credential_keys=credential_keys,
             redis_auth=auth, redis_runtime=runtime, asset_download_signer=signer,
             readiness=DependencyReadiness({
                 "postgres": lambda: ping(engine), "redis_auth": auth_ping,
