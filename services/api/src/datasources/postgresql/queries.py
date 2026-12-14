@@ -1304,3 +1304,17 @@ MOCK_HEALTH_RECORD = text("""
                     AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()))
     RETURNING a.id
 """)
+
+
+AUTHORIZE_PROVIDER_SESSION = text("""
+    SELECT c.auth_type
+    FROM security.provider_credentials c
+    JOIN providers.provider_accounts a ON a.id = c.account_id
+    JOIN providers.providers p ON p.id = a.provider_id
+    WHERE a.id = :account_id AND p.id = :provider_id AND p.enabled
+      AND a.status IN ('pending', 'active')
+      AND c.version = :credential_version AND c.purpose = 'generation'
+      AND c.status = 'active' AND c.auth_type IN ('password', 'client_credentials')
+      AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+""")
