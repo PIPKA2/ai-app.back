@@ -21,6 +21,8 @@ def run():
                            json={"slug": "mock", "display_name": "Mock"})
         pid = provider["id"]
         request(admin, "PATCH", f"/admin/v1/catalog/provider/{pid}", json={"enabled": True})
+        request(admin, "PUT", f"/admin/v1/catalog/providers/{pid}/dispatch-limits", 204,
+                json={"max_active_tasks": 2})
         service = request(admin, "POST", "/admin/v1/providers/mock/services", 201,
                           json={"name": "mock-local-worker"})
         account = request(admin, "POST", "/admin/v1/providers/mock/accounts", 201,
@@ -60,9 +62,26 @@ def run():
                     json={"operation": operation, "credits": 10})
             request(admin, "PUT", f"/admin/v1/provider-accounts/{account['id']}/models/{rid}", 204,
                     json={"enabled": True})
-            # Leave routes disabled until explicit dispatch cost/limit provisioning.
-            print(f"Prepared disabled route: {rid}; model: {mid}; provider: {pid}")
-        print("Bootstrap catalog prepared; configure dispatch policies before enabling routes.")
+            request(admin, "PUT", f"/admin/v1/catalog/routes/{rid}/dispatch-cost", 204,
+                    json={"estimated_cost": "1.00000000", "cost_unit": "MOCK_CREDIT"})
+            request(admin, "PATCH", f"/admin/v1/catalog/model/{mid}", json={"enabled": True})
+            request(admin, "PATCH", f"/admin/v1/catalog/route/{rid}", json={"enabled": True})
+            print(f"Prepared enabled route: {rid}; model: {mid}; provider: {pid}")
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            accounts = request(admin, "GET", "/admin/v1/providers/mock/accounts")["items"]
+            current = next((item for item in accounts if item["id"] == account["id"]), None)
+            if (current and current["status"] == "active"
+                    and current["balance_unit"] == "MOCK_CREDIT"):
+                break
+            time.sleep(2)
+        else:
+            raise RuntimeError("Mock account did not become active")
+        subprocess.run(["docker", "compose", "--env-file", "/dev/null",
+                        "-f", "docker-compose.yaml", "-f", "docker-compose.mock.yaml",
+                        "--profile", "pipeline", "up", "-d", "--build", "control-runtime"],
+                       env=env, check=True)
+        print("Mock catalog, dispatch policies and worker prepared; run make e2e-mock.")
 
 
 if __name__ == "__main__":
