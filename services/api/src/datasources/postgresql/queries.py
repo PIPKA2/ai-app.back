@@ -1636,3 +1636,9 @@ SUPPORT_LEDGER = text("""
 SUPPORT_READ_ONLY = text("SET TRANSACTION READ ONLY")
 SUPPORT_READ_TIMEOUT = text("SET LOCAL statement_timeout = '5s'")
 SUPPORT_SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+
+
+PROVIDER_IMPORT_LABELS = text("""
+    SELECT label FROM providers.provider_accounts
+    WHERE provider_id = :provider_id AND label = ANY(CAST(:labels AS text[]))
+""")

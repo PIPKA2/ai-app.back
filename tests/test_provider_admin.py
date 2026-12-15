@@ -11,7 +11,7 @@ from ai_api.services.credentials import CredentialCipher, LocalKeyEncryptionProv
 from ai_api.services.provider_admin import ProviderAdminService
 from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
 from ai_api.types.dataclasses.credentials import ProviderSecrets
-from ai_api.types.dataclasses.providers import ProviderAccountSnapshot
+from ai_api.types.dataclasses.providers import ProviderAccountSnapshot, ProviderImportItem
 from ai_api.types.dataclasses.user import UserAccount
 from ai_api.types.dataclasses.user_sessions import SessionIdentity
 from ai_api.types.enums.providers import ProviderAccountStatus, ProviderAuthType
@@ -116,3 +116,33 @@ async def test_fail_closed_without_kms_and_disallow_unverified_activation() -> N
     repository.set_model_access.assert_awaited_once_with(
         actor=admin, account_id=account_id, provider_model_id=model_id, enabled=True
     )
+
+
+@pytest.mark.asyncio
+async def test_bulk_import_dry_run_and_partial_success() -> None:
+    repository = AsyncMock()
+    repository.existing_labels.return_value = frozenset({"existing"})
+    repository.create.return_value.id = uuid4()
+    cipher = CredentialCipher(keys=LocalKeyEncryptionProvider(key_id="test", key=token_bytes(32)))
+    service = ProviderAdminService(accounts=repository, cipher=cipher)
+    valid = ProviderImportItem(
+        label="new", max_concurrent_tasks=2, auth_type=ProviderAuthType.API_KEY,
+        secrets=ProviderSecrets(api_key=SecretStr("fixture-key")),
+    )
+    items = (
+        valid, replace(valid, label="existing"),
+        replace(valid, label="duplicate"), replace(valid, label="duplicate"),
+        replace(valid, label="invalid", secrets=ProviderSecrets()),
+    )
+    kwargs = dict(actor=actor(), provider="mock", items=items)
+    dry = await service.import_accounts(**kwargs, dry_run=True)
+    assert [row.status for row in dry] == ["valid", "conflict", "conflict", "conflict", "invalid"]
+    assert all(row.account_id is None for row in dry)
+    repository.create.assert_not_awaited()
+    created = await service.import_accounts(**kwargs, dry_run=False)
+    assert [row.status for row in created] == [
+        "created", "conflict", "conflict", "conflict", "invalid"
+    ]
+    repository.create.assert_awaited_once()
+    assert created[0].account_id == repository.create.return_value.id
+    assert b"fixture-key" not in repository.create.await_args.kwargs["credential"].ciphertext

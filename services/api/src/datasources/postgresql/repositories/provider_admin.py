@@ -153,6 +153,17 @@ class ProviderAdminRepository:
                 limit=limit,
             )
 
+    async def existing_labels(
+        self, *, actor: AuthenticatedUser, provider: str, labels: tuple[str, ...]
+    ) -> frozenset[str]:
+        async with self._transaction(actor) as session:
+            provider_id = await self._provider_id(session, provider)
+            result = await session.execute(
+                queries.PROVIDER_IMPORT_LABELS,
+                {"provider_id": provider_id, "labels": list(labels)},
+            )
+            return frozenset(result.scalars().all())
+
     async def next_version(self, *, actor: AuthenticatedUser, account_id: UUID) -> int:
         async with self._transaction(actor) as session:
             await self._lock_account(session, account_id)

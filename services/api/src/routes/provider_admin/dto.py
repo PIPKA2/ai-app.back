@@ -1,13 +1,13 @@
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from ai_types.interfaces import BModel
 from pydantic import Field, SecretStr, StringConstraints
 
-from ...config.constants import PROVIDER_ACCOUNT_MAX_CONCURRENCY
+from ...config.constants import PROVIDER_ACCOUNT_IMPORT_LIMIT, PROVIDER_ACCOUNT_MAX_CONCURRENCY
 from ...types.dataclasses.credentials import ProviderSecrets
-from ...types.dataclasses.providers import ProviderAccountSnapshot
+from ...types.dataclasses.providers import ProviderAccountSnapshot, ProviderImportItem
 from ...types.enums.providers import ProviderAccountStatus, ProviderAuthType
 
 
@@ -78,3 +78,32 @@ class AccountStatusRequest(BModel):
 
 class ModelAccessRequest(BModel):
     enabled: bool = Field(strict=True)
+
+
+class ImportAccountsRequest(BModel):
+    dry_run: bool = Field(default=True, strict=True)
+    items: list[CreateAccountRequest] = Field(
+        min_length=1, max_length=PROVIDER_ACCOUNT_IMPORT_LIMIT, repr=False
+    )
+
+    def to_items(self) -> tuple[ProviderImportItem, ...]:
+        return tuple(
+            ProviderImportItem(
+                label=item.label,
+                max_concurrent_tasks=item.max_concurrent_tasks,
+                auth_type=item.credential.auth_type,
+                secrets=item.credential.secrets(),
+            )
+            for item in self.items
+        )
+
+
+class ImportRowResponse(BModel):
+    index: int
+    status: Literal["valid", "created", "invalid", "conflict", "unavailable"]
+    account_id: UUID | None
+
+
+class ImportAccountsResponse(BModel):
+    dry_run: bool
+    items: tuple[ImportRowResponse, ...]

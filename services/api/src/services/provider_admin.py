@@ -1,16 +1,26 @@
+from collections import Counter
 from uuid import UUID, uuid4
 
 from ..config.constants import (
     ADMIN_ACCOUNT_STATUSES,
+    PROVIDER_ACCOUNT_IMPORT_LIMIT,
     PROVIDER_ACCOUNT_MAX_CONCURRENCY,
     PROVIDER_ACCOUNT_MAX_PAGE_SIZE,
     PROVIDER_AUTH_FIELDS,
 )
 from ..errors.identity import PermissionDenied
-from ..errors.provider_accounts import InvalidProviderAccount, ProviderAccountUnavailable
+from ..errors.provider_accounts import (
+    InvalidProviderAccount,
+    ProviderAccountConflict,
+    ProviderAccountUnavailable,
+)
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 from ..types.dataclasses.credentials import CredentialScope, EncryptedCredential, ProviderSecrets
-from ..types.dataclasses.providers import ProviderAccountSnapshot
+from ..types.dataclasses.providers import (
+    ProviderAccountSnapshot,
+    ProviderImportItem,
+    ProviderImportResult,
+)
 from ..types.enums.providers import ProviderAccountStatus, ProviderAuthType
 from ..types.protocols.provider_admin import ProviderAdminRepositoryProtocol
 from .credentials import CredentialCipher
@@ -84,6 +94,57 @@ class ProviderAdminService:
             max_concurrent_tasks=max_concurrent_tasks,
             credential=envelope,
         )
+
+    async def import_accounts(
+        self,
+        *,
+        actor: AuthenticatedUser,
+        provider: str,
+        items: tuple[ProviderImportItem, ...],
+        dry_run: bool,
+    ) -> tuple[ProviderImportResult, ...]:
+        self._require_admin(actor)
+        if not 1 <= len(items) <= PROVIDER_ACCOUNT_IMPORT_LIMIT:
+            raise InvalidProviderAccount()
+        counts = Counter(item.label for item in items)
+        existing = await self._accounts.existing_labels(
+            actor=actor, provider=provider, labels=tuple(counts)
+        )
+        results: list[ProviderImportResult] = []
+        for index, item in enumerate(items):
+            if counts[item.label] > 1 or item.label in existing:
+                results.append(ProviderImportResult(index=index, status="conflict"))
+                continue
+            try:
+                if (
+                    not item.label.strip()
+                    or len(item.label) > 128
+                    or not 1 <= item.max_concurrent_tasks <= PROVIDER_ACCOUNT_MAX_CONCURRENCY
+                ):
+                    raise InvalidProviderAccount()
+                envelope = await self._encrypt(
+                    account_id=uuid4(), version=1, auth_type=item.auth_type, secrets=item.secrets
+                )
+                if dry_run:
+                    results.append(ProviderImportResult(index=index, status="valid"))
+                    continue
+                account = await self._accounts.create(
+                    actor=actor,
+                    provider=provider,
+                    label=item.label,
+                    max_concurrent_tasks=item.max_concurrent_tasks,
+                    credential=envelope,
+                )
+                results.append(
+                    ProviderImportResult(index=index, status="created", account_id=account.id)
+                )
+            except InvalidProviderAccount:
+                results.append(ProviderImportResult(index=index, status="invalid"))
+            except ProviderAccountConflict:
+                results.append(ProviderImportResult(index=index, status="conflict"))
+            except ProviderAccountUnavailable:
+                results.append(ProviderImportResult(index=index, status="unavailable"))
+        return tuple(results)
 
     async def list_accounts(
         self, *, actor: AuthenticatedUser, provider: str, after: UUID | None, limit: int

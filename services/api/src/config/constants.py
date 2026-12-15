@@ -418,6 +418,7 @@ PROVIDER_AUTH_FIELDS: Mapping[ProviderAuthType, frozenset[str]] = MappingProxyTy
 )
 PROVIDER_ACCOUNT_MAX_CONCURRENCY = 100
 PROVIDER_ACCOUNT_MAX_PAGE_SIZE = 100
+PROVIDER_ACCOUNT_IMPORT_LIMIT = 100
 
 # Stage 08 admission policy (text-only fixed credit prices).
 CATALOG_MAX_ROUTES = 200

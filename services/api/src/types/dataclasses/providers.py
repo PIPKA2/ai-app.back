@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
+
+from ..enums.providers import ProviderAuthType
+from .credentials import ProviderSecrets
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -14,3 +18,18 @@ class ProviderAccountSnapshot:
     balance_unit: str | None
     max_concurrent_tasks: int
     active_tasks: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderImportItem:
+    label: str
+    max_concurrent_tasks: int
+    auth_type: ProviderAuthType
+    secrets: ProviderSecrets
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderImportResult:
+    index: int
+    status: Literal["valid", "created", "invalid", "conflict", "unavailable"]
+    account_id: UUID | None = None
