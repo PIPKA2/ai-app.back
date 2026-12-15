@@ -148,3 +148,27 @@ async def test_provider_report_http_preserves_nulls_and_exact_timestamps(configu
         )
         assert result.status_code == 200
         assert Decimal(result.json()["items"][0]["total"]) == Decimal("0.00000001")
+
+
+@pytest.mark.asyncio
+async def test_freshness_http_distinguishes_empty_projection(configured, window):
+    app, _, reader = configured
+    reader.read.return_value = [{
+        "family": "ledger",
+        "latest_event_at": None,
+        "latest_insert_at": None,
+        "max_observed_delay_ms": None,
+    }]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        result = await client.get(
+            "/admin/v1/analytics/freshness", params=window,
+            headers={"Authorization": "Bearer fixture"},
+        )
+    assert result.status_code == 200
+    data = result.json()
+    assert data["consistency"] == "eventual"
+    assert datetime.fromisoformat(data["as_of"]).utcoffset() == timedelta(0)
+    assert data["items"][0]["max_observed_delay_ms"] is None
+    assert data["items"][0]["latest_event_at"] is None

@@ -62,7 +62,23 @@ class ProviderHealth(BaseModel):
         return value
 
 
+class IngestionFreshness(BaseModel):
+    family: Literal["generation", "ledger", "provider-cost", "provider-health"]
+    latest_event_at: AwareDatetime | None
+    latest_insert_at: AwareDatetime | None
+    max_observed_delay_ms: int | None
+
+    @field_validator("latest_event_at", "latest_insert_at", mode="before")
+    @classmethod
+    def normalize_microseconds(cls, value: object) -> object:
+        if type(value) is int:
+            return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=value)
+        return value
+
+
 class AnalyticsReport[T: BaseModel](BaseModel):
+    as_of: AwareDatetime
+    consistency: Literal["eventual"] = "eventual"
     start: AwareDatetime
     end: AwareDatetime
     items: list[T]

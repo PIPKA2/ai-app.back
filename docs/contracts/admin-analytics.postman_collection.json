@@ -42,7 +42,8 @@
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
               "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
-              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });",
+              "pm.test('Eventual consistency', () => { const data = pm.response.json(); pm.expect(data.consistency).to.eql('eventual'); pm.expect(data.as_of).to.be.a('string'); });"
             ]
           }
         }
@@ -62,7 +63,8 @@
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
               "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
-              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });",
+              "pm.test('Eventual consistency', () => { const data = pm.response.json(); pm.expect(data.consistency).to.eql('eventual'); pm.expect(data.as_of).to.be.a('string'); });"
             ]
           }
         }
@@ -82,7 +84,8 @@
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
               "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
-              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });",
+              "pm.test('Eventual consistency', () => { const data = pm.response.json(); pm.expect(data.consistency).to.eql('eventual'); pm.expect(data.as_of).to.be.a('string'); });"
             ]
           }
         }
@@ -102,7 +105,29 @@
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
               "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
-              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });",
+              "pm.test('Eventual consistency', () => { const data = pm.response.json(); pm.expect(data.consistency).to.eql('eventual'); pm.expect(data.as_of).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "freshness",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/analytics/freshness?start={{start}}&end={{end}}&limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });",
+              "pm.test('Eventual consistency', () => { const data = pm.response.json(); pm.expect(data.consistency).to.eql('eventual'); pm.expect(data.as_of).to.be.a('string'); });"
             ]
           }
         }

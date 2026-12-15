@@ -7,7 +7,28 @@ WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
 """
 LIMIT = "LIMIT {limit:UInt32}"
 
+# Fixed internal table names, not request parameters. Raw insert observations
+# include retries; they are not an authoritative source watermark.
+FRESHNESS_TABLES = (
+    ("generation", "domain_events"),
+    ("ledger", "billing_events"),
+    ("provider-cost", "provider_cost_events"),
+    ("provider-health", "provider_health_events"),
+)
+FRESHNESS_QUERY = " UNION ALL ".join(
+    f"""
+    SELECT '{family}' AS family,
+           maxOrNull(toUnixTimestamp64Micro(occurred_at)) AS latest_event_at,
+           maxOrNull(toUnixTimestamp64Micro(ingested_at)) AS latest_insert_at,
+           maxOrNull(dateDiff('millisecond', occurred_at, ingested_at)) AS max_observed_delay_ms
+    FROM analytics.{table}
+    {WINDOW}
+    """
+    for family, table in FRESHNESS_TABLES
+)
+
 REPORT_QUERIES = {
+    ReportKind.FRESHNESS: f"SELECT * FROM ({FRESHNESS_QUERY}) ORDER BY family {LIMIT}",
     ReportKind.GENERATIONS: f"""
         SELECT status, uniqExact(generation_id) AS generations
         FROM analytics.domain_events FINAL

@@ -12,6 +12,7 @@ from ai_api.datasources.clickhouse.repositories.analytics import AnalyticsReposi
 from ai_api.types.dtos.analytics import (
     BillingTotal,
     GenerationCount,
+    IngestionFreshness,
     ProviderCostTotal,
     ProviderHealth,
 )
@@ -230,6 +231,13 @@ async def test_metrics_scoped_reads_on_real_infrastructure():
     assert data["ready"] == data["leased"] == 1
     assert datetime.fromisoformat(data["oldest_at"]) == at
 
+    reports = AnalyticsRepository(connection=target, limiter=CapacityLimiter(1))
+    raw = await reports.read(
+        kind=ReportKind.FRESHNESS, start=now - timedelta(days=1), end=now, limit=10
+    )
+    freshness = [IngestionFreshness.model_validate(row) for row in raw]
+    assert len(freshness) == 4
+    assert next(item for item in freshness if item.family == "generation").latest_event_at
     observed = await ingestion_snapshot(target, now=now)
     assert len(observed) == 4
     assert next(row for row in observed if row["family"] == "generation")[

@@ -8,6 +8,7 @@ from .dto import (
     AnalyticsReport,
     BillingTotal,
     GenerationCount,
+    IngestionFreshness,
     ProviderCostTotal,
     ProviderHealth,
     ReportWindow,
@@ -54,4 +55,14 @@ async def provider_health(
     response.headers["Cache-Control"] = "no-store"
     return await service.report(
         actor=actor, kind=ReportKind.PROVIDER_HEALTH, window=window, row=ProviderHealth
+    )
+
+
+@router.get("/freshness")
+async def freshness(
+    actor: AdminDep, service: AnalyticsDep, window: WindowDep, response: Response
+) -> AnalyticsReport[IngestionFreshness]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.report(
+        actor=actor, kind=ReportKind.FRESHNESS, window=window, row=IngestionFreshness
     )

@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ValidationError
 
@@ -22,6 +22,7 @@ class AnalyticsService:
         if self._reader is None:
             raise AnalyticsUnavailable()
         start, end = window.start.astimezone(UTC), window.end.astimezone(UTC)
+        as_of = datetime.now(UTC)
         rows = await self._reader.read(
             kind=kind, start=start, end=end, limit=window.limit + 1
         )
@@ -31,4 +32,4 @@ class AnalyticsService:
             items = [row.model_validate(item) for item in rows]
         except ValidationError:
             raise AnalyticsUnavailable() from None
-        return AnalyticsReport(start=start, end=end, items=items)
+        return AnalyticsReport(start=start, end=end, as_of=as_of, items=items)
