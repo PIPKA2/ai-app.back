@@ -8,15 +8,24 @@ from uuid import uuid4
 
 import pytest
 from ai_api.datasources.postgresql.repositories.attempt_claims import AttemptClaimRepository
+from ai_api.datasources.postgresql.repositories.catalog_admin import CatalogAdminRepository
 from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
 from ai_api.datasources.postgresql.repositories.polling import PostgreSQLPolling
+from ai_api.datasources.postgresql.repositories.provider_admin import ProviderAdminRepository
 from ai_api.datasources.postgresql.repositories.reserved_recovery import PostgreSQLReservedRecovery
 from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
 from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
 from ai_api.errors.attempt_claims import PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
+from ai_api.errors.catalog_admin import CatalogConflict
+from ai_api.errors.provider_accounts import ProviderAccountConflict
 from ai_api.services.outbox import OutboxRelay
+from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
 from ai_api.types.dataclasses.outbox import OutboxMessage
 from ai_api.types.dataclasses.registry import ServiceIdentity
+from ai_api.types.dataclasses.user import UserAccount
+from ai_api.types.dataclasses.user_sessions import SessionIdentity
+from ai_api.types.enums.catalog_admin import CatalogResource
+from ai_api.types.enums.providers import ProviderAccountStatus
 from ai_types.dtos.v1.analytics import ProviderCostEvent
 from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitReceiptRequest
 from ai_types.dtos.v1.messages import SubmitCommand
@@ -98,7 +107,7 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
     try:
         async with engine.begin() as conn:
             for stmt in (
-                "INSERT INTO identity.user_accounts(id,email) VALUES (:user,:email)",
+                "INSERT INTO identity.user_accounts(id,email,role) VALUES (:user,:email,\u0027admin\u0027)",
                 "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES "
                 "(:wallet,:user,:reserved)",
                 "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES "
@@ -528,6 +537,30 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                         {"id": result.generation_id},
                     )
                 ).scalar_one() == "held"
+            # No admin operation may disable an account/provider with a held
+            # remote job. Draining still permits the known-task polling path.
+            admin = AuthenticatedUser(
+                user=UserAccount(id=user, email=params["email"], role="admin", status="active"),
+                session=SessionIdentity(user_id=user, session_id=uuid4(), auth_version=0),
+            )
+            sessions = PostgreSQLSessionFactory(engine=engine)
+            accounts = ProviderAdminRepository(sessions=sessions)
+            catalog = CatalogAdminRepository(sessions=sessions)
+            for status in (ProviderAccountStatus.PENDING, ProviderAccountStatus.DISABLED):
+                with pytest.raises(ProviderAccountConflict):
+                    await accounts.set_status(actor=admin, account_id=account, status=status)
+            with pytest.raises(CatalogConflict):
+                await catalog.set_enabled(
+                    actor=admin, resource=CatalogResource.PROVIDER,
+                    resource_id=provider, enabled=False,
+                )
+            await accounts.set_status(
+                actor=admin, account_id=account, status=ProviderAccountStatus.DRAINING
+            )
+            assert await repository.reserve(
+                generation_id=next(item for item in ids if item != result.generation_id),
+                route=candidate,
+            ) is None
             polling = PostgreSQLPolling(sessions=PostgreSQLSessionFactory(engine=engine))
             assert await polling.claim(identity=service, lease=winner) is None
             async with engine.begin() as conn:

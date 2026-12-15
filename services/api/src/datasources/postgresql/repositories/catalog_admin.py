@@ -100,6 +100,19 @@ class CatalogAdminRepository:
         if statement is None:
             raise InvalidCatalogOperation()
         async with self._transaction(actor) as session:
+            if resource == CatalogResource.PROVIDER and not enabled:
+                # Serialize with dispatch reservation and protect existing jobs.
+                if (
+                    await session.execute(queries.LOCK_CATALOG_PROVIDER, {"id": resource_id})
+                ).scalar_one_or_none() is None:
+                    raise ResourceNotFound()
+                usage = (
+                    await session.execute(
+                        queries.DISPATCH_PROVIDER_USAGE, {"provider_id": resource_id}
+                    )
+                ).scalar_one()
+                if usage:
+                    raise CatalogConflict()
             row = (
                 (await session.execute(statement, {"id": resource_id, "enabled": enabled}))
                 .mappings()

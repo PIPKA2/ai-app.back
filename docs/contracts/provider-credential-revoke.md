@@ -14,3 +14,11 @@ records an audit entry, and enqueues the exact version's durable Redis session
 revocation if applicable. It never returns ciphertext or tokens and does not
 claim to revoke a key at the external vendor. Revoke upstream via authorized
 provider controls if required. No automatic replacement or new paid requests.
+
+
+Operational drain rule: account status DRAINING blocks new dispatch while
+preserving existing job credentials and sessions. PENDING and DISABLED reject
+with 409 while active tasks or held reservations exist. Provider disable
+likewise rejects while the provider has held reservations. Drain the
+individual accounts before disabling the provider; do not force terminal
+state or release reservations to bypass these guards.

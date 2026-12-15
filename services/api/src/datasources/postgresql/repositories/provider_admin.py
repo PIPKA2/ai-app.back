@@ -254,7 +254,17 @@ class ProviderAdminRepository:
             raise InvalidProviderAccount()
         async with self._transaction(actor) as session:
             row = await self._lock_account(session, account_id)
-            if status in (ProviderAccountStatus.DISABLED, ProviderAccountStatus.DRAINING):
+            if status in (ProviderAccountStatus.DISABLED, ProviderAccountStatus.PENDING):
+                held = (
+                    await session.execute(
+                        queries.PROVIDER_HELD_RESERVATIONS, {"account_id": account_id}
+                    )
+                ).scalar_one()
+                if row.active_tasks != 0 or held:
+                    raise ProviderAccountConflict()
+            # Draining stops new assignments but must preserve credentials for
+            # already accepted jobs. Only disabling revokes issued sessions.
+            if status == ProviderAccountStatus.DISABLED:
                 await self._revoke_sessions(
                     session,
                     row=row,
