@@ -1,4 +1,5 @@
 """Generation (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0006"
@@ -8,8 +9,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA generation')
-    op.execute('GRANT USAGE ON SCHEMA generation TO ai_core')
+    op.execute("CREATE SCHEMA generation")
+    op.execute("GRANT USAGE ON SCHEMA generation TO ai_core")
     op.execute("""
 CREATE TABLE generation.generations (
     id uuid PRIMARY KEY,
@@ -141,21 +142,27 @@ CREATE TABLE generation.generation_events (
     UNIQUE (generation_id, state_version, event_type)
 )
 """)
-    op.execute("CREATE INDEX generation_attempts_poll_idx ON generation.generation_attempts (next_poll_at, id) WHERE external_task_id IS NOT NULL AND status IN ('processing','unknown')")
-    op.execute("CREATE INDEX generation_deadline_idx ON generation.generations (deadline_at, id) WHERE status NOT IN ('completed','failed','cancelled','expired')")
-    op.execute('CREATE INDEX generation_events_history_idx ON generation.generation_events (generation_id, created_at, id)')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE generation.generations TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE generation.generation_attempts TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE generation.account_reservations TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE generation.assets TO ai_core')
-    op.execute('GRANT SELECT, INSERT ON TABLE generation.generation_events TO ai_core')
+    op.execute(
+        "CREATE INDEX generation_attempts_poll_idx ON generation.generation_attempts (next_poll_at, id) WHERE external_task_id IS NOT NULL AND status IN ('processing','unknown')"
+    )
+    op.execute(
+        "CREATE INDEX generation_deadline_idx ON generation.generations (deadline_at, id) WHERE status NOT IN ('completed','failed','cancelled','expired')"
+    )
+    op.execute(
+        "CREATE INDEX generation_events_history_idx ON generation.generation_events (generation_id, created_at, id)"
+    )
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.generations TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.generation_attempts TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.account_reservations TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.assets TO ai_core")
+    op.execute("GRANT SELECT, INSERT ON TABLE generation.generation_events TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE generation.generation_events')
-    op.execute('DROP TABLE generation.assets')
-    op.execute('DROP TABLE generation.account_reservations')
-    op.execute('DROP TABLE generation.generation_attempts')
-    op.execute('DROP TABLE generation.generations')
-    op.execute('DROP SCHEMA generation')
+    op.execute("DROP TABLE generation.generation_events")
+    op.execute("DROP TABLE generation.assets")
+    op.execute("DROP TABLE generation.account_reservations")
+    op.execute("DROP TABLE generation.generation_attempts")
+    op.execute("DROP TABLE generation.generations")
+    op.execute("DROP SCHEMA generation")

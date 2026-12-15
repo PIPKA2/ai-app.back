@@ -19,11 +19,13 @@ class WorkerRuntime:
     Already claimed work requires a separate durable attempt-fence protocol.
     """
 
-    def __init__(self, *, control: ControlClient, manifest: ProviderManifest,
-                 adapter_version: str) -> None:
+    def __init__(
+        self, *, control: ControlClient, manifest: ProviderManifest, adapter_version: str
+    ) -> None:
         self._control = control
-        self._registration = RegisterInstance(instance_id=uuid4(), adapter_version=adapter_version,
-                                              manifest=manifest, ready=False)
+        self._registration = RegisterInstance(
+            instance_id=uuid4(), adapter_version=adapter_version, manifest=manifest, ready=False
+        )
         self._lease: InstanceLease | None = None
         self._deadline = 0.0
         self._lost = asyncio.Event()
@@ -34,8 +36,13 @@ class WorkerRuntime:
 
     @property
     def ready(self) -> bool:
-        return (self._accepting and not self._lost.is_set() and not self._draining
-                and self._lease is not None and monotonic() < self._deadline)
+        return (
+            self._accepting
+            and not self._lost.is_set()
+            and not self._draining
+            and self._lease is not None
+            and monotonic() < self._deadline
+        )
 
     @property
     def lease(self) -> InstanceLease | None:
@@ -55,13 +62,22 @@ class WorkerRuntime:
     def _accept(self, lease: InstanceLease, *, started: float, ready: bool, draining: bool) -> None:
         registration = self._registration
         previous = self._lease
-        if (lease.instance_id != registration.instance_id or lease.service_id != self._control.service_id
-                or lease.provider != registration.manifest.provider
-                or lease.adapter_version != registration.adapter_version
-                or lease.manifest_version != registration.manifest.manifest_version
-                or lease.ready != ready or lease.draining != draining
-                or (previous is not None and (lease.manifest_digest != previous.manifest_digest
-                                              or lease.auth_version != previous.auth_version))):
+        if (
+            lease.instance_id != registration.instance_id
+            or lease.service_id != self._control.service_id
+            or lease.provider != registration.manifest.provider
+            or lease.adapter_version != registration.adapter_version
+            or lease.manifest_version != registration.manifest.manifest_version
+            or lease.ready != ready
+            or lease.draining != draining
+            or (
+                previous is not None
+                and (
+                    lease.manifest_digest != previous.manifest_digest
+                    or lease.auth_version != previous.auth_version
+                )
+            )
+        ):
             self._fail()
             raise WorkerLeaseLost()
         # Use the request start, never the response time, as a conservative bound.
@@ -78,9 +94,13 @@ class WorkerRuntime:
             raise WorkerLeaseLost()
         started = monotonic()
         try:
-            lease = await self._control.heartbeat(InstanceHeartbeat(
-                instance_id=self._registration.instance_id, ready=ready, draining=draining,
-            ))
+            lease = await self._control.heartbeat(
+                InstanceHeartbeat(
+                    instance_id=self._registration.instance_id,
+                    ready=ready,
+                    draining=draining,
+                )
+            )
             self._accept(lease, started=started, ready=ready, draining=draining)
         except BaseException:
             # Includes cancellation during an in-flight heartbeat: outcome unknown.
@@ -115,7 +135,7 @@ class WorkerRuntime:
                     return
 
     @asynccontextmanager
-    async def open(self) -> AsyncIterator['WorkerRuntime']:
+    async def open(self) -> AsyncIterator["WorkerRuntime"]:
         if self._started:
             raise WorkerLeaseLost()
         self._started = True

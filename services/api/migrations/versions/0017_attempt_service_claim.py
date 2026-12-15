@@ -1,4 +1,5 @@
 """Persist service ownership of attempt claims before credential delivery."""
+
 from alembic import op
 
 revision = "0017"
@@ -36,4 +37,6 @@ ALTER TABLE generation.generation_attempts
     DROP COLUMN worker_auth_version,
     DROP COLUMN worker_service_id
 """)
-    op.execute("ALTER TABLE security.service_identities DROP CONSTRAINT uq_service_identity_provider")
+    op.execute(
+        "ALTER TABLE security.service_identities DROP CONSTRAINT uq_service_identity_provider"
+    )

@@ -1,8 +1,7 @@
 from uuid import UUID
 
-from pydantic import Field
-
 from ai_types.schemas.base import Contract
+from pydantic import Field
 
 from .polling import PollClaim
 

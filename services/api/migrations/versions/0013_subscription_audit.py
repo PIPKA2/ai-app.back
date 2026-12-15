@@ -1,4 +1,5 @@
 """Audit manual subscription lifecycle operations."""
+
 from alembic import op
 
 revision = "0013"

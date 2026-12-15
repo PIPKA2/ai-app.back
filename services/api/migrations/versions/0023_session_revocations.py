@@ -1,8 +1,9 @@
 """Durable per-credential-version provider session revocation outbox."""
+
 from alembic import op
 
-revision = '0023'
-down_revision = '0022'
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 
@@ -30,8 +31,8 @@ def upgrade() -> None:
         ON security.provider_session_revocations(next_attempt_at, created_at)
         WHERE processed_at IS NULL
     """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON security.provider_session_revocations TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON security.provider_session_revocations TO ai_core")
 
 
 def downgrade() -> None:
-    op.execute('DROP TABLE security.provider_session_revocations')
+    op.execute("DROP TABLE security.provider_session_revocations")

@@ -19,9 +19,14 @@ class RabbitMQConnection:
 
         options = self._options
         connection = await aio_pika.connect_robust(
-            host=options.host, port=options.port, login=options.username,
-            password=options.password.get_secret_value(), virtualhost=options.virtualhost,
-            ssl=options.ssl, timeout=options.timeout, fail_fast=True,
+            host=options.host,
+            port=options.port,
+            login=options.username,
+            password=options.password.get_secret_value(),
+            virtualhost=options.virtualhost,
+            ssl=options.ssl,
+            timeout=options.timeout,
+            fail_fast=True,
         )
         try:
             yield connection

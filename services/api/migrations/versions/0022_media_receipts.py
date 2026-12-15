@@ -1,14 +1,15 @@
 """Immutable staged media receipts, not yet public assets or settlement."""
+
 from alembic import op
 
-revision = '0022'
-down_revision = '0021'
+revision = "0022"
+down_revision = "0021"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('''
+    op.execute("""
         CREATE TABLE generation.media_receipts (
             attempt_id uuid NOT NULL,
             generation_id uuid NOT NULL,
@@ -24,9 +25,9 @@ def upgrade() -> None:
             FOREIGN KEY (attempt_id, generation_id) REFERENCES generation.generation_attempts(id, generation_id),
             FOREIGN KEY (generation_id, user_id) REFERENCES generation.generations(id, user_id)
         )
-    ''')
-    op.execute('GRANT SELECT, INSERT ON generation.media_receipts TO ai_core')
+    """)
+    op.execute("GRANT SELECT, INSERT ON generation.media_receipts TO ai_core")
 
 
 def downgrade() -> None:
-    op.execute('DROP TABLE generation.media_receipts')
+    op.execute("DROP TABLE generation.media_receipts")

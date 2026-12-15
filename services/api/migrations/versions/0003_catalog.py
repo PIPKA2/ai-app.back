@@ -1,4 +1,5 @@
 """Catalog (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0003"
@@ -8,10 +9,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA providers')
-    op.execute('CREATE SCHEMA catalog')
-    op.execute('GRANT USAGE ON SCHEMA providers TO ai_core')
-    op.execute('GRANT USAGE ON SCHEMA catalog TO ai_core')
+    op.execute("CREATE SCHEMA providers")
+    op.execute("CREATE SCHEMA catalog")
+    op.execute("GRANT USAGE ON SCHEMA providers TO ai_core")
+    op.execute("GRANT USAGE ON SCHEMA catalog TO ai_core")
     op.execute("""
 CREATE TABLE providers.providers (
     id uuid PRIMARY KEY,
@@ -64,17 +65,17 @@ CREATE TABLE billing.price_rules (
     CHECK (valid_until IS NULL OR valid_until > valid_from)
 )
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE providers.providers TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE catalog.models TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE catalog.provider_models TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE billing.price_rules TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE providers.providers TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE catalog.models TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE catalog.provider_models TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.price_rules TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE billing.price_rules')
-    op.execute('DROP TABLE catalog.provider_models')
-    op.execute('DROP TABLE catalog.models')
-    op.execute('DROP TABLE providers.providers')
-    op.execute('DROP SCHEMA catalog')
-    op.execute('DROP SCHEMA providers')
+    op.execute("DROP TABLE billing.price_rules")
+    op.execute("DROP TABLE catalog.provider_models")
+    op.execute("DROP TABLE catalog.models")
+    op.execute("DROP TABLE providers.providers")
+    op.execute("DROP SCHEMA catalog")
+    op.execute("DROP SCHEMA providers")

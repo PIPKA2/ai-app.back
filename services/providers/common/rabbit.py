@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from faststream.rabbit import RabbitBroker
 
 
-def create_command_broker(*, url: SecretStr, consumer: CommandConsumer) -> 'RabbitBroker':
+def create_command_broker(*, url: SecretStr, consumer: CommandConsumer) -> "RabbitBroker":
     """Create but do not start a dedicated FastStream worker broker.
 
     No implicit queue binding or upstream calls. Provision quorum queue, DLX,

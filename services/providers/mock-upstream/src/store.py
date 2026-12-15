@@ -26,7 +26,11 @@ class JobStore:
         return db
 
     def submit(self, *, account: str, key: str, body: MockSubmit) -> SubmitResult:
-        digest = hashlib.sha256(json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        digest = hashlib.sha256(
+            json.dumps(
+                body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode()
+        ).hexdigest()
         with closing(self._connect()) as db, db:
             db.execute(queries.BEGIN_WRITE)
             row = db.execute(queries.JOB_BY_IDEMPOTENCY_KEY, (account, key)).fetchone()
@@ -35,8 +39,9 @@ class JobStore:
                     raise ValueError("Idempotency conflict")
                 return SubmitResult(external_task_id=row["id"], state="processing")
             job_id = str(uuid4())
-            db.execute(queries.INSERT_JOB,
-                       (job_id, account, key, digest, body.operation, "processing"))
+            db.execute(
+                queries.INSERT_JOB, (job_id, account, key, digest, body.operation, "processing")
+            )
             return SubmitResult(external_task_id=job_id, state="processing")
 
     def poll(self, *, account: str, job_id: str, cancel: bool = False) -> PollResult | None:
@@ -55,8 +60,7 @@ class JobStore:
 
     def media_type(self, *, account: str, job_id: str) -> str | None:
         with closing(self._connect()) as db:
-            row = db.execute(queries.JOB_MEDIA_OPERATION,
-                             (account, job_id)).fetchone()
+            row = db.execute(queries.JOB_MEDIA_OPERATION, (account, job_id)).fetchone()
             if row is None:
                 return None
             return "image/png" if row["operation"] == "text-to-image" else "video/mp4"

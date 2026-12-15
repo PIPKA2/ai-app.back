@@ -4,14 +4,13 @@ from .datasource import (
     PostgreSQLOptions,
 )
 from .http import (
-    HTTPOptions,
     HTTPLimitsOptions,
+    HTTPOptions,
     HTTPTimeoutOptions,
 )
 from .messaging import RabbitMQOptions
 from .redis import RedisOptions
 from .storage import S3Options
-
 
 __all__: list[str] = [
     "BOptions",

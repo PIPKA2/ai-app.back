@@ -1,4 +1,5 @@
 """Explicit Apphud product to local versioned plan mapping."""
+
 from alembic import op
 
 revision = "0014"

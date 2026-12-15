@@ -1,4 +1,5 @@
 """Immutable discovered manifests; discovery never approves catalog routes."""
+
 from alembic import op
 
 revision = "0015"
@@ -19,8 +20,8 @@ CREATE TABLE catalog.provider_manifests (
     PRIMARY KEY (provider_id, manifest_version)
 )
 """)
-    op.execute('GRANT SELECT, INSERT ON TABLE catalog.provider_manifests TO ai_core')
+    op.execute("GRANT SELECT, INSERT ON TABLE catalog.provider_manifests TO ai_core")
 
 
 def downgrade() -> None:
-    op.execute('DROP TABLE catalog.provider_manifests')
+    op.execute("DROP TABLE catalog.provider_manifests")

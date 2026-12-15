@@ -2,7 +2,6 @@ from uuid import uuid4
 
 from ai_types.protocols.redis import RedisLeaseClient
 
-
 _RELEASE = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])

@@ -2,13 +2,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import cached_property
 
+from ai_config.options import HTTPOptions
 from httpx import (
     AsyncClient,
     Limits,
     Timeout,
 )
-
-from ai_config.options import HTTPOptions
 
 
 class HTTPConnection:

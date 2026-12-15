@@ -1,14 +1,13 @@
 import asyncio
 from os import environ
 
+from ai_api.datasources.postgresql import models  # noqa: F401 - register service-owned metadata
+from ai_config.options import PostgreSQLOptions
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from ai_config.options import PostgreSQLOptions
-from libs.datasources.postgresql.connection import PostgreSQLConnection
 from libs.datasources.postgresql.base import Base
-from ai_api.datasources.postgresql import models  # noqa: F401 - register service-owned metadata
-
+from libs.datasources.postgresql.connection import PostgreSQLConnection
 
 target_metadata = Base.metadata
 

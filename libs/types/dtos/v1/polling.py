@@ -1,9 +1,8 @@
 from uuid import UUID
 
-from pydantic import Field, model_validator
-
 from ai_types.enums.polling import PollState
 from ai_types.schemas.base import Contract
+from pydantic import Field, model_validator
 
 from .attempts import SubmitIntentRequest
 
@@ -27,10 +26,10 @@ class PollReceiptRequest(SubmitIntentRequest):
 
     result_count: int = Field(strict=True, ge=0, le=16)
 
-    @model_validator(mode='after')
-    def validate_count(self) -> 'PollReceiptRequest':
+    @model_validator(mode="after")
+    def validate_count(self) -> "PollReceiptRequest":
         if (self.state == PollState.SUCCEEDED) != (self.result_count > 0):
-            raise ValueError('Invalid result count')
+            raise ValueError("Invalid result count")
         return self
 
 

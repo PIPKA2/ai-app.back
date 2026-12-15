@@ -23,19 +23,26 @@ async def run() -> None:
             installed.append(signum)
         async with (
             HTTPConnection(options=HTTPOptions(base_url=config.control_url)).open() as control_http,
-            HTTPConnection(options=HTTPOptions(base_url=config.mock_upstream_url)).open() as upstream_http,
+            HTTPConnection(
+                options=HTTPOptions(base_url=config.mock_upstream_url)
+            ).open() as upstream_http,
         ):
             control = ControlClient(
                 http=BaseHTTPClient(client=control_http),
                 service_id=config.worker_service_id,
                 bootstrap_secret=config.worker_bootstrap_secret,
             )
-            adapter = MockAdapter(client=BaseProviderClient(
-                http=BaseHTTPClient(client=upstream_http),
-            ))
+            adapter = MockAdapter(
+                client=BaseProviderClient(
+                    http=BaseHTTPClient(client=upstream_http),
+                )
+            )
             worker = create_worker(
-                control=control, adapter=adapter, adapter_version="1.0",
-                broker_url=config.worker_broker_url, interval=config.worker_interval,
+                control=control,
+                adapter=adapter,
+                adapter_version="1.0",
+                broker_url=config.worker_broker_url,
+                interval=config.worker_interval,
                 error_interval=config.worker_error_interval,
             )
             await worker.run(stop=stop)

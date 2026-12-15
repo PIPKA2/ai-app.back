@@ -1,4 +1,5 @@
 """Provider accounts (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0004"
@@ -8,8 +9,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA security')
-    op.execute('GRANT USAGE ON SCHEMA security TO ai_core')
+    op.execute("CREATE SCHEMA security")
+    op.execute("GRANT USAGE ON SCHEMA security TO ai_core")
     op.execute("""
 CREATE TABLE providers.provider_accounts (
     id uuid PRIMARY KEY,
@@ -81,14 +82,14 @@ CREATE TABLE providers.account_model_access (
     PRIMARY KEY (account_id, provider_model_id)
 )
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE providers.provider_accounts TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE security.provider_credentials TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE providers.account_model_access TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE providers.provider_accounts TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE security.provider_credentials TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE providers.account_model_access TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE providers.account_model_access')
-    op.execute('DROP TABLE security.provider_credentials')
-    op.execute('DROP TABLE providers.provider_accounts')
-    op.execute('DROP SCHEMA security')
+    op.execute("DROP TABLE providers.account_model_access")
+    op.execute("DROP TABLE security.provider_credentials")
+    op.execute("DROP TABLE providers.provider_accounts")
+    op.execute("DROP SCHEMA security")

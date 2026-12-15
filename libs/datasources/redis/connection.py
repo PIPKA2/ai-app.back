@@ -19,10 +19,14 @@ class RedisConnection:
 
         options = self._options
         client = Redis(
-            host=options.host, port=options.port, password=options.password.get_secret_value(),
+            host=options.host,
+            port=options.port,
+            password=options.password.get_secret_value(),
             max_connections=options.max_connections,
-            socket_connect_timeout=options.timeout, socket_timeout=options.timeout,
-            ssl=options.ssl, decode_responses=False,
+            socket_connect_timeout=options.timeout,
+            socket_timeout=options.timeout,
+            ssl=options.ssl,
+            decode_responses=False,
         )
         try:
             yield client

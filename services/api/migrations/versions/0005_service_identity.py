@@ -1,4 +1,5 @@
 """Service identity (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0005"
@@ -38,11 +39,13 @@ CREATE TABLE security.service_broker_credentials (
 CREATE UNIQUE INDEX one_active_broker_credential
     ON security.service_broker_credentials(service_id) WHERE status = 'active'
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE security.service_identities TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE security.service_broker_credentials TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE security.service_identities TO ai_core")
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON TABLE security.service_broker_credentials TO ai_core"
+    )
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE security.service_broker_credentials')
-    op.execute('DROP TABLE security.service_identities')
+    op.execute("DROP TABLE security.service_broker_credentials")
+    op.execute("DROP TABLE security.service_identities")

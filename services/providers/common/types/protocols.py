@@ -2,21 +2,40 @@ from typing import Protocol
 from uuid import UUID
 
 from ai_types.dtos.v1.attempts import (
-    SubmitIntentRequest, SubmitIntentResponse, SubmitCredentialRequest,
-    SubmitCredentialResponse, SubmitReceiptRequest, SubmitReceiptResponse,
+    SubmitCredentialRequest,
+    SubmitCredentialResponse,
+    SubmitIntentRequest,
+    SubmitIntentResponse,
+    SubmitReceiptRequest,
+    SubmitReceiptResponse,
 )
-from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse, MediaStageResponse
 from ai_types.dtos.v1.manifest import ProviderManifest
-from ai_types.dtos.v1.polling import PollClaimRequest, PollClaimResponse, PollReceiptRequest, PollReceiptResponse
+from ai_types.dtos.v1.media import MediaClaimRequest, MediaClaimResponse, MediaStageResponse
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
+from ai_types.dtos.v1.polling import (
+    PollClaimRequest,
+    PollClaimResponse,
+    PollReceiptRequest,
+    PollReceiptResponse,
+)
 from ai_types.enums.claims import ClaimDisposition
 
-from .dtos import AccountResult, CredentialContext, DownloadedMedia, MediaBatch, PollResult, SubmitResult
+from .dtos import (
+    AccountResult,
+    CredentialContext,
+    DownloadedMedia,
+    MediaBatch,
+    PollResult,
+    SubmitResult,
+)
 
 
 class ProviderAdapter(Protocol):
     async def submit(
-        self, request: SubmitPayload, credential: CredentialContext, idempotency_key: str,
+        self,
+        request: SubmitPayload,
+        credential: CredentialContext,
+        idempotency_key: str,
     ) -> SubmitResult: ...
 
     async def poll(self, external_task_id: str, credential: CredentialContext) -> PollResult: ...
@@ -57,7 +76,9 @@ class CommandDelivery(Protocol):
 class SubmitControl(Protocol):
     async def begin_submit(self, request: SubmitIntentRequest) -> SubmitIntentResponse: ...
 
-    async def submit_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+    async def submit_credentials(
+        self, request: SubmitCredentialRequest
+    ) -> SubmitCredentialResponse: ...
 
     async def record_submission(self, request: SubmitReceiptRequest) -> SubmitReceiptResponse: ...
 
@@ -65,7 +86,9 @@ class SubmitControl(Protocol):
 class PollControl(Protocol):
     async def claim_poll(self, request: PollClaimRequest) -> PollClaimResponse: ...
 
-    async def poll_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
+    async def poll_credentials(
+        self, request: SubmitCredentialRequest
+    ) -> SubmitCredentialResponse: ...
 
     async def record_poll(self, request: PollReceiptRequest) -> PollReceiptResponse: ...
 
@@ -73,8 +96,9 @@ class PollControl(Protocol):
 class MediaControl(Protocol):
     async def claim_media(self, request: MediaClaimRequest) -> MediaClaimResponse: ...
 
-    async def media_credentials(self, request: SubmitCredentialRequest) -> SubmitCredentialResponse: ...
-
+    async def media_credentials(
+        self, request: SubmitCredentialRequest
+    ) -> SubmitCredentialResponse: ...
 
     async def stage_media(self, batch: MediaBatch) -> MediaStageResponse: ...
 
@@ -82,8 +106,14 @@ class MediaControl(Protocol):
 class MediaProviderAdapter(Protocol):
     async def poll(self, external_task_id: str, credential: CredentialContext) -> PollResult: ...
 
-    async def download_result(self, *, external_task_id: str, output_index: int,
-                              credential: CredentialContext, max_bytes: int) -> DownloadedMedia: ...
+    async def download_result(
+        self,
+        *,
+        external_task_id: str,
+        output_index: int,
+        credential: CredentialContext,
+        max_bytes: int,
+    ) -> DownloadedMedia: ...
 
 
 class SubmitExecution(Protocol):

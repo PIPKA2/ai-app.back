@@ -1,4 +1,5 @@
 """Audit metadata for immutable administrator adjustments."""
+
 from alembic import op
 
 revision = "0012"
@@ -19,7 +20,9 @@ ALTER TABLE billing.wallet_ledger
          AND delta_available <> 0 AND delta_reserved = 0)
     ) NOT VALID
 """)
-    op.execute("ALTER TABLE billing.wallet_ledger VALIDATE CONSTRAINT ck_ledger_adjustment_metadata")
+    op.execute(
+        "ALTER TABLE billing.wallet_ledger VALIDATE CONSTRAINT ck_ledger_adjustment_metadata"
+    )
 
 
 def downgrade() -> None:

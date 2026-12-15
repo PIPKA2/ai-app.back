@@ -1,4 +1,5 @@
 """Integration (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0008"
@@ -8,8 +9,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA integration')
-    op.execute('GRANT USAGE ON SCHEMA integration TO ai_core')
+    op.execute("CREATE SCHEMA integration")
+    op.execute("GRANT USAGE ON SCHEMA integration TO ai_core")
     op.execute("""
 CREATE TABLE integration.outbox (
     id uuid PRIMARY KEY,
@@ -51,14 +52,14 @@ CREATE TABLE security.audit_log (
     created_at timestamptz NOT NULL DEFAULT now()
 )
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE integration.outbox TO ai_core')
-    op.execute('GRANT SELECT, INSERT ON TABLE integration.inbox TO ai_core')
-    op.execute('GRANT SELECT, INSERT ON TABLE security.audit_log TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE integration.outbox TO ai_core")
+    op.execute("GRANT SELECT, INSERT ON TABLE integration.inbox TO ai_core")
+    op.execute("GRANT SELECT, INSERT ON TABLE security.audit_log TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE security.audit_log')
-    op.execute('DROP TABLE integration.inbox')
-    op.execute('DROP TABLE integration.outbox')
-    op.execute('DROP SCHEMA integration')
+    op.execute("DROP TABLE security.audit_log")
+    op.execute("DROP TABLE integration.inbox")
+    op.execute("DROP TABLE integration.outbox")
+    op.execute("DROP SCHEMA integration")

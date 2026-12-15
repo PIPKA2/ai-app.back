@@ -1,11 +1,10 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, JsonValue
-
-
 from ai_types._types.operation import OperationName
 from ai_types.schemas.base import Contract
+from pydantic import AwareDatetime, Field, JsonValue
+
 
 class SubmitPayload(Contract):
     operation: OperationName

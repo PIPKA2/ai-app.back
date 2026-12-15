@@ -20,9 +20,15 @@ class RabbitMQPublisher:
         from pamqp.commands import Basic
 
         result = await self._exchange.publish(
-            Message(body=body, message_id=str(message_id), content_type="application/json",
-                    delivery_mode=DeliveryMode.PERSISTENT),
-            routing_key=routing_key, mandatory=True, timeout=self._timeout,
+            Message(
+                body=body,
+                message_id=str(message_id),
+                content_type="application/json",
+                delivery_mode=DeliveryMode.PERSISTENT,
+            ),
+            routing_key=routing_key,
+            mandatory=True,
+            timeout=self._timeout,
         )
         if not isinstance(result, Basic.Ack):
             raise PublishNotConfirmed("Broker did not confirm publication")

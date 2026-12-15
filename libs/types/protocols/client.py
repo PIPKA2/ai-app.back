@@ -6,7 +6,6 @@ from typing import (
 
 from ..enums import HTTPMethod
 
-
 ResponseT = TypeVar("ResponseT", covariant=True)
 
 

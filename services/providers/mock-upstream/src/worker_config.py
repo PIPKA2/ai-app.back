@@ -16,6 +16,12 @@ class MockWorkerConfig(BSettings):
     @field_validator("control_url", "mock_upstream_url")
     @classmethod
     def origin_only(cls, value: HttpUrl) -> HttpUrl:
-        if value.username or value.password or value.query or value.fragment or value.path not in (None, "/"):
+        if (
+            value.username
+            or value.password
+            or value.query
+            or value.fragment
+            or value.path not in (None, "/")
+        ):
             raise ValueError("Expected an HTTP origin")
         return value

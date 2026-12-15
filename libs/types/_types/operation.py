@@ -2,7 +2,6 @@ from typing import Annotated
 
 from pydantic import StringConstraints
 
-
 # A versioned operation identifier, not a closed list of vendor features.
 OperationName = Annotated[
     str,

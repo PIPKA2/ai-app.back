@@ -22,7 +22,9 @@ def create_worker(
 ) -> WorkerSupervisor:
     manifest = adapter.manifest()
     runtime = WorkerRuntime(
-        control=control, manifest=manifest, adapter_version=adapter_version,
+        control=control,
+        manifest=manifest,
+        adapter_version=adapter_version,
     )
     consumer = CommandConsumer(
         provider=manifest.provider,

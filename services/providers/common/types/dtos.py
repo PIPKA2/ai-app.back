@@ -1,10 +1,9 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, SecretStr, model_validator
-
-from ai_types.schemas.base import Contract
 from ai_types.dtos.v1.media import MediaClaim
+from ai_types.schemas.base import Contract
+from pydantic import Field, SecretStr, model_validator
 
 from ..constants import MEDIA_MAX_BYTES
 
@@ -42,7 +41,7 @@ class AccountResult(Contract):
 
 
 class DownloadedMedia(Contract):
-    content_type: Literal['image/png', 'video/mp4']
+    content_type: Literal["image/png", "video/mp4"]
 
     data: bytes = Field(min_length=1, max_length=MEDIA_MAX_BYTES, repr=False)
 
@@ -52,8 +51,11 @@ class MediaBatch(Contract):
 
     outputs: tuple[DownloadedMedia, ...] = Field(min_length=1, max_length=16, repr=False)
 
-    @model_validator(mode='after')
-    def validate_outputs(self) -> 'MediaBatch':
-        if len(self.outputs) != self.claim.result_count or sum(len(item.data) for item in self.outputs) > MEDIA_MAX_BYTES:
-            raise ValueError('Invalid media batch')
+    @model_validator(mode="after")
+    def validate_outputs(self) -> "MediaBatch":
+        if (
+            len(self.outputs) != self.claim.result_count
+            or sum(len(item.data) for item in self.outputs) > MEDIA_MAX_BYTES
+        ):
+            raise ValueError("Invalid media batch")
         return self

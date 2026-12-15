@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-
 from ai_config.options import S3Options
 
 
@@ -18,11 +17,19 @@ class S3Connection:
 
         options = self._options
         client = await to_thread(
-            boto3.client, "s3", endpoint_url=str(options.endpoint_url),
+            boto3.client,
+            "s3",
+            endpoint_url=str(options.endpoint_url),
             aws_access_key_id=options.access_key.get_secret_value(),
-            aws_secret_access_key=options.secret_key.get_secret_value(), region_name=options.region,
-            config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=30,
-                          max_pool_connections=10, s3={"addressing_style": "path"}),
+            aws_secret_access_key=options.secret_key.get_secret_value(),
+            region_name=options.region,
+            config=Config(
+                signature_version="s3v4",
+                connect_timeout=5,
+                read_timeout=30,
+                max_pool_connections=10,
+                s3={"addressing_style": "path"},
+            ),
         )
         try:
             yield client

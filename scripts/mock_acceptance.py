@@ -1,4 +1,5 @@
 """Run acceptance on a unique disposable Compose project, never the normal stack."""
+
 import json
 import os
 import secrets
@@ -10,49 +11,135 @@ from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 import httpx
-
 from e2e_mock import request, require
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPOSE = ["docker", "compose", "--env-file", "/dev/null", "-f", "docker-compose.yaml",
-           "-f", "docker-compose.mock.yaml", "-f", "docker-compose.acceptance.yaml",
-           "--profile", "pipeline", "--profile", "migration"]
-BASE_SECRETS = ("POSTGRES_BOOTSTRAP_PASSWORD", "POSTGRES_CORE_PASSWORD",
-                "POSTGRES_MIGRATION_PASSWORD", "REDIS_AUTH_PASSWORD",
-                "REDIS_RUNTIME_PASSWORD", "RABBITMQ_PASSWORD", "CLICKHOUSE_PASSWORD",
-                "S3_SECRET_KEY")
+COMPOSE = [
+    "docker",
+    "compose",
+    "--env-file",
+    "/dev/null",
+    "-f",
+    "docker-compose.yaml",
+    "-f",
+    "docker-compose.mock.yaml",
+    "-f",
+    "docker-compose.acceptance.yaml",
+    "--profile",
+    "pipeline",
+    "--profile",
+    "migration",
+]
+BASE_SECRETS = (
+    "POSTGRES_BOOTSTRAP_PASSWORD",
+    "POSTGRES_CORE_PASSWORD",
+    "POSTGRES_MIGRATION_PASSWORD",
+    "REDIS_AUTH_PASSWORD",
+    "REDIS_RUNTIME_PASSWORD",
+    "RABBITMQ_PASSWORD",
+    "CLICKHOUSE_PASSWORD",
+    "S3_SECRET_KEY",
+)
 
 
 def command(args, env, *, timeout=600, data=None):
-    subprocess.run(args, cwd=ROOT, env=env, input=data, text=True, check=True,
-                   timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        args,
+        cwd=ROOT,
+        env=env,
+        input=data,
+        text=True,
+        check=True,
+        timeout=timeout,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def generate_tls(directory, env):
     # Temporary TLS key files only; no provider credentials or tokens on disk.
     path = Path(directory)
     ext = path / "extensions.cnf"
-    ext.write_text("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
-                   "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n")
-    command(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-             "-subj", "/CN=Disposable Mock CA", "-addext", "basicConstraints=critical,CA:TRUE",
-             "-keyout", str(path / "ca.key"), "-out", str(path / "ca.crt")], env)
-    command(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes",
-             "-subj", "/CN=127.0.0.1", "-keyout", str(path / "server.key"),
-             "-out", str(path / "server.csr")], env)
-    command(["openssl", "x509", "-req", "-in", str(path / "server.csr"),
-             "-CA", str(path / "ca.crt"), "-CAkey", str(path / "ca.key"), "-CAcreateserial",
-             "-days", "1", "-sha256", "-extfile", str(ext), "-out", str(path / "server.crt")], env)
+    ext.write_text(
+        "subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
+        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+    )
+    command(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=Disposable Mock CA",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-keyout",
+            str(path / "ca.key"),
+            "-out",
+            str(path / "ca.crt"),
+        ],
+        env,
+    )
+    command(
+        [
+            "openssl",
+            "req",
+            "-new",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-keyout",
+            str(path / "server.key"),
+            "-out",
+            str(path / "server.csr"),
+        ],
+        env,
+    )
+    command(
+        [
+            "openssl",
+            "x509",
+            "-req",
+            "-in",
+            str(path / "server.csr"),
+            "-CA",
+            str(path / "ca.crt"),
+            "-CAkey",
+            str(path / "ca.key"),
+            "-CAcreateserial",
+            "-days",
+            "1",
+            "-sha256",
+            "-extfile",
+            str(ext),
+            "-out",
+            str(path / "server.crt"),
+        ],
+        env,
+    )
     # Only leaf key/cert needed by the proxy; CA signing key is not mounted.
     (path / "ca.key").unlink()
     (path / "server.key").chmod(0o600)
 
 
 def prepare_admin(env):
-    with httpx.Client(base_url="http://127.0.0.1:8000", timeout=15,
-                      trust_env=False, follow_redirects=False) as client:
-        registered = request(client, "POST", "/v1/auth/register", 201, json={
-            "email": env["E2E_ADMIN_EMAIL"], "password": env["E2E_ADMIN_PASSWORD"]})
+    with httpx.Client(
+        base_url="http://127.0.0.1:8000", timeout=15, trust_env=False, follow_redirects=False
+    ) as client:
+        registered = request(
+            client,
+            "POST",
+            "/v1/auth/register",
+            201,
+            json={"email": env["E2E_ADMIN_EMAIL"], "password": env["E2E_ADMIN_PASSWORD"]},
+        )
     uid = UUID(registered["id"])
     audit_id = uuid4()
     # Only executed as bootstrap_admin on our new disposable DB. Never expose
@@ -72,8 +159,23 @@ INSERT INTO security.audit_log (id, actor_type, actor_id, action, resource_type,
 VALUES ('{audit_id}', 'system', 'disposable-bootstrap', 'identity.bootstrap_admin', 'user', '{uid}');
 COMMIT;
 """
-    command(COMPOSE + ["exec", "-T", "postgres", "psql", "-U", "bootstrap_admin",
-                       "-d", "ai_app", "-v", "ON_ERROR_STOP=1"], env, data=sql)
+    command(
+        COMPOSE
+        + [
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-U",
+            "bootstrap_admin",
+            "-d",
+            "ai_app",
+            "-v",
+            "ON_ERROR_STOP=1",
+        ],
+        env,
+        data=sql,
+    )
 
 
 def configuration(project, directory):
@@ -81,37 +183,66 @@ def configuration(project, directory):
     for name in BASE_SECRETS:
         env[name] = secrets.token_urlsafe(32)
     env.update(
-        COMPOSE_PROJECT_NAME=project, GENERATION_NETWORK_NAME=project + "-generation",
-        MOCK_TLS_DIR=directory, E2E_STORAGE_CA_FILE=str(Path(directory) / "ca.crt"),
-        E2E_GATEWAY_URL="http://127.0.0.1:8000", E2E_STORAGE_ORIGIN="https://127.0.0.1:9443",
-        E2E_ADMIN_EMAIL=f"{project}@example.com", E2E_ADMIN_PASSWORD=secrets.token_urlsafe(32),
+        COMPOSE_PROJECT_NAME=project,
+        GENERATION_NETWORK_NAME=project + "-generation",
+        MOCK_TLS_DIR=directory,
+        E2E_STORAGE_CA_FILE=str(Path(directory) / "ca.crt"),
+        E2E_GATEWAY_URL="http://127.0.0.1:8000",
+        E2E_STORAGE_ORIGIN="https://127.0.0.1:9443",
+        E2E_ADMIN_EMAIL=f"{project}@example.com",
+        E2E_ADMIN_PASSWORD=secrets.token_urlsafe(32),
         E2E_MOCK_RESTART_WORKER="1",
-        RABBITMQ_PROVIDER="mock", RUNTIME_RABBITMQ_USER="mock-publisher",
-        PROVIDER_RABBITMQ_USER="mock-worker", RUNTIME_RABBITMQ_PASSWORD=secrets.token_urlsafe(32),
+        RABBITMQ_PROVIDER="mock",
+        RUNTIME_RABBITMQ_USER="mock-publisher",
+        PROVIDER_RABBITMQ_USER="mock-worker",
+        RUNTIME_RABBITMQ_PASSWORD=secrets.token_urlsafe(32),
         PROVIDER_RABBITMQ_PASSWORD=secrets.token_urlsafe(32),
-        MOCK_API_KEY=secrets.token_urlsafe(32), MOCK_STAGING_PASSWORD=secrets.token_urlsafe(32),
-        MOCK_DOWNLOAD_PASSWORD=secrets.token_urlsafe(32), WORKER_SERVICE_ID="", WORKER_BOOTSTRAP_SECRET="",
+        MOCK_API_KEY=secrets.token_urlsafe(32),
+        MOCK_STAGING_PASSWORD=secrets.token_urlsafe(32),
+        MOCK_DOWNLOAD_PASSWORD=secrets.token_urlsafe(32),
+        WORKER_SERVICE_ID="",
+        WORKER_BOOTSTRAP_SECRET="",
     )
-    env["WORKER_BROKER_URL"] = "amqp://mock-worker:" + env["PROVIDER_RABBITMQ_PASSWORD"] + "@rabbitmq:5672/%2F"
-    env["MOCK_DEVELOPMENT_KEYS"] = json.dumps({"enabled": True, "active_key_id": "local-v1",
-                                              "keys": {"local-v1": secrets.token_hex(32)}})
+    env["WORKER_BROKER_URL"] = (
+        "amqp://mock-worker:" + env["PROVIDER_RABBITMQ_PASSWORD"] + "@rabbitmq:5672/%2F"
+    )
+    env["MOCK_DEVELOPMENT_KEYS"] = json.dumps(
+        {"enabled": True, "active_key_id": "local-v1", "keys": {"local-v1": secrets.token_hex(32)}}
+    )
     for name, endpoint, principal, password in (
         ("MOCK_MEDIA_STAGING", "http://minio:9000", "mock-staging", "MOCK_STAGING_PASSWORD"),
-        ("MOCK_ASSET_DOWNLOAD", env["E2E_STORAGE_ORIGIN"], "mock-download", "MOCK_DOWNLOAD_PASSWORD"),
+        (
+            "MOCK_ASSET_DOWNLOAD",
+            env["E2E_STORAGE_ORIGIN"],
+            "mock-download",
+            "MOCK_DOWNLOAD_PASSWORD",
+        ),
     ):
-        env[name] = json.dumps({"endpoint_url": endpoint, "bucket": "user-generations",
-                                "access_key": principal, "secret_key": env[password]})
+        env[name] = json.dumps(
+            {
+                "endpoint_url": endpoint,
+                "bucket": "user-generations",
+                "access_key": principal,
+                "secret_key": env[password],
+            }
+        )
     return env
 
 
 def run():
-    require(os.environ.get("E2E_MOCK_CONFIRM") == "disposable",
-            "Set E2E_MOCK_CONFIRM=disposable to permit an isolated acceptance run")
+    require(
+        os.environ.get("E2E_MOCK_CONFIRM") == "disposable",
+        "Set E2E_MOCK_CONFIRM=disposable to permit an isolated acceptance run",
+    )
     require((ROOT / "uv.lock").is_file(), "Generate and review uv.lock before acceptance")
-    require(bool(shutil.which("docker")) and bool(shutil.which("openssl")),
-            "Docker Compose and OpenSSL required")
-    require(all(os.environ.get(name) for name in ("MOCK_MINIO_IMAGE", "MOCK_MINIO_MC_IMAGE")),
-            "Provide trusted pinned MinIO server and client images")
+    require(
+        bool(shutil.which("docker")) and bool(shutil.which("openssl")),
+        "Docker Compose and OpenSSL required",
+    )
+    require(
+        all(os.environ.get(name) for name in ("MOCK_MINIO_IMAGE", "MOCK_MINIO_MC_IMAGE")),
+        "Provide trusted pinned MinIO server and client images",
+    )
     project = "ai-mock-" + uuid4().hex[:12]
     print(f"Disposable project: {project}", flush=True)
     with TemporaryDirectory(prefix="ai-mock-tls-") as directory:
@@ -127,16 +258,44 @@ def run():
             network_created = True
             stage = "infrastructure startup"
             print(stage, flush=True)
-            command(COMPOSE + ["up", "-d", "--wait", "--wait-timeout", "120",
-                               "postgres", "redis-auth", "redis-runtime", "rabbitmq", "clickhouse", "minio"], env)
+            command(
+                COMPOSE
+                + [
+                    "up",
+                    "-d",
+                    "--wait",
+                    "--wait-timeout",
+                    "120",
+                    "postgres",
+                    "redis-auth",
+                    "redis-runtime",
+                    "rabbitmq",
+                    "clickhouse",
+                    "minio",
+                ],
+                env,
+            )
             for name in ("migrate", "minio-provision", "storage-init", "rabbitmq-provision"):
                 stage = name
                 print(f"Running {name}", flush=True)
                 command(COMPOSE + ["run", "--rm", "--build", name], env)
             stage = "API and HTTPS startup"
             print(stage, flush=True)
-            command(COMPOSE + ["up", "-d", "--build", "--wait", "--wait-timeout", "120",
-                               "api", "control", "storage-https"], env)
+            command(
+                COMPOSE
+                + [
+                    "up",
+                    "-d",
+                    "--build",
+                    "--wait",
+                    "--wait-timeout",
+                    "120",
+                    "api",
+                    "control",
+                    "storage-https",
+                ],
+                env,
+            )
             stage = "disposable administrator"
             prepare_admin(env)
             stage = "catalog and worker bootstrap"
@@ -144,8 +303,9 @@ def run():
             command([sys.executable, "scripts/bootstrap_mock.py"], env, timeout=900)
             stage = "end-to-end acceptance"
             print(stage, flush=True)
-            subprocess.run([sys.executable, "scripts/e2e_mock.py"], cwd=ROOT, env=env,
-                           check=True, timeout=900)
+            subprocess.run(
+                [sys.executable, "scripts/e2e_mock.py"], cwd=ROOT, env=env, check=True, timeout=900
+            )
             stage = "disposable cleanup"
             command(COMPOSE + ["down", "--volumes"], env)
             command(["docker", "network", "rm", env["GENERATION_NETWORK_NAME"]], env)
@@ -155,10 +315,20 @@ def run():
             # before deleting the temporary local TLS directory.
             if network_created:
                 try:
-                    subprocess.run(["docker", "ps", "-a", "--filter",
-                                    f"label=com.docker.compose.project={project}",
-                                    "--format", "{{.Names}} {{.Status}}"],
-                                   env=env, timeout=15, check=False)
+                    subprocess.run(
+                        [
+                            "docker",
+                            "ps",
+                            "-a",
+                            "--filter",
+                            f"label=com.docker.compose.project={project}",
+                            "--format",
+                            "{{.Names}} {{.Status}}",
+                        ],
+                        env=env,
+                        timeout=15,
+                        check=False,
+                    )
                     command(COMPOSE + ["stop", "storage-https"], env, timeout=30)
                 except Exception:
                     pass

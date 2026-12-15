@@ -1,9 +1,8 @@
 from typing import Literal
 
-from pydantic import Field, JsonValue, model_validator
-
 from ai_types._types.operation import OperationName
 from ai_types.schemas.base import Contract
+from pydantic import Field, JsonValue, model_validator
 
 
 class ModelCapability(Contract):

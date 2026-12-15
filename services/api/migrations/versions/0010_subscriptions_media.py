@@ -1,4 +1,5 @@
 """Subscription state and durable output metadata."""
+
 from alembic import op
 
 revision = "0010"
@@ -76,8 +77,12 @@ ALTER TABLE generation.assets
          AND kind IN ('image','video','thumbnail'))),
     ADD CONSTRAINT uq_asset_attempt_output UNIQUE (attempt_id, output_index)
 """)
-    op.execute("CREATE INDEX assets_owner_history_idx ON generation.assets(user_id, created_at DESC, id DESC)")
-    op.execute("CREATE INDEX subscriptions_user_history_idx ON subscriptions.user_subscriptions(user_id, created_at DESC, id DESC)")
+    op.execute(
+        "CREATE INDEX assets_owner_history_idx ON generation.assets(user_id, created_at DESC, id DESC)"
+    )
+    op.execute(
+        "CREATE INDEX subscriptions_user_history_idx ON subscriptions.user_subscriptions(user_id, created_at DESC, id DESC)"
+    )
 
 
 def downgrade() -> None:

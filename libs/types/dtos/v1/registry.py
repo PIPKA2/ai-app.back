@@ -3,9 +3,8 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
 
-from .manifest import ProviderManifest
 from ...schemas.base import Contract
-
+from .manifest import ProviderManifest
 
 AdapterVersion = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")]
 

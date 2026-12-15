@@ -1,15 +1,16 @@
 """Create billing schema (immutable DDL snapshot)."""
+
 from alembic import op
 
-revision = '0002'
-down_revision = '0001'
+revision = "0002"
+down_revision = "0001"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA billing')
-    op.execute('GRANT USAGE ON SCHEMA billing TO ai_core')
+    op.execute("CREATE SCHEMA billing")
+    op.execute("GRANT USAGE ON SCHEMA billing TO ai_core")
     op.execute("""
 CREATE TABLE billing.user_wallets (
     id UUID NOT NULL,
@@ -27,10 +28,10 @@ CREATE TABLE billing.user_wallets (
     CONSTRAINT fk_user_wallets_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
 )
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE billing.user_wallets TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.user_wallets TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: run only on a disposable DB or explicitly approved rollback.
-    op.drop_table('user_wallets', schema='billing')
+    op.drop_table("user_wallets", schema="billing")
     op.execute("DROP SCHEMA billing")

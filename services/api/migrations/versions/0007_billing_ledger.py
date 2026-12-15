@@ -1,4 +1,5 @@
 """Billing ledger (immutable DDL snapshot)."""
+
 from alembic import op
 
 revision = "0007"
@@ -8,7 +9,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("ALTER TABLE billing.user_wallets ADD CONSTRAINT uq_wallet_owner UNIQUE (id, user_id)")
+    op.execute(
+        "ALTER TABLE billing.user_wallets ADD CONSTRAINT uq_wallet_owner UNIQUE (id, user_id)"
+    )
     op.execute("""
 CREATE TABLE billing.wallet_holds (
     id uuid PRIMARY KEY,
@@ -44,7 +47,9 @@ CREATE TABLE billing.wallet_ledger (
     created_at timestamptz NOT NULL DEFAULT now()
 )
 """)
-    op.execute('CREATE INDEX wallet_ledger_history_idx ON billing.wallet_ledger (wallet_id, created_at DESC, id DESC)')
+    op.execute(
+        "CREATE INDEX wallet_ledger_history_idx ON billing.wallet_ledger (wallet_id, created_at DESC, id DESC)"
+    )
     op.execute("""
 CREATE TABLE billing.payment_orders (
     id uuid PRIMARY KEY,
@@ -62,15 +67,17 @@ CREATE TABLE billing.payment_orders (
     FOREIGN KEY (wallet_id, user_id) REFERENCES billing.user_wallets(id, user_id)
 )
 """)
-    op.execute("CREATE INDEX wallet_holds_wallet_idx ON billing.wallet_holds (wallet_id) WHERE status = 'held'")
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE billing.wallet_holds TO ai_core')
-    op.execute('GRANT SELECT, INSERT ON TABLE billing.wallet_ledger TO ai_core')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE billing.payment_orders TO ai_core')
+    op.execute(
+        "CREATE INDEX wallet_holds_wallet_idx ON billing.wallet_holds (wallet_id) WHERE status = 'held'"
+    )
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.wallet_holds TO ai_core")
+    op.execute("GRANT SELECT, INSERT ON TABLE billing.wallet_ledger TO ai_core")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.payment_orders TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: disposable DB or approved rollback only.
-    op.execute('DROP TABLE billing.payment_orders')
-    op.execute('DROP TABLE billing.wallet_ledger')
-    op.execute('DROP TABLE billing.wallet_holds')
-    op.execute('ALTER TABLE billing.user_wallets DROP CONSTRAINT uq_wallet_owner')
+    op.execute("DROP TABLE billing.payment_orders")
+    op.execute("DROP TABLE billing.wallet_ledger")
+    op.execute("DROP TABLE billing.wallet_holds")
+    op.execute("ALTER TABLE billing.user_wallets DROP CONSTRAINT uq_wallet_owner")

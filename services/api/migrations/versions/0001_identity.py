@@ -1,15 +1,16 @@
 """Create identity schema (immutable DDL snapshot)."""
+
 from alembic import op
 
-revision = '0001'
+revision = "0001"
 down_revision = None
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.execute('CREATE SCHEMA identity')
-    op.execute('GRANT USAGE ON SCHEMA identity TO ai_core')
+    op.execute("CREATE SCHEMA identity")
+    op.execute("GRANT USAGE ON SCHEMA identity TO ai_core")
     op.execute("""
 CREATE TABLE identity.user_accounts (
     id UUID NOT NULL,
@@ -26,8 +27,8 @@ CREATE TABLE identity.user_accounts (
     CONSTRAINT ck_user_accounts_role CHECK (role IN ('user','support','admin'))
 )
 """)
-    op.execute('CREATE UNIQUE INDEX user_email_unique ON identity.user_accounts (lower(email))')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_accounts TO ai_core')
+    op.execute("CREATE UNIQUE INDEX user_email_unique ON identity.user_accounts (lower(email))")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_accounts TO ai_core")
     op.execute("""
 CREATE TABLE identity.user_api_keys (
     id UUID NOT NULL,
@@ -44,8 +45,8 @@ CREATE TABLE identity.user_api_keys (
     CONSTRAINT uq_user_api_keys_key_hash UNIQUE (key_hash)
 )
 """)
-    op.execute('CREATE INDEX ix_user_api_keys_user_id ON identity.user_api_keys (user_id)')
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_api_keys TO ai_core')
+    op.execute("CREATE INDEX ix_user_api_keys_user_id ON identity.user_api_keys (user_id)")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_api_keys TO ai_core")
     op.execute("""
 CREATE TABLE identity.user_limits (
     user_id UUID NOT NULL,
@@ -60,7 +61,7 @@ CREATE TABLE identity.user_limits (
     CONSTRAINT fk_user_limits_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
 )
 """)
-    op.execute('GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_limits TO ai_core')
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_limits TO ai_core")
     op.execute("""
 CREATE TABLE identity.user_auth_events (
     id UUID NOT NULL,
@@ -72,14 +73,14 @@ CREATE TABLE identity.user_auth_events (
     CONSTRAINT fk_user_auth_events_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
 )
 """)
-    op.execute('CREATE INDEX ix_user_auth_events_user_id ON identity.user_auth_events (user_id)')
-    op.execute('GRANT SELECT, INSERT ON TABLE identity.user_auth_events TO ai_core')
+    op.execute("CREATE INDEX ix_user_auth_events_user_id ON identity.user_auth_events (user_id)")
+    op.execute("GRANT SELECT, INSERT ON TABLE identity.user_auth_events TO ai_core")
 
 
 def downgrade() -> None:
     # Destructive: run only on a disposable DB or explicitly approved rollback.
-    op.drop_table('user_auth_events', schema='identity')
-    op.drop_table('user_limits', schema='identity')
-    op.drop_table('user_api_keys', schema='identity')
-    op.drop_table('user_accounts', schema='identity')
+    op.drop_table("user_auth_events", schema="identity")
+    op.drop_table("user_limits", schema="identity")
+    op.drop_table("user_api_keys", schema="identity")
+    op.drop_table("user_accounts", schema="identity")
     op.execute("DROP SCHEMA identity")

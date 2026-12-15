@@ -16,9 +16,14 @@ class WorkerSupervisor:
     """Own acquisition loops and an optional command broker."""
 
     def __init__(
-        self, *, runtime: WorkerRuntime, polling: PollExecutor,
-        media: MediaExecutor, interval: float = 1.0,
-        error_interval: float = 5.0, broker: BrokerLifecycle | None = None,
+        self,
+        *,
+        runtime: WorkerRuntime,
+        polling: PollExecutor,
+        media: MediaExecutor,
+        interval: float = 1.0,
+        error_interval: float = 5.0,
+        broker: BrokerLifecycle | None = None,
     ) -> None:
         if not all(isfinite(value) and value > 0 for value in (interval, error_interval)):
             raise ValueError("Loop intervals must be finite and positive")

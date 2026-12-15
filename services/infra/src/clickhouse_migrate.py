@@ -1,4 +1,5 @@
 """Apply idempotent analytics DDL as an explicit deployment job."""
+
 import asyncio
 from os import environ
 from pathlib import Path
@@ -13,10 +14,14 @@ async def run() -> None:
     paths = sorted(root.glob("*.sql"))
     if not paths:
         raise RuntimeError("No ClickHouse migrations found")
-    async with ClickHouseConnection(options=ClickHouseOptions(
-        host=environ["CLICKHOUSE_HOST"], database="analytics",
-        username=environ["CLICKHOUSE_USER"], password=SecretStr(environ["CLICKHOUSE_PASSWORD"]),
-    )).open() as client:
+    async with ClickHouseConnection(
+        options=ClickHouseOptions(
+            host=environ["CLICKHOUSE_HOST"],
+            database="analytics",
+            username=environ["CLICKHOUSE_USER"],
+            password=SecretStr(environ["CLICKHOUSE_PASSWORD"]),
+        )
+    ).open() as client:
         for path in paths:
             await client.command(path.read_text().strip().removesuffix(";"))
             print(f"Applied {path.name}")

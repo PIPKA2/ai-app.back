@@ -1,17 +1,18 @@
 from typing import Any, TypeVar
 
-from pydantic import BaseModel, ValidationError
-
 from ai_errors.http import RequestError, ResponseError
 from ai_http.base import BaseHTTPClient
 from ai_types.enums import HTTPMethod
+from pydantic import BaseModel, ValidationError
 
 from .constants import MEDIA_CONTENT_TYPES, MEDIA_DOWNLOAD_TIMEOUT, MEDIA_MAX_BYTES
 from .errors import (
-    ProviderOutcomeUnknown, ProviderRateLimited, ProviderRejected,
-    ProviderUnauthorized, ProviderUnavailable,
+    ProviderOutcomeUnknown,
+    ProviderRateLimited,
+    ProviderRejected,
+    ProviderUnauthorized,
+    ProviderUnavailable,
 )
-
 
 ResponseType = TypeVar("ResponseType", bound=BaseModel)
 
@@ -21,8 +22,13 @@ class BaseProviderClient:
         self._http = http
 
     async def request(
-        self, *, method: HTTPMethod, path: str, response_type: type[ResponseType],
-        mutating: bool = False, **kwargs: Any,
+        self,
+        *,
+        method: HTTPMethod,
+        path: str,
+        response_type: type[ResponseType],
+        mutating: bool = False,
+        **kwargs: Any,
     ) -> ResponseType:
         try:
             response = await self._http.request(method, path, **kwargs)
@@ -42,11 +48,17 @@ class BaseProviderClient:
         except (ValidationError, ValueError):
             raise (ProviderOutcomeUnknown() if mutating else ProviderUnavailable()) from None
 
-    async def download_media(self, *, path: str, headers: dict[str, str],
-                             max_bytes: int = MEDIA_MAX_BYTES) -> tuple[bytes, str]:
+    async def download_media(
+        self, *, path: str, headers: dict[str, str], max_bytes: int = MEDIA_MAX_BYTES
+    ) -> tuple[bytes, str]:
         try:
-            return await self._http.download(path=path, headers=headers, max_bytes=max_bytes,
-                content_types=MEDIA_CONTENT_TYPES, timeout_seconds=MEDIA_DOWNLOAD_TIMEOUT)
+            return await self._http.download(
+                path=path,
+                headers=headers,
+                max_bytes=max_bytes,
+                content_types=MEDIA_CONTENT_TYPES,
+                timeout_seconds=MEDIA_DOWNLOAD_TIMEOUT,
+            )
         except RequestError:
             raise ProviderUnavailable() from None
         except ResponseError as exc:
