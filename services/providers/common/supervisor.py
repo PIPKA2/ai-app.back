@@ -34,8 +34,10 @@ class WorkerSupervisor:
         self._interval = interval
         self._error_interval = error_interval
 
-    async def _loop(self, name: str, operation: Callable[[], Awaitable[object]]) -> None:
-        while True:
+    async def _loop(
+        self, name: str, operation: Callable[[], Awaitable[object]], stop: asyncio.Event
+    ) -> None:
+        while not stop.is_set():
             self._runtime.require_ready()
             delay = self._interval
             try:
@@ -45,7 +47,10 @@ class WorkerSupervisor:
                 # directly or log potentially sensitive exception details.
                 logger.warning("Worker operation deferred: %s", name)
                 delay = self._error_interval
-            await asyncio.sleep(delay)
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=delay)
+            except TimeoutError:
+                pass
 
     async def run(self, *, stop: asyncio.Event) -> None:
         """Register, start transport, advertise readiness, then supervise work."""
@@ -70,8 +75,8 @@ class WorkerSupervisor:
     async def _supervise(self, stop: asyncio.Event) -> None:
         lost = asyncio.create_task(self._runtime.wait_lost())
         tasks = {
-            asyncio.create_task(self._loop("poll", self._polling.run_once)),
-            asyncio.create_task(self._loop("media", self._media.run_and_stage_once)),
+            asyncio.create_task(self._loop("poll", self._polling.run_once, stop)),
+            asyncio.create_task(self._loop("media", self._media.run_and_stage_once, stop)),
             lost,
             asyncio.create_task(stop.wait()),
         }
