@@ -1583,3 +1583,15 @@ PROVIDER_ESTIMATE_OUTBOX = text("""
     FROM recorded c JOIN generation.generation_attempts a ON a.id = c.attempt_id
     RETURNING id
 """)
+
+
+# Historical ledger rows use the same immutable event identity as the live publisher.
+LEGACY_LEDGER_REPLAY_PAGE = text("""
+    SELECT id, aggregate_id, event_type, exchange_name, routing_key, payload, created_at
+    FROM integration.legacy_ledger_analytics_events
+    WHERE created_at >= :start_at AND created_at < :end_at
+      AND (CAST(:after_at AS timestamptz) IS NULL
+           OR (created_at, id) > (CAST(:after_at AS timestamptz), CAST(:after_id AS uuid)))
+    ORDER BY created_at, id
+    LIMIT :limit
+""")

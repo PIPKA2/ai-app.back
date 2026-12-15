@@ -14,10 +14,14 @@ from ..services.analytics_replay import MAX_EVENTS, AnalyticsReplay
 from ..types.dataclasses.analytics_replay import ReplayResult
 
 
-async def run(*, start: datetime, end: datetime, limit: int, execute: bool) -> ReplayResult:
+async def run(
+    *, start: datetime, end: datetime, limit: int, execute: bool, legacy_ledger: bool = False
+) -> ReplayResult:
     config = ReplayConfig.from_env()
     async with PostgreSQLConnection(options=config.postgres).open() as engine:
-        repository = AnalyticsReplayRepository(sessions=PostgreSQLSessionFactory(engine=engine))
+        repository = AnalyticsReplayRepository(
+            sessions=PostgreSQLSessionFactory(engine=engine), legacy_ledger=legacy_ledger
+        )
         if not execute:
             return await AnalyticsReplay(repository=repository, publisher=None).run(
                 start=start, end=end, limit=limit
@@ -33,15 +37,22 @@ async def run(*, start: datetime, end: datetime, limit: int, execute: bool) -> R
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Replay only published analytics events")
+    parser = argparse.ArgumentParser(description="Replay committed analytics facts")
     parser.add_argument("--start", required=True, type=datetime.fromisoformat)
     parser.add_argument("--end", required=True, type=datetime.fromisoformat)
     parser.add_argument("--limit", type=int, default=MAX_EVENTS)
+    parser.add_argument("--source", choices=("published", "legacy-ledger"), default="published")
     parser.add_argument("--execute", action="store_true", help="Publish; default is dry-run")
     args = parser.parse_args()
     try:
         result = asyncio.run(
-            run(start=args.start, end=args.end, limit=args.limit, execute=args.execute)
+            run(
+                start=args.start,
+                end=args.end,
+                limit=args.limit,
+                execute=args.execute,
+                legacy_ledger=args.source == "legacy-ledger",
+            )
         )
     except Exception as error:
         raise SystemExit(

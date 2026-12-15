@@ -146,8 +146,8 @@ upgrading publishers. The older consumer does not understand billing events.
 Exact billing totals use FINAL, separate units and Int128 sums. Holds and
 releases move credits between available and reserved; captures reduce total
 credits. Captured credits are not monetary revenue. No historical ledger
-backfill is implicit: ledger rows predating this change do not have outbox
-events yet. Do not use partial history as a complete financial report.
+backfill is implicit: use the explicit legacy-ledger replay source below.
+Do not use partial history as a complete financial report.
 
 
 ## Provider cost and health facts
@@ -177,3 +177,22 @@ Historical estimates and health observations from before this change are
 not backfilled automatically. Real vendor charges, adjustments and FX
 conversion remain separate integrations; the DTO does not imply evidence
 of actual costs.
+
+
+## Historical ledger backfill
+
+Apply PostgreSQL migration 0025 and grant the dedicated replay login SELECT
+on integration.legacy_ledger_analytics_events. No SELECT on billing tables
+is needed. Use the same Compose command as historical replay, adding
+--source legacy-ledger and a closed date range; dry-run is still the default.
+After inspecting the count, add --execute. The view projects committed ledger
+rows without an outbox row of the same id. Rows with pending or published
+outbox events remain the responsibility of normal relay or published replay.
+This operation is read-only in PostgreSQL and sends exactly the same event
+id, timestamp and sanitized payload as the live ledger publisher, so replay
+does not double-count. It assumes the wallet unit is immutable (currently
+CREDIT); do not change wallet units in place. If rows were deleted under a
+retention policy they cannot be recovered. Reconcile the bounded interval
+against PostgreSQL before treating history as complete. The index creation
+in migration 0025 should be scheduled during a maintenance window for a
+large existing ledger.

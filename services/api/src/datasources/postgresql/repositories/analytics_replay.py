@@ -11,8 +11,13 @@ from .. import queries
 
 
 class AnalyticsReplayRepository:
-    def __init__(self, *, sessions: PostgreSQLSessionFactory) -> None:
+    def __init__(
+        self, *, sessions: PostgreSQLSessionFactory, legacy_ledger: bool = False
+    ) -> None:
         self._sessions = sessions
+        self._query = (
+            queries.LEGACY_LEDGER_REPLAY_PAGE if legacy_ledger else queries.ANALYTICS_REPLAY_PAGE
+        )
 
     async def page(
         self, *, start: datetime, end: datetime, after: ReplayCursor | None, limit: int
@@ -25,7 +30,7 @@ class AnalyticsReplayRepository:
                 rows = (
                     (
                         await session.execute(
-                            queries.ANALYTICS_REPLAY_PAGE,
+                            self._query,
                             {
                                 "start_at": start,
                                 "end_at": end,
