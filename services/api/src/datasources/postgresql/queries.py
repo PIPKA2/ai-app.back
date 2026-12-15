@@ -1305,7 +1305,9 @@ SETTLEMENT_INSERT_ASSET = text("""
 """)
 SETTLEMENT_FINISH_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = 'succeeded', finished_at = clock_timestamp(),
-        lease_expires_at = NULL, next_poll_at = NULL
+        lease_expires_at = NULL, next_poll_at = NULL,
+        worker_instance_id = NULL, worker_service_id = NULL, worker_auth_version = NULL,
+        poll_claimed_at = NULL, media_claimed_at = NULL
     WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
       AND status = 'uploading' RETURNING id
 """)
@@ -1335,7 +1337,8 @@ SETTLEMENT_LOCK_FAILED_ATTEMPT = text("""
 SETTLEMENT_FAIL_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = :terminal_status,
         finished_at = clock_timestamp(), lease_expires_at = NULL, next_poll_at = NULL,
-        poll_claimed_at = NULL
+        worker_instance_id = NULL, worker_service_id = NULL, worker_auth_version = NULL,
+        poll_claimed_at = NULL, media_claimed_at = NULL
     WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
       AND status = 'unknown' AND error_code = :error_code RETURNING id
 """)
