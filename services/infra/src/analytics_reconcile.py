@@ -59,7 +59,6 @@ PATTERNS = {
 }
 
 
-
 @dataclass(frozen=True, slots=True)
 class ReconciliationResult:
     expected: int
@@ -102,18 +101,34 @@ def fact_row(event: AnalyticsEvent, kind: FactKind) -> FactRow:
     prefix = (event.event_id, timestamp_micros(event.occurred_at))
     if kind == FactKind.GENERATION and isinstance(event, GenerationEvent):
         return (
-            *prefix, event.event_type, event.schema_version, event.generation_id,
-            event.attempt_id, event.model_id, event.operation or "", event.status,
+            *prefix,
+            event.event_type,
+            event.schema_version,
+            event.generation_id,
+            event.attempt_id,
+            event.model_id,
+            event.operation or "",
+            event.status,
             event.state_version,
         )
     if kind == FactKind.PROVIDER_COST and isinstance(event, ProviderCostEvent):
         return (
-            *prefix, event.provider_id, event.account_id, event.generation_id,
-            event.attempt_id, event.cost_kind, event.amount, event.unit,
+            *prefix,
+            event.provider_id,
+            event.account_id,
+            event.generation_id,
+            event.attempt_id,
+            event.cost_kind,
+            event.amount,
+            event.unit,
         )
     if kind == FactKind.PROVIDER_HEALTH and isinstance(event, ProviderHealthEvent):
         return (
-            *prefix, event.provider_id, event.account_id, event.available, event.balance,
+            *prefix,
+            event.provider_id,
+            event.account_id,
+            event.available,
+            event.balance,
             event.unit,
             timestamp_micros(event.cooldown_until) if event.cooldown_until else None,
         )
@@ -162,7 +177,7 @@ async def reconcile(
         raise ValueError("Invalid reconciliation range or limit")
     params = {"start": start.astimezone(UTC), "end": end.astimezone(UTC), "limit": limit + 1}
     source = LEDGER_RECONCILIATION_SOURCE
-    source_params = dict(params)
+    source_params: dict[str, object] = dict(params)
     if kind != FactKind.LEDGER:
         source = PUBLISHED_RECONCILIATION_SOURCE
         source_params["event_pattern"] = PATTERNS[kind]
@@ -181,7 +196,8 @@ async def reconcile(
                     {
                         **row["payload"],
                         "event_type": (
-                            "billing.ledger.recorded" if kind == FactKind.LEDGER
+                            "billing.ledger.recorded"
+                            if kind == FactKind.LEDGER
                             else row["event_type"]
                         ),
                         "occurred_at": row["created_at"],
@@ -196,9 +212,7 @@ async def reconcile(
             parameters=params,
             settings={"max_execution_time": 30, "max_memory_usage": 268435456, "readonly": 1},
         )
-        observed = [
-            (UUID(str(row[0])), *tuple(row[1:])) for row in result.result_rows
-        ]
+        observed = [(UUID(str(row[0])), *row[1:]) for row in result.result_rows]
     return compare(expected, observed, limit=limit)
 
 
