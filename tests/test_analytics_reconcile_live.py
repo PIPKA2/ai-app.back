@@ -1,10 +1,12 @@
 """Opt-in reconciliation over actual PostgreSQL and ClickHouse with scoped readers."""
 
+import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+import httpx
 import pytest
 from ai_api.datasources.clickhouse.repositories.analytics import AnalyticsRepository
 from ai_api.types.dtos.analytics import (
@@ -17,6 +19,7 @@ from ai_api.types.enums.analytics import ReportKind
 from ai_clickhouse.connection import ClickHouseConnection
 from ai_config.options import ClickHouseOptions, PostgreSQLOptions
 from ai_infra.analytics_ingest import AnalyticsWriter
+from ai_infra.analytics_metrics import ingestion_snapshot, outbox_snapshot, queue_snapshot
 from ai_infra.analytics_reconcile import FactKind, reconcile
 from ai_types.dtos.v1.analytics import (
     BillingEvent,
@@ -187,3 +190,67 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
             assert result.total == Decimal("0.00000001")
         elif kind == ReportKind.PROVIDER_HEALTH:
             assert result.balance is None and result.cooldown_until == at + timedelta(seconds=60)
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    os.getenv("TEST_ANALYTICS_RECONCILE_DISPOSABLE") != "1",
+    reason="isolated metrics stack not configured",
+)
+async def test_metrics_scoped_reads_on_real_infrastructure():
+    admin = pg("bootstrap_admin", "TEST_RECONCILE_PG_ADMIN_PASSWORD")
+    reader = pg("fixture_reconcile", "TEST_RECONCILE_PG_READER_PASSWORD")
+    target = ch("fixture_reconcile", "TEST_RECONCILE_CH_READER_PASSWORD")
+    now = datetime.now(UTC)
+    at = now - timedelta(minutes=2)
+    async with admin.open() as engine:
+        async with engine.begin() as conn:
+            for exchange, available, lease in (
+                ("generation.events.v1", at, None),
+                ("generation.events.v1", now + timedelta(hours=1), None),
+                ("generation.events.v1", at, now + timedelta(hours=1)),
+                ("generation.commands.v1", at, None),
+            ):
+                await conn.execute(
+                    text("""
+                        INSERT INTO integration.outbox
+                            (id,event_type,aggregate_id,exchange_name,routing_key,payload,
+                             created_at,available_at,lease_until,lease_token)
+                        VALUES (:id,'generation.created',:id,:exchange,'generation.created',
+                                '{}',:at,:available,:lease,:token)
+                    """),
+                    {
+                        "id": uuid4(), "exchange": exchange, "at": at,
+                        "available": available, "lease": lease,
+                        "token": uuid4() if lease else None,
+                    },
+                )
+    data = await outbox_snapshot(reader)
+    assert data["pending"] == 3
+    assert data["ready"] == data["leased"] == 1
+    assert datetime.fromisoformat(data["oldest_at"]) == at
+
+    observed = await ingestion_snapshot(target, now=now)
+    assert len(observed) == 4
+    assert next(row for row in observed if row["family"] == "generation")[
+        "latest_event_at"
+    ] is not None
+    async with httpx.AsyncClient(
+        base_url="http://127.0.0.1:15672",
+        auth=("fixture_monitor", os.environ["TEST_ANALYTICS_MONITOR_PASSWORD"]),
+        timeout=5,
+        trust_env=False,
+    ) as client:
+        # Management statistics are sampled asynchronously; absent fields are
+        # not treated as zero. Allow the disposable broker to publish a sample.
+        async with asyncio.timeout(30):
+            while True:
+                try:
+                    queues = await queue_snapshot(client, vhost="/")
+                    break
+                except ValueError:
+                    await asyncio.sleep(1)
+        assert all(
+            value["messages_ready"] == value["messages_unacknowledged"] == 0
+            for value in queues.values()
+        )

@@ -42,8 +42,9 @@ jobs:
           export TEST_ANALYTICS_PUBLISHER_PASSWORD=$(openssl rand -hex 32)
           export TEST_ANALYTICS_CONSUMER_PASSWORD=$(openssl rand -hex 32)
           worker_password=$(openssl rand -hex 32)
+          export TEST_ANALYTICS_MONITOR_PASSWORD=$(openssl rand -hex 32)
           for secret in "$TEST_ANALYTICS_ADMIN_PASSWORD" "$TEST_ANALYTICS_WRITER_PASSWORD" \
-            "$TEST_ANALYTICS_PUBLISHER_PASSWORD" "$TEST_ANALYTICS_CONSUMER_PASSWORD" "$worker_password"; do
+            "$TEST_ANALYTICS_PUBLISHER_PASSWORD" "$TEST_ANALYTICS_CONSUMER_PASSWORD" "$worker_password" "$TEST_ANALYTICS_MONITOR_PASSWORD"; do
             echo "::add-mask::$secret"
           done
           trap 'docker rm -f m3-ch m3-rabbit m3-pg >/dev/null 2>&1 || true' EXIT
@@ -74,6 +75,9 @@ jobs:
           docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_publisher "$TEST_ANALYTICS_PUBLISHER_PASSWORD"
           docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_worker "$worker_password"
           docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_analytics "$TEST_ANALYTICS_CONSUMER_PASSWORD"
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_monitor "$TEST_ANALYTICS_MONITOR_PASSWORD"
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl set_user_tags fixture_monitor management
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl set_permissions -p / fixture_monitor '(?!)' '(?!)' '(?!)'
           uv run --locked pytest -q tests/test_analytics_ingest.py tests/test_analytics_live.py
           export TEST_RECONCILE_PG_ADMIN_PASSWORD=$(openssl rand -hex 32)
           export TEST_RECONCILE_PG_READER_PASSWORD=$(openssl rand -hex 32)
@@ -105,7 +109,7 @@ jobs:
             -c "CREATE ROLE fixture_reconcile LOGIN PASSWORD '$TEST_RECONCILE_PG_READER_PASSWORD'" \
             -c "GRANT CONNECT ON DATABASE ai_app TO fixture_reconcile" \
             -c "GRANT USAGE ON SCHEMA integration TO fixture_reconcile" \
-            -c "GRANT SELECT ON integration.published_analytics_events, integration.legacy_ledger_analytics_events TO fixture_reconcile"
+            -c "GRANT SELECT ON integration.published_analytics_events, integration.legacy_ledger_analytics_events, integration.analytics_outbox_backlog TO fixture_reconcile"
           docker exec m3-ch clickhouse-client --user fixture_admin \
             --password "$TEST_ANALYTICS_ADMIN_PASSWORD" --query \
             "CREATE USER fixture_reconcile IDENTIFIED WITH sha256_password BY '$TEST_RECONCILE_CH_READER_PASSWORD'"

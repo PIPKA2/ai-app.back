@@ -135,3 +135,45 @@ WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
 ORDER BY event_id
 LIMIT {limit:UInt32}
 """
+
+
+OUTBOX_BACKLOG = """
+SELECT pending, ready, leased, oldest_at FROM integration.analytics_outbox_backlog
+"""
+
+# Recent occurrence window, not a complete history or a source watermark.
+# Replays deliberately contribute to observed delay; no claim of exactly once.
+INGESTION_OBSERVATIONS = """
+SELECT family, latest_event_us, latest_insert_us, max_delay_ms
+FROM (
+    SELECT 'generation' AS family, maxOrNull(toUnixTimestamp64Micro(occurred_at))
+        AS latest_event_us, maxOrNull(toUnixTimestamp64Micro(ingested_at))
+        AS latest_insert_us, maxOrNull(dateDiff('millisecond', occurred_at, ingested_at))
+        AS max_delay_ms
+    FROM analytics.domain_events
+    WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+      AND occurred_at < {end:DateTime64(6, 'UTC')}
+    UNION ALL
+    SELECT 'ledger', maxOrNull(toUnixTimestamp64Micro(occurred_at)),
+        maxOrNull(toUnixTimestamp64Micro(ingested_at)),
+        maxOrNull(dateDiff('millisecond', occurred_at, ingested_at))
+    FROM analytics.billing_events
+    WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+      AND occurred_at < {end:DateTime64(6, 'UTC')}
+    UNION ALL
+    SELECT 'provider-cost', maxOrNull(toUnixTimestamp64Micro(occurred_at)),
+        maxOrNull(toUnixTimestamp64Micro(ingested_at)),
+        maxOrNull(dateDiff('millisecond', occurred_at, ingested_at))
+    FROM analytics.provider_cost_events
+    WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+      AND occurred_at < {end:DateTime64(6, 'UTC')}
+    UNION ALL
+    SELECT 'provider-health', maxOrNull(toUnixTimestamp64Micro(occurred_at)),
+        maxOrNull(toUnixTimestamp64Micro(ingested_at)),
+        maxOrNull(dateDiff('millisecond', occurred_at, ingested_at))
+    FROM analytics.provider_health_events
+    WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+      AND occurred_at < {end:DateTime64(6, 'UTC')}
+)
+ORDER BY family
+"""

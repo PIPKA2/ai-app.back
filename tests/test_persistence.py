@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_migrations_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    assert ScriptDirectory.from_config(config).get_current_head() == "0025"
+    assert ScriptDirectory.from_config(config).get_current_head() == "0026"
     command.upgrade(config, "head", sql=True)
     sql = buffer.getvalue()
     assert "CREATE TABLE identity.user_accounts" in sql
@@ -77,12 +77,13 @@ def test_migrations_offline() -> None:
     assert "generation_media_due_idx" in sql
     assert "CREATE VIEW integration.published_analytics_events" in sql
     assert "CREATE VIEW integration.legacy_ledger_analytics_events" in sql
+    assert "CREATE VIEW integration.analytics_outbox_backlog" in sql
 
 
 def test_migrations_downgrade_offline() -> None:
     buffer = StringIO()
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
-    command.downgrade(config, "0025:base", sql=True)
+    command.downgrade(config, "0026:base", sql=True)
     sql = buffer.getvalue()
     assert sql.index("DROP TABLE billing.wallet_holds") < sql.index(
         "DROP TABLE generation.generations"
