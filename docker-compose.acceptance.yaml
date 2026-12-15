@@ -1,5 +1,13 @@
 # Local disposable acceptance only; no public or production endpoints.
 services:
+  rabbitmq:
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '+S 2:2 +A 4'
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
   minio:
     image: ${MOCK_MINIO_IMAGE:?trusted MinIO server image required}
   minio-provision:

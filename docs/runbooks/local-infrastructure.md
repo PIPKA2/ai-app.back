@@ -1,10 +1,10 @@
 # Local infrastructure (stage 01)
 
 Requirements: Docker Compose v2, uv, Python 3.12 and registry access. The
-following steps require a real lockfile; this snapshot does not contain one.
+repository includes a runner-generated dependency lockfile.
 
-1. `uv python install 3.12`, `uv lock --python 3.12`, `uv sync --locked --all-packages`.
-   Review and commit the generated `uv.lock`; never fabricate it.
+1. `uv python install 3.12`, `uv lock --check`, `uv sync --locked --all-packages`.
+   Regenerate and review uv.lock only when dependencies change.
 2. Have an authorized local launcher inject eight independent bootstrap secrets
    into the environment of the command process: `POSTGRES_BOOTSTRAP_PASSWORD`,
    `POSTGRES_CORE_PASSWORD`, `POSTGRES_MIGRATION_PASSWORD`,
@@ -19,7 +19,7 @@ following steps require a real lockfile; this snapshot does not contain one.
    `generation-network` if absent, and starts the six infrastructure containers.
    Wait for their startup health or inspect status without printing rendered
    Compose configuration (which can contain secrets).
-4. `make migrate` applies the first two revisions using the migration role.
+4. `make migrate` applies all revisions through head using the migration role.
    Then `make api-up`, then `curl -fsS http://127.0.0.1:8000/health/live` and
    `curl -fsS http://127.0.0.1:8000/health/ready`. Control is private (port 8001).
 5. `make infra-smoke` after all infrastructure is started. It exits nonzero if

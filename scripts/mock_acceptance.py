@@ -85,6 +85,7 @@ def configuration(project, directory):
         MOCK_TLS_DIR=directory, E2E_STORAGE_CA_FILE=str(Path(directory) / "ca.crt"),
         E2E_GATEWAY_URL="http://127.0.0.1:8000", E2E_STORAGE_ORIGIN="https://127.0.0.1:9443",
         E2E_ADMIN_EMAIL=f"{project}@example.com", E2E_ADMIN_PASSWORD=secrets.token_urlsafe(32),
+        E2E_MOCK_RESTART_WORKER="1",
         RABBITMQ_PROVIDER="mock", RUNTIME_RABBITMQ_USER="mock-publisher",
         PROVIDER_RABBITMQ_USER="mock-worker", RUNTIME_RABBITMQ_PASSWORD=secrets.token_urlsafe(32),
         PROVIDER_RABBITMQ_PASSWORD=secrets.token_urlsafe(32),
@@ -125,6 +126,7 @@ def run():
             command(["docker", "network", "create", env["GENERATION_NETWORK_NAME"]], env)
             network_created = True
             stage = "infrastructure startup"
+            print(stage, flush=True)
             command(COMPOSE + ["up", "-d", "--wait", "--wait-timeout", "120",
                                "postgres", "redis-auth", "redis-runtime", "rabbitmq", "clickhouse", "minio"], env)
             for name in ("migrate", "minio-provision", "storage-init", "rabbitmq-provision"):
@@ -132,13 +134,16 @@ def run():
                 print(f"Running {name}", flush=True)
                 command(COMPOSE + ["run", "--rm", "--build", name], env)
             stage = "API and HTTPS startup"
+            print(stage, flush=True)
             command(COMPOSE + ["up", "-d", "--build", "--wait", "--wait-timeout", "120",
                                "api", "control", "storage-https"], env)
             stage = "disposable administrator"
             prepare_admin(env)
             stage = "catalog and worker bootstrap"
+            print(stage, flush=True)
             command([sys.executable, "scripts/bootstrap_mock.py"], env, timeout=900)
             stage = "end-to-end acceptance"
+            print(stage, flush=True)
             subprocess.run([sys.executable, "scripts/e2e_mock.py"], cwd=ROOT, env=env,
                            check=True, timeout=900)
             stage = "disposable cleanup"
@@ -150,6 +155,10 @@ def run():
             # before deleting the temporary local TLS directory.
             if network_created:
                 try:
+                    subprocess.run(["docker", "ps", "-a", "--filter",
+                                    f"label=com.docker.compose.project={project}",
+                                    "--format", "{{.Names}} {{.Status}}"],
+                                   env=env, timeout=15, check=False)
                     command(COMPOSE + ["stop", "storage-https"], env, timeout=30)
                 except Exception:
                     pass
