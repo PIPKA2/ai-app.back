@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -107,3 +108,17 @@ class ImportRowResponse(BModel):
 class ImportAccountsResponse(BModel):
     dry_run: bool
     items: tuple[ImportRowResponse, ...]
+
+
+class CredentialMetadataResponse(BModel):
+    id: UUID
+    version: int
+    auth_type: str
+    status: str
+    created_at: datetime
+    expires_at: datetime | None
+
+
+class CredentialMetadataPage(BModel):
+    items: tuple[CredentialMetadataResponse, ...]
+    next_before: int | None

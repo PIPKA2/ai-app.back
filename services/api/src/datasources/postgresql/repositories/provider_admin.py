@@ -19,7 +19,7 @@ from ....errors.provider_accounts import (
 )
 from ....types.dataclasses.authenticated_user import AuthenticatedUser
 from ....types.dataclasses.credentials import EncryptedCredential
-from ....types.dataclasses.providers import ProviderAccountSnapshot
+from ....types.dataclasses.providers import CredentialMetadata, ProviderAccountSnapshot
 from ....types.enums.providers import ProviderAccountStatus
 from .. import queries
 from ..models.providers import ProviderAccountModel
@@ -163,6 +163,61 @@ class ProviderAdminRepository:
                 {"provider_id": provider_id, "labels": list(labels)},
             )
             return frozenset(result.scalars().all())
+
+    async def credentials(
+        self, *, actor: AuthenticatedUser, account_id: UUID, before: int | None, limit: int
+    ) -> tuple[CredentialMetadata, ...]:
+        async with self._transaction(actor) as session:
+            await self._lock_account(session, account_id)
+            result = await session.execute(
+                queries.PROVIDER_CREDENTIAL_METADATA,
+                {"account_id": account_id, "before": before, "limit": limit},
+            )
+            return tuple(CredentialMetadata(**dict(row)) for row in result.mappings().all())
+
+    async def revoke(
+        self, *, actor: AuthenticatedUser, account_id: UUID, credential_id: UUID
+    ) -> None:
+        async with self._transaction(actor) as session:
+            account = await self._lock_account(session, account_id)
+            params = {"account_id": account_id, "credential_id": credential_id}
+            target = (
+                await session.execute(queries.LOCK_PROVIDER_CREDENTIAL_VERSION, params)
+            ).mappings().one_or_none()
+            if target is None:
+                raise ProviderAccountNotFound()
+            if target["status"] == "revoked":
+                return
+            # A revocation is irreversible and must not strand a held remote job.
+            if account.status != ProviderAccountStatus.DISABLED or account.active_tasks != 0:
+                raise ProviderAccountConflict()
+            held = (
+                await session.execute(queries.PROVIDER_HELD_RESERVATIONS, params)
+            ).scalar_one()
+            if held:
+                raise ProviderAccountConflict()
+            if (
+                await session.execute(queries.REVOKE_PROVIDER_CREDENTIAL, params)
+            ).scalar_one_or_none() != credential_id:
+                raise ProviderAccountConflict()
+            if target["auth_type"] in ("password", "client_credentials"):
+                await session.execute(
+                    queries.ENQUEUE_EXACT_SESSION_REVOCATION,
+                    {
+                        "provider_id": account.provider_id,
+                        "account_id": account_id,
+                        "version": target["version"],
+                    },
+                )
+            await session.execute(
+                queries.AUDIT_PROVIDER_CREDENTIAL_REVOKE,
+                {
+                    "id": uuid4(),
+                    "actor": str(actor.user.id),
+                    "credential": str(credential_id),
+                    "metadata": {"account_id": str(account_id), "version": target["version"]},
+                },
+            )
 
     async def next_version(self, *, actor: AuthenticatedUser, account_id: UUID) -> int:
         async with self._transaction(actor) as session:

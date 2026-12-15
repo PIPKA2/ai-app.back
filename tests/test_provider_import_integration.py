@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from ai_api.datasources.postgresql.repositories.provider_admin import ProviderAdminRepository
+from ai_api.errors.provider_accounts import ProviderAccountConflict
 from ai_api.services.credentials import CredentialCipher, LocalKeyEncryptionProvider
 from ai_api.services.provider_admin import ProviderAdminService
 from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
@@ -83,10 +84,19 @@ async def test_import_and_disable_one_hundred_accounts():
         assert len(accounts) == 100
         assert {row.id for row in accounts} == {row.account_id for row in applied}
         assert all(row.status == "pending" for row in accounts)
+        selected = accounts[0].id
+        metadata = await service.credentials(actor=actor, account_id=selected, before=None, limit=10)
+        assert len(metadata) == 1 and metadata[0].status == "active"
+        with pytest.raises(ProviderAccountConflict):
+            await service.revoke(actor=actor, account_id=selected, credential_id=metadata[0].id)
         for account in accounts:
             await service.set_status(
                 actor=actor, account_id=account.id, status=ProviderAccountStatus.DISABLED
             )
+        await service.revoke(actor=actor, account_id=selected, credential_id=metadata[0].id)
+        await service.revoke(actor=actor, account_id=selected, credential_id=metadata[0].id)
+        revoked = await service.credentials(actor=actor, account_id=selected, before=None, limit=10)
+        assert revoked[0].status == "revoked"
         async with engine.connect() as conn:
             counts = (await conn.execute(text("""
                 SELECT count(*), count(*) FILTER (WHERE status='disabled')
@@ -103,11 +113,13 @@ async def test_import_and_disable_one_hundred_accounts():
             audit = (await conn.execute(text("""
                 SELECT action, count(*) FROM security.audit_log
                 WHERE actor_id=:actor AND action IN (
-                    'provider_account.create', 'provider_account.disabled'
+                    'provider_account.create', 'provider_account.disabled',
+                    'provider_credential.revoke'
                 ) GROUP BY action
             """), {"actor": str(user)})).all()
             assert dict(audit) == {
-                "provider_account.create": 100, "provider_account.disabled": 100
+                "provider_account.create": 100, "provider_account.disabled": 100,
+                "provider_credential.revoke": 1
             }
     finally:
         await core.dispose()

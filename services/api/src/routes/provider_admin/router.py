@@ -10,6 +10,8 @@ from .dto import (
     AccountsResponse,
     AccountStatusRequest,
     CreateAccountRequest,
+    CredentialMetadataPage,
+    CredentialMetadataResponse,
     CredentialRequest,
     CredentialVersionResponse,
     ImportAccountsRequest,
@@ -121,4 +123,39 @@ async def set_model_access(
         provider_model_id=provider_model_id,
         enabled=body.enabled,
     )
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/provider-accounts/{account_id}/credentials")
+async def credentials(
+    account_id: UUID,
+    actor: AdminDep,
+    service: ProviderAdminDep,
+    response: Response,
+    before: Annotated[int | None, Query(ge=1)] = None,
+    limit: Annotated[int, Query(ge=1, le=PROVIDER_ACCOUNT_MAX_PAGE_SIZE)] = 50,
+) -> CredentialMetadataPage:
+    values = await service.credentials(actor=actor, account_id=account_id, before=before, limit=limit)
+    response.headers["Cache-Control"] = "no-store"
+    return CredentialMetadataPage(
+        items=tuple(
+            CredentialMetadataResponse(
+                id=item.id, version=item.version, auth_type=item.auth_type,
+                status=item.status, created_at=item.created_at, expires_at=item.expires_at,
+            )
+            for item in values
+        ),
+        next_before=values[-1].version if len(values) == limit else None,
+    )
+
+
+@router.post(
+    "/provider-accounts/{account_id}/credentials/{credential_id}/revoke",
+    status_code=204,
+    response_class=Response,
+)
+async def revoke(
+    account_id: UUID, credential_id: UUID, actor: AdminDep, service: ProviderAdminDep
+) -> Response:
+    await service.revoke(actor=actor, account_id=account_id, credential_id=credential_id)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})

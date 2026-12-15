@@ -1651,3 +1651,41 @@ SUPPORT_PROVIDERS = text("""
            (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
     ORDER BY created_at DESC, id DESC LIMIT :limit
 """)
+
+
+PROVIDER_CREDENTIAL_METADATA = text("""
+    SELECT id, version, auth_type, status, created_at, expires_at
+    FROM security.provider_credentials
+    WHERE account_id = :account_id AND purpose = 'generation'
+      AND (CAST(:before AS integer) IS NULL OR version < :before)
+    ORDER BY version DESC LIMIT :limit
+""")
+LOCK_PROVIDER_CREDENTIAL_VERSION = text("""
+    SELECT version, status, auth_type FROM security.provider_credentials
+    WHERE id = :credential_id AND account_id = :account_id AND purpose = 'generation'
+    FOR UPDATE
+""")
+PROVIDER_HELD_RESERVATIONS = text("""
+    SELECT EXISTS (
+        SELECT 1 FROM generation.account_reservations
+        WHERE account_id = :account_id AND status = 'held'
+    )
+""")
+REVOKE_PROVIDER_CREDENTIAL = text("""
+    UPDATE security.provider_credentials SET status = 'revoked'
+    WHERE id = :credential_id AND account_id = :account_id
+      AND purpose = 'generation' AND status <> 'revoked'
+    RETURNING id
+""")
+ENQUEUE_EXACT_SESSION_REVOCATION = text("""
+    INSERT INTO security.provider_session_revocations
+        (provider_id, account_id, credential_version)
+    VALUES (:provider_id, :account_id, :version)
+    ON CONFLICT (provider_id, account_id, credential_version) DO NOTHING
+""")
+AUDIT_PROVIDER_CREDENTIAL_REVOKE = text("""
+    INSERT INTO security.audit_log
+        (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+    VALUES (:id, 'user', :actor, 'provider_credential.revoke', 'provider_credential',
+        :credential, :metadata)
+""").bindparams(bindparam("metadata", type_=JSONB))

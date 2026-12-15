@@ -3,7 +3,7 @@ from uuid import UUID
 
 from ..dataclasses.authenticated_user import AuthenticatedUser
 from ..dataclasses.credentials import EncryptedCredential
-from ..dataclasses.providers import ProviderAccountSnapshot
+from ..dataclasses.providers import CredentialMetadata, ProviderAccountSnapshot
 from ..enums.providers import ProviderAccountStatus
 
 
@@ -25,6 +25,14 @@ class ProviderAdminRepositoryProtocol(Protocol):
     async def existing_labels(
         self, *, actor: AuthenticatedUser, provider: str, labels: tuple[str, ...]
     ) -> frozenset[str]: ...
+
+    async def credentials(
+        self, *, actor: AuthenticatedUser, account_id: UUID, before: int | None, limit: int
+    ) -> tuple[CredentialMetadata, ...]: ...
+
+    async def revoke(
+        self, *, actor: AuthenticatedUser, account_id: UUID, credential_id: UUID
+    ) -> None: ...
 
     async def next_version(self, *, actor: AuthenticatedUser, account_id: UUID) -> int: ...
 

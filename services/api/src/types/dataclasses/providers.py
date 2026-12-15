@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -33,3 +34,13 @@ class ProviderImportResult:
     index: int
     status: Literal["valid", "created", "invalid", "conflict", "unavailable"]
     account_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CredentialMetadata:
+    id: UUID
+    version: int
+    auth_type: str
+    status: str
+    created_at: datetime
+    expires_at: datetime | None

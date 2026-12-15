@@ -17,6 +17,7 @@ from ..errors.provider_accounts import (
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 from ..types.dataclasses.credentials import CredentialScope, EncryptedCredential, ProviderSecrets
 from ..types.dataclasses.providers import (
+    CredentialMetadata,
     ProviderAccountSnapshot,
     ProviderImportItem,
     ProviderImportResult,
@@ -155,6 +156,22 @@ class ProviderAdminService:
         return await self._accounts.list_accounts(
             actor=actor, provider=provider, after=after, limit=limit
         )
+
+    async def credentials(
+        self, *, actor: AuthenticatedUser, account_id: UUID, before: int | None, limit: int
+    ) -> tuple[CredentialMetadata, ...]:
+        self._require_admin(actor)
+        if not 1 <= limit <= PROVIDER_ACCOUNT_MAX_PAGE_SIZE or (before is not None and before < 1):
+            raise InvalidProviderAccount()
+        return await self._accounts.credentials(
+            actor=actor, account_id=account_id, before=before, limit=limit
+        )
+
+    async def revoke(
+        self, *, actor: AuthenticatedUser, account_id: UUID, credential_id: UUID
+    ) -> None:
+        self._require_admin(actor)
+        await self._accounts.revoke(actor=actor, account_id=account_id, credential_id=credential_id)
 
     async def rotate(
         self,
