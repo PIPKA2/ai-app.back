@@ -1750,3 +1750,26 @@ AUDIT_MANUAL_RECONCILIATION = text("""
     VALUES (:id, 'user', :actor, 'attempt.resume_polling', 'generation_attempt',
         :attempt, :metadata)
 """).bindparams(bindparam("metadata", type_=JSONB))
+
+
+# Typed snapshot of the terminal transaction. Capture/release is performed
+# by WalletService in the same UoW; a failed settlement rolls this outbox back.
+SETTLEMENT_TERMINAL_FACTS = text("""
+    SELECT g.user_id AS user_ref, g.model_id, a.provider_id, a.account_id, g.operation,
+        g.quoted_price AS quoted_credits,
+        CASE WHEN g.status = 'completed' THEN g.quoted_price ELSE 0 END AS captured_credits,
+        CASE WHEN a.created_at >= g.created_at THEN
+            floor(extract(epoch FROM (a.created_at - g.created_at)) * 1000)::bigint
+        END AS queue_latency_ms,
+        CASE WHEN g.finished_at >= g.created_at THEN
+            floor(extract(epoch FROM (g.finished_at - g.created_at)) * 1000)::bigint
+        END AS duration_ms,
+        CASE WHEN a.finished_at >= a.created_at THEN
+            floor(extract(epoch FROM (a.finished_at - a.created_at)) * 1000)::bigint
+        END AS attempt_duration_ms,
+        g.error_code
+    FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    WHERE g.id = :generation_id AND a.id = :attempt_id
+      AND g.status IN ('completed', 'failed', 'cancelled')
+""")

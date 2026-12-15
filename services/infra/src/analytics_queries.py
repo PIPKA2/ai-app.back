@@ -107,7 +107,9 @@ LIMIT :limit
 GENERATION_RECONCILIATION_TARGET = """
 SELECT DISTINCT event_id, toUnixTimestamp64Micro(occurred_at),
        event_type, schema_version, generation_id, attempt_id, model_id,
-       operation, status, state_version
+       operation, status, state_version, terminal_user_ref, terminal_model_id,
+       terminal_provider_id, terminal_account_id, terminal_operation, quoted_credits,
+       captured_credits, queue_latency_ms, duration_ms, attempt_duration_ms, terminal_error_code
 FROM analytics.domain_events
 WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
   AND occurred_at < {end:DateTime64(6, 'UTC')}

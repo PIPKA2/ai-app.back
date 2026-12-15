@@ -100,6 +100,7 @@ def fact_row(event: AnalyticsEvent, kind: FactKind) -> FactRow:
         return ledger_row(event)
     prefix = (event.event_id, timestamp_micros(event.occurred_at))
     if kind == FactKind.GENERATION and isinstance(event, GenerationEvent):
+        terminal = event.terminal
         return (
             *prefix,
             event.event_type,
@@ -110,6 +111,17 @@ def fact_row(event: AnalyticsEvent, kind: FactKind) -> FactRow:
             event.operation or "",
             event.status,
             event.state_version,
+            terminal.user_ref if terminal else None,
+            terminal.model_id if terminal else None,
+            terminal.provider_id if terminal else None,
+            terminal.account_id if terminal else None,
+            terminal.operation if terminal else None,
+            terminal.quoted_credits if terminal else None,
+            terminal.captured_credits if terminal else None,
+            terminal.queue_latency_ms if terminal else None,
+            terminal.duration_ms if terminal else None,
+            terminal.attempt_duration_ms if terminal else None,
+            terminal.error_code if terminal else None,
         )
     if kind == FactKind.PROVIDER_COST and isinstance(event, ProviderCostEvent):
         return (

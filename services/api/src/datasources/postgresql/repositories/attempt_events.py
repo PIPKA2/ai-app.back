@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from uuid import uuid4
 
+from ai_types.dtos.v1.analytics import TerminalGenerationFacts
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....config.constants import OUTBOX_EVENT_EXCHANGE
@@ -14,16 +15,19 @@ async def append_attempt_event(
     version: int,
     event_type: str,
     status: str,
+    terminal: TerminalGenerationFacts | None = None,
 ) -> None:
     event_id = uuid4()
-    event = {
+    event: dict[str, object] = {
         "event_id": str(event_id),
-        "schema_version": 1,
+        "schema_version": 2 if terminal is not None else 1,
         "generation_id": str(params["generation_id"]),
         "attempt_id": str(params["attempt_id"]),
         "state_version": version,
         "status": status,
     }
+    if terminal is not None:
+        event["terminal"] = terminal.model_dump(mode="json", exclude_none=True)
     data = {
         **params,
         "id": event_id,

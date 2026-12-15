@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from ai_storage.keys import MediaFormat, output_key
+from ai_types.dtos.v1.analytics import TerminalGenerationFacts
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
@@ -24,6 +25,15 @@ class PostgreSQLSettlement:
     async def _require(self, statement: TextClause, params: dict[str, object]) -> None:
         if (await self._session.execute(statement, params)).scalar_one_or_none() is None:
             raise BillingConflict()
+
+    async def _terminal_facts(self, params: dict[str, object]) -> TerminalGenerationFacts:
+        row = (
+            (await self._session.execute(queries.SETTLEMENT_TERMINAL_FACTS, params))
+            .mappings().one_or_none()
+        )
+        if row is None:
+            raise BillingConflict()
+        return TerminalGenerationFacts.model_validate(dict(row))
 
     async def complete(self, *, candidate: SettlementCandidate) -> bool:
         # Caller must already hold the wallet lock (wallet -> generation -> attempt -> account).
@@ -99,6 +109,7 @@ class PostgreSQLSettlement:
             version=version,
             event_type="generation.completed",
             status="completed",
+            terminal=await self._terminal_facts(params),
         )
         return True
 
@@ -150,5 +161,6 @@ class PostgreSQLSettlement:
             version=version,
             event_type=f"generation.{terminal.value}",
             status=terminal.value,
+            terminal=await self._terminal_facts(params),
         )
         return True

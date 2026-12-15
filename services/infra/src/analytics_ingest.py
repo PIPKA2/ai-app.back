@@ -40,6 +40,17 @@ COLUMNS = (
     "operation",
     "status",
     "state_version",
+    "terminal_user_ref",
+    "terminal_model_id",
+    "terminal_provider_id",
+    "terminal_account_id",
+    "terminal_operation",
+    "quoted_credits",
+    "captured_credits",
+    "queue_latency_ms",
+    "duration_ms",
+    "attempt_duration_ms",
+    "terminal_error_code",
 )
 BILLING_TABLE = "analytics.billing_events"
 BILLING_COLUMNS = (
@@ -147,6 +158,7 @@ def decode(message: "AbstractIncomingMessage") -> AnalyticsEvent:
 
 
 def row(event: GenerationEvent) -> list[object]:
+    terminal = event.terminal
     return [
         event.event_id,
         event.event_type,
@@ -158,6 +170,17 @@ def row(event: GenerationEvent) -> list[object]:
         event.operation or "",
         event.status,
         event.state_version,
+        terminal.user_ref if terminal else None,
+        terminal.model_id if terminal else None,
+        terminal.provider_id if terminal else None,
+        terminal.account_id if terminal else None,
+        terminal.operation if terminal else None,
+        terminal.quoted_credits if terminal else None,
+        terminal.captured_credits if terminal else None,
+        terminal.queue_latency_ms if terminal else None,
+        terminal.duration_ms if terminal else None,
+        terminal.attempt_duration_ms if terminal else None,
+        terminal.error_code if terminal else None,
     ]
 
 

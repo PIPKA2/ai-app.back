@@ -8,10 +8,24 @@ from ai_types.schemas.base import Contract
 from pydantic import AwareDatetime, BeforeValidator, Field, PlainSerializer, model_validator
 
 
+class TerminalGenerationFacts(Contract):
+    user_ref: UUID
+    model_id: UUID
+    provider_id: UUID
+    account_id: UUID
+    operation: OperationName
+    quoted_credits: int = Field(ge=0, le=2**63 - 1, strict=True)
+    captured_credits: int = Field(ge=0, le=2**63 - 1, strict=True)
+    queue_latency_ms: int | None = Field(default=None, ge=0, le=2**63 - 1, strict=True)
+    duration_ms: int | None = Field(default=None, ge=0, le=2**63 - 1, strict=True)
+    attempt_duration_ms: int | None = Field(default=None, ge=0, le=2**63 - 1, strict=True)
+    error_code: Literal["UPSTREAM_FAILED", "UPSTREAM_CANCELLED"] | None = None
+
+
 class GenerationEvent(Contract):
     """Sanitized immutable projection of a committed generation transition."""
 
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
     event_id: UUID
     occurred_at: AwareDatetime
     event_type: Literal[
@@ -41,9 +55,22 @@ class GenerationEvent(Contract):
         "cancelled",
     ]
     state_version: int = Field(ge=0, le=2**63 - 1, strict=True)
+    terminal: TerminalGenerationFacts | None = None
 
     @model_validator(mode="after")
     def validate_transition(self) -> Self:
+        if self.schema_version == 2:
+            terminal = self.terminal
+            if terminal is None or self.status not in ("completed", "failed", "cancelled"):
+                raise ValueError("Version 2 requires terminal facts")
+            expected = terminal.quoted_credits if self.status == "completed" else 0
+            code = {
+                "completed": None, "failed": "UPSTREAM_FAILED", "cancelled": "UPSTREAM_CANCELLED",
+            }[self.status]
+            if terminal.captured_credits != expected or terminal.error_code != code:
+                raise ValueError("Inconsistent terminal facts")
+        elif self.terminal is not None:
+            raise ValueError("Terminal facts require schema version 2")
         if self.event_type == "generation.created":
             if (
                 self.status != "queued"

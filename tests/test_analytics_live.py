@@ -36,6 +36,7 @@ from ai_types.dtos.v1.analytics import (
     GenerationEvent,
     ProviderCostEvent,
     ProviderHealthEvent,
+    TerminalGenerationFacts,
 )
 from pydantic import SecretStr
 
@@ -91,7 +92,7 @@ async def test_live_analytics_dedup_and_quarantine():
         await apply(client, migrations)
         assert (await client.query("SELECT count() FROM analytics.schema_migrations")).result_rows[
             0
-        ][0] == 6
+        ][0] == 7
         await client.command("SYSTEM STOP MERGES analytics.domain_events")
         await client.command("SYSTEM STOP MERGES analytics.billing_events")
         await client.command("SYSTEM STOP MERGES analytics.provider_cost_events")
@@ -104,7 +105,7 @@ async def test_live_analytics_dedup_and_quarantine():
     try:
         now = datetime.now(UTC)
         event = GenerationEvent(
-            schema_version=1,
+            schema_version=2,
             event_id=uuid4(),
             generation_id=uuid4(),
             attempt_id=uuid4(),
@@ -112,6 +113,11 @@ async def test_live_analytics_dedup_and_quarantine():
             occurred_at=now,
             status="completed",
             state_version=5,
+            terminal=TerminalGenerationFacts(
+                user_ref=uuid4(), model_id=uuid4(), provider_id=uuid4(), account_id=uuid4(),
+                operation="text-to-image", quoted_credits=30, captured_credits=30,
+                queue_latency_ms=10, duration_ms=1500, attempt_duration_ms=1490,
+            ),
         )
         ledger = BillingEvent(
             schema_version=1,

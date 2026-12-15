@@ -258,3 +258,31 @@ def test_health_event_never_promotes_stale_balance(delivery, provider_payload):
         delivery.body = json.dumps({**payload, **mutation}).encode()
         with pytest.raises(ValueError):
             decode(delivery)
+
+
+def test_version_two_terminal_facts_are_typed_and_sanitized(delivery):
+    payload = json.loads(delivery.body)
+    payload.update(
+        schema_version=2, event_type="generation.completed", status="completed",
+        state_version=5, attempt_id=str(uuid4()),
+    )
+    payload.pop("model_id", None)
+    payload.pop("operation", None)
+    payload["terminal"] = {
+        "user_ref": str(uuid4()), "model_id": str(uuid4()),
+        "provider_id": str(uuid4()), "account_id": str(uuid4()),
+        "operation": "text-to-video", "quoted_credits": 30, "captured_credits": 30,
+        "queue_latency_ms": 50, "duration_ms": 1500, "attempt_duration_ms": 1450,
+    }
+    delivery.routing_key = payload["event_type"]
+    delivery.body = json.dumps(payload).encode()
+    event = decode(delivery)
+    assert row(event)[15:20] == [30, 30, 50, 1500, 1450]
+    for mutation in ({"captured_credits": 31}, {"prompt": "private"}, {"duration_ms": -1}):
+        bad = {**payload, "terminal": {**payload["terminal"], **mutation}}
+        delivery.body = json.dumps(bad).encode()
+        with pytest.raises(ValueError):
+            decode(delivery)
+    delivery.body = json.dumps({**payload, "schema_version": 1}).encode()
+    with pytest.raises(ValueError):
+        decode(delivery)
