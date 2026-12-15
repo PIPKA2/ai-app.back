@@ -1,0 +1,21 @@
+# Source-pinned, disposable acceptance images only, never production.
+FROM golang:1.24.8-bookworm AS build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
+RUN go install github.com/minio/minio@9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+RUN go install github.com/minio/mc@7394ce0dd2a80935aded936b09fa12cbb3cb8096
+
+FROM debian:bookworm-slim AS server
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /go/bin/minio /usr/local/bin/minio
+RUN mkdir /data && chown 10001 /data
+USER 10001
+ENTRYPOINT ["/usr/local/bin/minio"]
+CMD ["server", "/data"]
+
+FROM debian:bookworm-slim AS client
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /go/bin/mc /usr/local/bin/mc
+USER 10001
+ENTRYPOINT ["/usr/local/bin/mc"]

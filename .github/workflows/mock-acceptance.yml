@@ -1,15 +1,20 @@
 name: Disposable mock acceptance
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mock-acceptance.yml'
+      - 'services/infra/minio/Dockerfile.test'
   workflow_dispatch:
     inputs:
       minio_image:
-        description: "Reviewed pinned MinIO server image"
-        required: true
+        description: "Optional reviewed server image; default builds pinned upstream source"
+        required: false
         type: string
       minio_mc_image:
-        description: "Reviewed pinned MinIO client image"
-        required: true
+        description: "Optional reviewed client image; default builds pinned upstream source"
+        required: false
         type: string
 
 permissions:
@@ -18,31 +23,29 @@ permissions:
 jobs:
   acceptance:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       E2E_MOCK_CONFIRM: disposable
-      MOCK_MINIO_IMAGE: ${{ inputs.minio_image }}
-      MOCK_MINIO_MC_IMAGE: ${{ inputs.minio_mc_image }}
+      MOCK_MINIO_IMAGE: ${{ inputs.minio_image || 'ai-mock-storage:source-pinned' }}
+      MOCK_MINIO_MC_IMAGE: ${{ inputs.minio_mc_image || 'ai-mock-storage-client:source-pinned' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.10.0"
       - run: uv python install 3.12
-      - name: Resolve lock candidate if missing
-        run: |
-          if [ ! -f uv.lock ]; then
-            uv lock --python 3.12
-            echo "Generated lock candidate; review and commit before release."
-          fi
-      - name: Upload lock for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: uv-lock-candidate
-          path: uv.lock
-          retention-days: 7
+      - run: uv lock --check
       - run: uv sync --locked --all-packages --no-editable
+      - name: Install media validation binaries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Focused tests
         run: uv run --locked pytest tests/test_catalog_admin.py tests/test_rabbitmq_topology.py tests/test_mock_acceptance.py tests/test_persistence.py
+      - name: Build source-pinned test storage
+        if: ${{ !inputs.minio_image || !inputs.minio_mc_image }}
+        run: |
+          docker build --target server -t ai-mock-storage:source-pinned -f services/infra/minio/Dockerfile.test services/infra/minio
+          docker build --target client -t ai-mock-storage-client:source-pinned -f services/infra/minio/Dockerfile.test services/infra/minio
       - name: Live isolated mock acceptance
         run: make mock-acceptance
