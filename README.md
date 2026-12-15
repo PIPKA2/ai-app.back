@@ -1,9 +1,23 @@
 # AI App Backend
 
-Stage 12 (partial): twenty-one migration revisions, identity, billing, provider registry, catalog,
-dispatcher, confirmed outbox, durable submit/poll/media claims and bounded Mock media acquisition.
+Stage 13 (in progress): reliable Mock generation baseline, generation and financial analytics,
+provider cost estimates and health observations, historical ledger replay.
 Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
 No live provider integrations or PSP payments yet.
+
+## Current acceptance status
+
+- [M2 acceptance](docs/runbooks/m2-acceptance.md): the isolated paid PNG/MP4 pipeline,
+  private downloads, worker crash recovery and extended concurrent admission/reservation
+  passed on recorded baselines. Remaining failure-injection and replica scenarios are open.
+- [Stage 13 analytics](docs/runbooks/analytics.md): the independent RabbitMQ-to-ClickHouse
+  projection, immutable financial events, scoped replay and exact deduplicated reports
+  are implemented. Historical ledger backfill, outage and reconciliation acceptance,
+  admin HTTP reports and ingestion lag still require verification or implementation.
+- PostgreSQL migration head is 0025; ClickHouse analytics migration head is 0006.
+  [GitHub Actions](https://github.com/PIPKA2/ai-app.back/actions) records current test evidence.
+- The stage-by-stage notes below describe historical increments, not the present status.
+  Later runbooks supersede older statements about missing dependencies and unverified tests.
 
 ## Layout
 
@@ -123,7 +137,7 @@ and the admin role. See [API contract](docs/contracts/user-api-keys.md)
 for scope restrictions and [ADR 0008](docs/adr/0008-code-organization.md)
 for the agreed code structure. No balance mutations are exposed.
 
-## Verification / limitations
+## Historical verification / limitations (early increments)
 
 - Latest iteration: 31 selected unit, architecture and offline migration tests
   passed on Python 3.13. Full pytest collection was blocked by the missing
