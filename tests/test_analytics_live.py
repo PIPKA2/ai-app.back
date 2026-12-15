@@ -17,10 +17,12 @@ from ai_infra.analytics_provision import QUARANTINE
 from ai_infra.analytics_provision import provision as provision_analytics
 from ai_infra.analytics_queries import (
     BILLING_TOTALS,
+    LEDGER_RECONCILIATION_TARGET,
     PROVIDER_COST_TOTALS,
     PROVIDER_HEALTH_LATEST,
     TERMINAL_COUNTS,
 )
+from ai_infra.analytics_reconcile import compare, ledger_row
 from ai_infra.clickhouse_migrate import apply
 from ai_infra.rabbitmq_topology import provision
 from ai_rabbitmq.connection import RabbitMQConnection
@@ -209,6 +211,18 @@ async def test_live_analytics_dedup_and_quarantine():
                 parameters={"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)},
             )
             assert totals.result_rows == [("CREDIT", "capture", 1, 0, -30)]
+            # The reconciliation target collapses identical raw redeliveries
+            # without relying on background ReplacingMergeTree merges.
+            projected = await client.query(
+                LEDGER_RECONCILIATION_TARGET,
+                parameters={
+                    "start": now - timedelta(minutes=1),
+                    "end": now + timedelta(minutes=1),
+                    "limit": 11,
+                },
+            )
+            observed = [tuple(row) for row in projected.result_rows]
+            assert compare([ledger_row(ledger)], observed, limit=10).matched
             window = {"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)}
             cost_totals = await client.query(PROVIDER_COST_TOTALS, parameters=window)
             assert cost_totals.result_rows == [
