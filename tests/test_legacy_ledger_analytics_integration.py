@@ -10,6 +10,7 @@ from ai_api.datasources.postgresql.repositories.analytics_replay import Analytic
 from ai_api.services.analytics_replay import AnalyticsReplay
 from ai_api.services.outbox import OutboxRelay
 from ai_api.types.dataclasses.outbox import OutboxMessage
+from ai_infra.analytics_queries import LEDGER_RECONCILIATION_SOURCE
 from ai_types.dtos.v1.analytics import BillingEvent
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -61,6 +62,18 @@ async def test_legacy_ledger_matches_live_projection_without_mutating_source():
         assert fact.event_id == ledger and fact.wallet_id == wallet and fact.user_ref == user
         assert fact.occurred_at == at and fact.delta_available == 50
         assert "reason" not in old.payload
+        async with engine.begin() as conn:
+            await conn.execute(text("SET TRANSACTION READ ONLY"))
+            projected = (
+                await conn.execute(
+                    text(LEDGER_RECONCILIATION_SOURCE),
+                    {"start": bounds["start"], "end": bounds["end"], "limit": 11},
+                )
+            ).mappings().all()
+            assert len(projected) == 1
+            assert projected[0]["id"] == ledger
+            assert projected[0]["created_at"] == at
+            assert projected[0]["payload"] == old.payload
         dry = await AnalyticsReplay(repository=repository, publisher=None).run(**bounds)
         assert (dry.inspected, dry.confirmed, dry.truncated) == (1, 0, False)
         async with engine.begin() as conn:
