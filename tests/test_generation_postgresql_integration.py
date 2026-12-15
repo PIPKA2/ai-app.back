@@ -75,15 +75,34 @@ async def test_generation_admission_replay_and_rollback():
             statements = (
                 "INSERT INTO identity.user_accounts(id,email,role) VALUES (:user,:email,'admin')",
                 "INSERT INTO billing.user_wallets(id,user_id) VALUES (:wallet,:user)",
-                "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES (:provider,:slug,'Fixture',true)",
-                "INSERT INTO catalog.models(id,slug,display_name) VALUES (:model,:model_slug,'Fixture')",
-                "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) VALUES (:identity,:provider,'Fixture',:slug)",
-                "INSERT INTO catalog.provider_manifests(provider_id,manifest_version,manifest_digest,manifest,discovered_by) VALUES (:provider,1,:digest,CAST(:manifest AS jsonb),:identity)",
-                "INSERT INTO catalog.provider_models(id,provider_id,model_id,external_model_id,operation,input_schema,output_schema,enabled,manifest_version) VALUES (:route,:provider,:model,'fixture','text-to-video',CAST(:schema AS jsonb),'{}',true,1)",
-                "INSERT INTO billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES (:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
-                "INSERT INTO providers.provider_accounts(id,provider_id,label,status) VALUES (:account,:provider,'Fixture','active')",
-                "INSERT INTO security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,wrapped_dek,kek_id,status) VALUES (:credential,:account,'api_key',1,:ciphertext,:nonce,:ciphertext,'fixture','active')",
-                "INSERT INTO providers.account_model_access(account_id,provider_model_id,provider_id) VALUES (:account,:route,:provider)",
+                "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES "
+                "(:provider,:slug,'Fixture',true)",
+                "INSERT INTO catalog.models(id,slug,display_name) VALUES "
+                "(:model,:model_slug,'Fixture')",
+                "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) "
+                "VALUES (:identity,:provider,'Fixture',:slug)",
+                "INSERT INTO "
+                "catalog.provider_manifests(provider_id,manifest_version,manifest_digest,"
+                "manifest,discovered_by) VALUES (:provider,1,:digest,CAST(:manifest AS "
+                "jsonb),:identity)",
+                "INSERT INTO "
+                "catalog.provider_models(id,provider_id,model_id,external_model_id,operation,"
+                "input_schema,output_schema,enabled,manifest_version) VALUES "
+                "(:route,:provider,:model,'fixture','text-to-video',CAST(:schema AS "
+                "jsonb),'{}',true,1)",
+                "INSERT INTO "
+                "billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES "
+                "(:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
+                "INSERT INTO providers.provider_accounts(id,provider_id,label,status) VALUES "
+                "(:account,:provider,'Fixture','active')",
+                "INSERT INTO "
+                "security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,"
+                "wrapped_dek,kek_id,status) VALUES "
+                "(:credential,:account,'api_key',1,:ciphertext,:nonce,:ciphertext,'fixture',"
+                "'active')",
+                "INSERT INTO "
+                "providers.account_model_access(account_id,provider_model_id,provider_id) "
+                "VALUES (:account,:route,:provider)",
             )
             for statement in statements:
                 await conn.execute(text(statement), params)

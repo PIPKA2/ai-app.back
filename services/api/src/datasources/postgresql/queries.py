@@ -450,10 +450,12 @@ AUTHORIZE_ATTEMPT_CREDENTIAL = text("""
          AND EXISTS (SELECT 1 FROM generation.poll_observations obs
                      WHERE obs.attempt_id = a.id AND obs.state = 'succeeded'))
         OR
-        (:phase IN ('poll', 'cancel') AND (:phase <> 'poll' OR a.poll_claimed_at IS NOT NULL) AND a.status IN ('processing', 'unknown')
+        (:phase IN ('poll', 'cancel') AND (:phase <> 'poll' OR a.poll_claimed_at IS NOT NULL)
+            AND a.status IN ('processing', 'unknown')
          AND a.external_task_id IS NOT NULL AND pa.status IN ('active', 'draining')
          AND c.status IN ('active', 'retiring')
-         AND ((:phase = 'poll' AND g.status IN ('processing', 'cancel_requested', 'needs_reconciliation'))
+         AND ((:phase = 'poll' AND g.status IN ('processing', 'cancel_requested',
+             'needs_reconciliation'))
               OR (:phase = 'cancel' AND g.status = 'cancel_requested')))
       )
     FOR SHARE OF a, g, p, s, pa, c, pm, cm, ma, res, h
@@ -476,7 +478,8 @@ GENERATION_CATALOG = text("""
     FROM catalog.provider_models r
     JOIN catalog.models m ON m.id = r.model_id
     JOIN providers.providers p ON p.id = r.provider_id
-    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version = r.manifest_version
+    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version =
+        r.manifest_version
     JOIN billing.price_rules b ON b.model_id = m.id AND b.operation = r.operation
     WHERE m.enabled AND p.enabled AND r.enabled
       AND r.operation IN ('text-to-image', 'text-to-video')
@@ -493,7 +496,8 @@ GENERATION_CATALOG = text("""
       )
       AND EXISTS (
           SELECT 1 FROM providers.account_model_access a
-          JOIN providers.provider_accounts pa ON pa.id = a.account_id AND pa.provider_id = a.provider_id
+          JOIN providers.provider_accounts pa ON pa.id = a.account_id AND pa.provider_id =
+              a.provider_id
           JOIN security.provider_credentials c ON c.account_id = pa.id
           WHERE a.provider_model_id = r.id AND a.provider_id = p.id AND a.enabled
             AND pa.status = 'active' AND c.status = 'active' AND c.purpose = 'generation'
@@ -525,11 +529,13 @@ GENERATION_HISTORY = text("""
 """)
 
 GENERATION_LIMITS = text("""
-    SELECT max_pending_generations, daily_credit_limit FROM identity.user_limits WHERE user_id = :user_id FOR UPDATE
+    SELECT max_pending_generations, daily_credit_limit FROM identity.user_limits WHERE
+        user_id = :user_id FOR UPDATE
 """)
 
 GENERATION_USAGE = text("""
-    SELECT count(*) FILTER (WHERE status NOT IN ('completed','failed','cancelled','expired')) AS pending,
+    SELECT count(*) FILTER (WHERE status NOT IN ('completed','failed','cancelled','expired'))
+        AS pending,
            coalesce(sum(quoted_price) FILTER (WHERE created_at >= :day_start), 0) AS daily
     FROM generation.generations WHERE user_id = :user_id
       AND (status NOT IN ('completed','failed','cancelled','expired') OR created_at >= :day_start)
@@ -550,8 +556,10 @@ INSERT_GENERATION_CREATED_EVENT = text("""
 """).bindparams(bindparam("payload", type_=JSONB))
 
 INSERT_GENERATION_CREATED_OUTBOX = text("""
-    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
-    VALUES (:id, 'generation.created', :generation_id, 'generation.events.v1', 'generation.created', :payload)
+    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key,
+        payload)
+    VALUES (:id, 'generation.created', :generation_id, 'generation.events.v1',
+        'generation.created', :payload)
 """).bindparams(bindparam("payload", type_=JSONB))
 
 
@@ -649,7 +657,8 @@ _DISPATCH_ROUTE_SELECT = """
     JOIN catalog.models m ON m.id = g.model_id
     JOIN catalog.provider_models r ON r.model_id = g.model_id AND r.operation = g.operation
     JOIN providers.providers p ON p.id = r.provider_id
-    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version = r.manifest_version
+    JOIN catalog.provider_manifests d ON d.provider_id = p.id AND d.manifest_version =
+        r.manifest_version
     JOIN catalog.route_dispatch_costs c ON c.route_id = r.id
     JOIN providers.dispatch_limits lim ON lim.provider_id = p.id
     WHERE g.id = :generation_id AND m.enabled AND r.enabled AND p.enabled
@@ -693,12 +702,15 @@ DISPATCH_PROVIDER_USAGE = text("""
 DISPATCH_SELECT_ACCOUNT = text("""
     SELECT a.id, c.id AS credential_id
     FROM providers.provider_accounts a
-    JOIN providers.account_model_access ma ON ma.account_id = a.id AND ma.provider_id = a.provider_id
+    JOIN providers.account_model_access ma ON ma.account_id = a.id AND ma.provider_id =
+        a.provider_id
     JOIN security.provider_credentials c ON c.account_id = a.id AND c.purpose = 'generation'
     WHERE a.provider_id = :provider_id AND ma.provider_model_id = :route_id AND ma.enabled
       AND a.status = 'active' AND a.health_status = 'healthy'
-      AND a.last_health_at BETWEEN clock_timestamp() - make_interval(secs => :fresh_seconds) AND clock_timestamp()
-      AND a.balance_checked_at BETWEEN clock_timestamp() - make_interval(secs => :fresh_seconds) AND clock_timestamp()
+      AND a.last_health_at BETWEEN clock_timestamp() - make_interval(secs => :fresh_seconds)
+          AND clock_timestamp()
+      AND a.balance_checked_at BETWEEN clock_timestamp() - make_interval(secs =>
+          :fresh_seconds) AND clock_timestamp()
       AND a.rate_limits = '{}'::jsonb
       AND a.active_tasks < a.max_concurrent_tasks
       AND a.balance_unit = :cost_unit AND a.balance <> 'NaN'::numeric
@@ -712,19 +724,22 @@ DISPATCH_SELECT_ACCOUNT = text("""
 """)
 DISPATCH_RESERVE_ACCOUNT = text("""
     UPDATE providers.provider_accounts SET active_tasks = active_tasks + 1,
-        reserved_balance = reserved_balance + :cost, last_assigned_at = clock_timestamp(), updated_at = clock_timestamp()
+        reserved_balance = reserved_balance + :cost, last_assigned_at = clock_timestamp(),
+            updated_at = clock_timestamp()
     WHERE id = :account_id AND active_tasks < max_concurrent_tasks
       AND balance - reserved_balance >= :cost RETURNING id
 """)
 DISPATCH_INSERT_ATTEMPT = text("""
     INSERT INTO generation.generation_attempts
         (id, generation_id, model_id, operation, attempt_no, provider_id, account_id,
-         provider_model_id, credential_id, external_idempotency_key, status, estimated_cost, cost_unit)
+         provider_model_id, credential_id, external_idempotency_key, status, estimated_cost,
+             cost_unit)
     VALUES (:attempt_id, :generation_id, :model_id, :operation, 1, :provider_id, :account_id,
         :route_id, :credential_id, :external_key, 'reserved', :cost, :cost_unit)
 """)
 DISPATCH_INSERT_RESERVATION = text("""
-    INSERT INTO generation.account_reservations (id, attempt_id, account_id, estimated_cost, cost_unit, status)
+    INSERT INTO generation.account_reservations (id, attempt_id, account_id, estimated_cost,
+        cost_unit, status)
     VALUES (:reservation_id, :attempt_id, :account_id, :cost, :cost_unit, 'held')
 """)
 DISPATCH_UPDATE_GENERATION = text("""
@@ -735,18 +750,21 @@ DISPATCH_UPDATE_GENERATION = text("""
     RETURNING state_version
 """)
 DISPATCH_DEFER = text("""
-    UPDATE generation.generations SET next_action_at = clock_timestamp() + make_interval(secs => :delay),
+    UPDATE generation.generations SET next_action_at = clock_timestamp() + make_interval(secs
+        => :delay),
         updated_at = clock_timestamp()
     WHERE id IN (SELECT id FROM generation.generations WHERE id = :generation_id
         AND status = 'queued' AND next_action_at <= clock_timestamp()
         AND deadline_at > clock_timestamp() FOR UPDATE SKIP LOCKED)
 """)
 DISPATCH_EVENT = text("""
-    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
+    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type,
+        state_version, payload)
     VALUES (:id, :generation_id, :attempt_id, 'generation.dispatched', :state_version, :payload)
 """).bindparams(bindparam("payload", type_=JSONB))
 DISPATCH_OUTBOX = text("""
-    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
+    INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key,
+        payload)
     VALUES (:id, :event_type, :generation_id, :exchange, :routing_key, :payload)
 """).bindparams(bindparam("payload", type_=JSONB))
 
@@ -828,7 +846,8 @@ CLAIM_AUTHORIZE = text("""
     WHERE a.id = :attempt_id AND p.enabled AND s.enabled AND s.auth_version = :auth_version
       AND pa.status = 'active' AND pa.health_status = 'healthy'
       AND c.status = 'active' AND c.purpose = 'generation' AND c.auth_type = 'api_key'
-      AND c.encryption_alg = 'AES-256-GCM' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND c.encryption_alg = 'AES-256-GCM' AND (c.expires_at IS NULL OR c.expires_at >
+          clock_timestamp())
       AND pm.enabled AND cm.enabled AND ma.enabled AND res.status = 'held' AND h.status = 'held'
     FOR SHARE OF p, s, pa, c, pm, cm, ma, res, h
 """)
@@ -855,7 +874,8 @@ INTENT_LOCK_GENERATION = text("""
 INTENT_LOCK_ATTEMPT = text("""
     SELECT a.external_idempotency_key FROM generation.generation_attempts a
     JOIN catalog.provider_models r ON r.id = a.provider_model_id
-    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version = r.manifest_version
+    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version
+        = r.manifest_version
     JOIN providers.providers p ON p.id = a.provider_id
     WHERE a.id = :attempt_id AND a.generation_id = :generation_id
       AND a.provider_id = :provider_id AND p.slug = :provider
@@ -880,7 +900,8 @@ INTENT_UPDATE_GENERATION = text("""
       AND state_version = :state_version RETURNING state_version
 """)
 INTENT_EVENT = text("""
-    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
+    INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type,
+        state_version, payload)
     VALUES (:id, :generation_id, :attempt_id, :event_type, :state_version, :payload)
 """).bindparams(bindparam("payload", type_=JSONB))
 
@@ -900,7 +921,8 @@ INTENT_EXPIRED_ATTEMPT = text("""
       AND lease_expires_at <= clock_timestamp() FOR UPDATE SKIP LOCKED
 """)
 INTENT_QUARANTINE_ATTEMPT = text("""
-    UPDATE generation.generation_attempts SET status = 'unknown', error_code = 'SUBMIT_OUTCOME_UNKNOWN'
+    UPDATE generation.generation_attempts SET status = 'unknown', error_code =
+        'SUBMIT_OUTCOME_UNKNOWN'
     WHERE id = :attempt_id AND status = 'submitting' AND external_task_id IS NULL
       AND lease_expires_at <= clock_timestamp() RETURNING id
 """)
@@ -922,10 +944,12 @@ RECEIPT_LOCK_GENERATION = text("""
 """)
 RECEIPT_LOCK_ATTEMPT = text("""
     SELECT a.status, a.external_task_id FROM generation.generation_attempts a
-    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id =
+        a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
     JOIN catalog.provider_models r ON r.id = a.provider_model_id
-    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version = r.manifest_version
+    JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version
+        = r.manifest_version
     WHERE a.id = :attempt_id AND a.generation_id = :generation_id
       AND a.provider_id = :provider_id AND p.slug = :provider
       AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
@@ -1018,7 +1042,8 @@ POLL_REPORT_LOCK_GENERATION = text("""
 """)
 POLL_REPORT_LOCK_ATTEMPT = text("""
     SELECT a.status FROM generation.generation_attempts a
-    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id =
+        a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
     JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
     JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id
@@ -1124,7 +1149,8 @@ MEDIA_LOCK_GENERATION = text("""
       AND res.status = 'held' AND h.status = 'held'
       AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
           WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
-      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id
+          AND mr.fence = a.fence)
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     ORDER BY a.lease_expires_at NULLS FIRST, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
@@ -1150,7 +1176,8 @@ MEDIA_LOCK_ATTEMPT = text("""
       AND res.status = 'held' AND h.status = 'held'
       AND a.external_task_id IS NOT NULL AND EXISTS (SELECT 1 FROM generation.poll_observations obs
           WHERE obs.attempt_id = a.id AND obs.state = 'succeeded')
-      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id AND mr.fence = a.fence)
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = a.id
+          AND mr.fence = a.fence)
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
@@ -1161,9 +1188,11 @@ MEDIA_BIND_ATTEMPT = text("""
         fence = fence + 1, media_claimed_at = clock_timestamp(), poll_claimed_at = NULL,
         lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
     WHERE id = :attempt_id AND status = 'uploading' AND external_task_id IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id = generation_attempts.id AND mr.fence = generation_attempts.fence)
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr WHERE mr.attempt_id =
+          generation_attempts.id AND mr.fence = generation_attempts.fence)
       AND EXISTS (SELECT 1 FROM generation.poll_observations obs
-          WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded') AND fence < 9223372036854775807
+          WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded') AND
+              fence < 9223372036854775807
       AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
     RETURNING id AS attempt_id, generation_id, account_id, fence, external_task_id,
         (SELECT obs.result_count FROM generation.poll_observations obs
@@ -1178,18 +1207,22 @@ MEDIA_STAGE_LOCK_GENERATION = text("""
 """)
 MEDIA_STAGE_BINDING = text("""
     SELECT g.user_id, g.operation, (SELECT obs.result_count FROM generation.poll_observations obs
-        WHERE obs.attempt_id = a.id AND obs.state = 'succeeded' ORDER BY obs.fence DESC LIMIT 1) AS result_count
+        WHERE obs.attempt_id = a.id AND obs.state = 'succeeded' ORDER BY obs.fence DESC LIMIT
+            1) AS result_count
     FROM generation.generation_attempts a
     JOIN generation.generations g ON g.id = a.generation_id
-    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
+    JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id =
+        a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
     JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
-    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id AND m.manifest_version = pm.manifest_version
+    JOIN catalog.provider_manifests m ON m.provider_id = a.provider_id AND m.manifest_version
+        = pm.manifest_version
     JOIN providers.provider_accounts pa ON pa.id = a.account_id
     JOIN security.provider_credentials c ON c.id = a.credential_id
     JOIN generation.account_reservations r ON r.attempt_id = a.id AND r.account_id = a.account_id
     JOIN billing.wallet_holds h ON h.generation_id = g.id
-    WHERE g.id = :generation_id AND a.id = :attempt_id AND g.status = 'uploading' AND a.status = 'uploading'
+    WHERE g.id = :generation_id AND a.id = :attempt_id AND g.status = 'uploading' AND
+        a.status = 'uploading'
       AND a.provider_id = :provider_id AND p.slug = :provider AND p.enabled
       AND a.worker_service_id = :service_id AND a.worker_auth_version = :auth_version
       AND s.enabled AND s.auth_version = :auth_version AND a.worker_instance_id = :instance_id
@@ -1288,7 +1321,8 @@ SETTLEMENT_LOCK_FAILED_ATTEMPT = text("""
         a.error_code, obs.state AS observed_state, obs.result_count,
         EXISTS (SELECT 1 FROM generation.poll_observations previous
             JOIN generation.generation_attempts prior ON prior.id = previous.attempt_id
-            WHERE prior.generation_id = a.generation_id AND previous.state = 'succeeded') AS has_success,
+            WHERE prior.generation_id = a.generation_id AND previous.state = 'succeeded') AS
+                has_success,
         EXISTS (SELECT 1 FROM generation.media_receipts mr
             WHERE mr.generation_id = a.generation_id) AS has_receipts
     FROM generation.generation_attempts a

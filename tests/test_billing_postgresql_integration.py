@@ -58,7 +58,8 @@ async def test_one_hundred_concurrent_holds_and_replay():
                 text("""INSERT INTO generation.generations
                 (id,user_id,model_id,operation,request_payload,request_hash,idempotency_key,
                  status,price_rule_id,quoted_price,price_snapshot,deadline_at)
-                VALUES (:id,:user,:model,'text-to-video','{}',:hash,:key,'queued',:price,10,'{}',now()+interval '1 hour')"""),
+                VALUES (:id,:user,:model,'text-to-video','{}',:hash,:key,'queued',:price,10,
+                    '{}',now()+interval '1 hour')"""),
                 [
                     {
                         "id": gen,

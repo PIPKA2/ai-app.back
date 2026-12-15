@@ -92,18 +92,41 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         async with engine.begin() as conn:
             for stmt in (
                 "INSERT INTO identity.user_accounts(id,email) VALUES (:user,:email)",
-                "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES (:wallet,:user,300)",
-                "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES (:provider,:slug,'Fixture',true)",
+                "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES "
+                "(:wallet,:user,300)",
+                "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES "
+                "(:provider,:slug,'Fixture',true)",
                 "INSERT INTO catalog.models(id,slug,display_name) VALUES (:model,:slug,'Fixture')",
-                "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) VALUES (:identity,:provider,'Fixture',:slug)",
-                "INSERT INTO catalog.provider_manifests(provider_id,manifest_version,manifest_digest,manifest,discovered_by) VALUES (:provider,1,:digest,CAST(:manifest AS jsonb),:identity)",
-                "INSERT INTO catalog.provider_models(id,provider_id,model_id,external_model_id,operation,input_schema,output_schema,enabled,manifest_version) VALUES (:route,:provider,:model,'fixture','text-to-video',CAST(:schema AS jsonb),'{}',true,1)",
-                "INSERT INTO billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES (:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
-                "INSERT INTO providers.provider_accounts(id,provider_id,label,status,max_concurrent_tasks,balance,balance_unit,balance_checked_at,health_status,last_health_at) VALUES (:account,:provider,'Fixture','active',2,100,'VENDOR',now(),'healthy',now())",
-                "INSERT INTO security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,wrapped_dek,kek_id,status) VALUES (:credential,:account,'api_key',1,:ciphertext,:nonce,:ciphertext,'fixture','active')",
-                "INSERT INTO providers.account_model_access(account_id,provider_model_id,provider_id) VALUES (:account,:route,:provider)",
-                "INSERT INTO providers.dispatch_limits(provider_id,max_active_tasks) VALUES (:provider,1)",
-                "INSERT INTO catalog.route_dispatch_costs(route_id,estimated_cost,cost_unit) VALUES (:route,1.5,'VENDOR')",
+                "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) "
+                "VALUES (:identity,:provider,'Fixture',:slug)",
+                "INSERT INTO "
+                "catalog.provider_manifests(provider_id,manifest_version,manifest_digest,"
+                "manifest,discovered_by) VALUES (:provider,1,:digest,CAST(:manifest AS "
+                "jsonb),:identity)",
+                "INSERT INTO "
+                "catalog.provider_models(id,provider_id,model_id,external_model_id,operation,"
+                "input_schema,output_schema,enabled,manifest_version) VALUES "
+                "(:route,:provider,:model,'fixture','text-to-video',CAST(:schema AS "
+                "jsonb),'{}',true,1)",
+                "INSERT INTO "
+                "billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES "
+                "(:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
+                "INSERT INTO "
+                "providers.provider_accounts(id,provider_id,label,status,max_concurrent_tasks,"
+                "balance,balance_unit,balance_checked_at,health_status,last_health_at) VALUES "
+                "(:account,:provider,'Fixture','active',2,100,'VENDOR',now(),'healthy',now())",
+                "INSERT INTO "
+                "security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,"
+                "wrapped_dek,kek_id,status) VALUES "
+                "(:credential,:account,'api_key',1,:ciphertext,:nonce,:ciphertext,'fixture',"
+                "'active')",
+                "INSERT INTO "
+                "providers.account_model_access(account_id,provider_model_id,provider_id) "
+                "VALUES (:account,:route,:provider)",
+                "INSERT INTO providers.dispatch_limits(provider_id,max_active_tasks) VALUES "
+                "(:provider,1)",
+                "INSERT INTO catalog.route_dispatch_costs(route_id,estimated_cost,cost_unit) "
+                "VALUES (:route,1.5,'VENDOR')",
             ):
                 await conn.execute(text(stmt), params)
             for generation_id in ids:
@@ -117,15 +140,20 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     ),
                 }
                 await conn.execute(
-                    text("""INSERT INTO generation.generations(id,user_id,model_id,operation,requested_provider_id,
-                    request_payload,request_hash,idempotency_key,status,price_rule_id,quoted_price,price_snapshot,deadline_at)
-                    VALUES (:id,:user,:model,'text-to-video',:provider,'{"prompt":"fixture"}',:ciphertext,:key,'queued',:price,30,
+                    text("""INSERT INTO generation.generations(id,user_id,model_id,operation,
+                        requested_provider_id,
+                    request_payload,request_hash,idempotency_key,status,price_rule_id,
+                        quoted_price,price_snapshot,deadline_at)
+                    VALUES (:id,:user,:model,'text-to-video',:provider,'{"prompt":"fixture"}',
+                        :ciphertext,:key,'queued',:price,30,
                     CAST(:snapshot AS jsonb),now()+interval '1 hour')"""),
                     values,
                 )
                 await conn.execute(
                     text(
-                        "INSERT INTO billing.wallet_holds(id,wallet_id,generation_id,user_id,amount,status) VALUES (:hold,:wallet,:id,:user,30,'held')"
+                        "INSERT INTO "
+                        "billing.wallet_holds(id,wallet_id,generation_id,user_id,amount,status) "
+                        "VALUES (:hold,:wallet,:id,:user,30,'held')"
                     ),
                     values,
                 )
@@ -134,7 +162,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE providers.provider_accounts SET balance_checked_at=now()-interval '1 hour' WHERE id=:account"
+                    "UPDATE providers.provider_accounts SET balance_checked_at=now()-interval "
+                    "'1 hour' WHERE id=:account"
                 ),
                 params,
             )
@@ -142,7 +171,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE providers.provider_accounts SET balance_checked_at=now() WHERE id=:account"
+                    "UPDATE providers.provider_accounts SET balance_checked_at=now() WHERE "
+                    "id=:account"
                 ),
                 params,
             )
@@ -154,7 +184,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             account_state = (
                 await conn.execute(
                     text(
-                        "SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account"
+                        "SELECT active_tasks,reserved_balance FROM providers.provider_accounts "
+                        "WHERE id=:account"
                     ),
                     params,
                 )
@@ -163,7 +194,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             count = (
                 await conn.execute(
                     text(
-                        "SELECT count(*) FROM generation.account_reservations WHERE account_id=:account AND status='held'"
+                        "SELECT count(*) FROM generation.account_reservations WHERE "
+                        "account_id=:account AND status='held'"
                     ),
                     params,
                 )
@@ -188,7 +220,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             payload = (
                 await conn.execute(
                     text(
-                        "SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND event_type='attempt.submit'"
+                        "SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND "
+                        "event_type='attempt.submit'"
                     ),
                     {"id": result.generation_id},
                 )
@@ -225,7 +258,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             owner = (
                 await conn.execute(
                     text(
-                        "SELECT worker_instance_id,worker_service_id,status FROM generation.generation_attempts WHERE id=:id"
+                        "SELECT worker_instance_id,worker_service_id,status FROM "
+                        "generation.generation_attempts WHERE id=:id"
                     ),
                     {"id": result.attempt_id},
                 )
@@ -253,7 +287,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"
+                    "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval "
+                    "'1 second' WHERE id=:id"
                 ),
                 {"id": result.attempt_id},
             )
@@ -265,7 +300,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             recovered = (
                 await conn.execute(
                     text(
-                        "SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND event_type='attempt.submit' AND (payload->>'fence')::bigint=2"
+                        "SELECT payload FROM integration.outbox WHERE aggregate_id=:id AND "
+                        "event_type='attempt.submit' AND (payload->>'fence')::bigint=2"
                     ),
                     {"id": result.generation_id},
                 )
@@ -273,7 +309,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             assert (
                 await conn.execute(
                     text(
-                        "SELECT count(*) FROM generation.generation_attempts WHERE generation_id=:id"
+                        "SELECT count(*) FROM generation.generation_attempts WHERE "
+                        "generation_id=:id"
                     ),
                     {"id": result.generation_id},
                 )
@@ -281,7 +318,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             assert (
                 await conn.execute(
                     text(
-                        "SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account"
+                        "SELECT active_tasks,reserved_balance FROM providers.provider_accounts "
+                        "WHERE id=:account"
                     ),
                     params,
                 )
@@ -340,7 +378,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 state = (
                     await conn.execute(
                         text(
-                            "SELECT status,external_task_id,next_poll_at IS NOT NULL FROM generation.generation_attempts WHERE id=:id"
+                            "SELECT status,external_task_id,next_poll_at IS NOT NULL FROM "
+                            "generation.generation_attempts WHERE id=:id"
                         ),
                         {"id": result.attempt_id},
                     )
@@ -349,7 +388,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT count(*) FROM generation.generation_events WHERE generation_id=:id AND event_type='generation.processing'"
+                            "SELECT count(*) FROM generation.generation_events WHERE "
+                            "generation_id=:id AND event_type='generation.processing'"
                         ),
                         {"id": result.generation_id},
                     )
@@ -365,7 +405,9 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             async with engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second', next_poll_at=now()-interval '1 second' WHERE id=:id"
+                        "UPDATE generation.generation_attempts SET "
+                        "lease_expires_at=now()-interval '1 second', "
+                        "next_poll_at=now()-interval '1 second' WHERE id=:id"
                     ),
                     {"id": result.attempt_id},
                 )
@@ -383,7 +425,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             async with engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"
+                        "UPDATE generation.generation_attempts SET "
+                        "lease_expires_at=now()-interval '1 second' WHERE id=:id"
                     ),
                     {"id": result.attempt_id},
                 )
@@ -461,7 +504,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT status, actual_cost FROM generation.generation_attempts WHERE id=:id"
+                                "SELECT status, actual_cost FROM generation.generation_attempts "
+                                "WHERE id=:id"
                             ),
                             {"id": result.attempt_id},
                         )
@@ -475,7 +519,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT available_balance,reserved_balance FROM billing.user_wallets WHERE id=:wallet"
+                                "SELECT available_balance,reserved_balance FROM "
+                                "billing.user_wallets WHERE id=:wallet"
                             ),
                             params,
                         )
@@ -483,7 +528,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT active_tasks,reserved_balance FROM providers.provider_accounts WHERE id=:account"
+                                "SELECT active_tasks,reserved_balance FROM "
+                                "providers.provider_accounts WHERE id=:account"
                             ),
                             params,
                         )
@@ -491,7 +537,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT status FROM generation.account_reservations WHERE attempt_id=:id"
+                                "SELECT status FROM generation.account_reservations WHERE "
+                                "attempt_id=:id"
                             ),
                             {"id": result.attempt_id},
                         )
@@ -505,7 +552,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT count(*) FROM billing.wallet_ledger WHERE generation_id=:id AND entry_type='release'"
+                                "SELECT count(*) FROM billing.wallet_ledger WHERE "
+                                "generation_id=:id AND entry_type='release'"
                             ),
                             {"id": result.generation_id},
                         )
@@ -513,7 +561,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                     assert (
                         await conn.execute(
                             text(
-                                "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND event_type IN ('generation.failed','generation.cancelled')"
+                                "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id "
+                                "AND event_type IN ('generation.failed','generation.cancelled')"
                             ),
                             {"id": result.generation_id},
                         )
@@ -543,7 +592,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT status FROM generation.account_reservations WHERE attempt_id=:id"
+                            "SELECT status FROM generation.account_reservations WHERE "
+                            "attempt_id=:id"
                         ),
                         {"id": result.attempt_id},
                     )
@@ -565,7 +615,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             async with engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"
+                        "UPDATE generation.generation_attempts SET "
+                        "lease_expires_at=now()-interval '1 second' WHERE id=:id"
                     ),
                     {"id": result.attempt_id},
                 )
@@ -605,7 +656,10 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             )
             stored = (
                 StoredMedia(
-                    key=f"users/{target.user_id}/generations/{request.generation_id}/attempts/{request.attempt_id}/0.mp4",
+                    key=(
+                        f"users/{target.user_id}/generations/{request.generation_id}/"
+                        f"attempts/{request.attempt_id}/0.mp4"
+                    ),
                     content_type="video/mp4",
                     size=82,
                     sha256="a" * 64,
@@ -650,7 +704,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             async with engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"
+                        "UPDATE generation.generation_attempts SET "
+                        "lease_expires_at=now()-interval '1 second' WHERE id=:id"
                     ),
                     {"id": result.attempt_id},
                 )
@@ -673,7 +728,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT status,actual_cost FROM generation.generation_attempts WHERE id=:id"
+                            "SELECT status,actual_cost FROM generation.generation_attempts "
+                            "WHERE id=:id"
                         ),
                         {"id": result.attempt_id},
                     )
@@ -681,7 +737,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT status,captured_amount FROM billing.wallet_holds WHERE generation_id=:id"
+                            "SELECT status,captured_amount FROM billing.wallet_holds WHERE "
+                            "generation_id=:id"
                         ),
                         {"id": result.generation_id},
                     )
@@ -689,7 +746,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT available_balance,reserved_balance FROM billing.user_wallets WHERE id=:wallet"
+                            "SELECT available_balance,reserved_balance FROM "
+                            "billing.user_wallets WHERE id=:wallet"
                         ),
                         params,
                     )
@@ -697,7 +755,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT active_tasks,reserved_balance,balance_checked_at FROM providers.provider_accounts WHERE id=:account"
+                            "SELECT active_tasks,reserved_balance,balance_checked_at FROM "
+                            "providers.provider_accounts WHERE id=:account"
                         ),
                         params,
                     )
@@ -705,15 +764,19 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 assert (
                     await conn.execute(
                         text(
-                            "SELECT status FROM generation.account_reservations WHERE attempt_id=:id"
+                            "SELECT status FROM generation.account_reservations WHERE "
+                            "attempt_id=:id"
                         ),
                         {"id": result.attempt_id},
                     )
                 ).scalar_one() == "released"
                 for statement in (
-                    "SELECT count(*) FROM generation.assets WHERE generation_id=:id AND storage_state='ready'",
-                    "SELECT count(*) FROM billing.wallet_ledger WHERE generation_id=:id AND entry_type='capture'",
-                    "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND event_type='generation.completed'",
+                    "SELECT count(*) FROM generation.assets WHERE generation_id=:id AND "
+                    "storage_state='ready'",
+                    "SELECT count(*) FROM billing.wallet_ledger WHERE generation_id=:id AND "
+                    "entry_type='capture'",
+                    "SELECT count(*) FROM integration.outbox WHERE aggregate_id=:id AND "
+                    "event_type='generation.completed'",
                 ):
                     assert (
                         await conn.execute(text(statement), {"id": result.generation_id})
@@ -748,7 +811,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=:id"
+                    "UPDATE generation.generation_attempts SET lease_expires_at=now()-interval "
+                    "'1 second' WHERE id=:id"
                 ),
                 {"id": result.attempt_id},
             )

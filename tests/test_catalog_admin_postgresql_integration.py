@@ -54,7 +54,9 @@ async def test_versioned_routes_and_concurrent_price_publication():
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT INTO security.service_identities(id,provider_id,name,workload_subject) VALUES (:id,:provider,'Fixture',:subject)"
+                    "INSERT INTO "
+                    "security.service_identities(id,provider_id,name,workload_subject) VALUES "
+                    "(:id,:provider,'Fixture',:subject)"
                 ),
                 {"id": identity.id, "provider": provider.id, "subject": slug},
             )
@@ -104,7 +106,8 @@ async def test_versioned_routes_and_concurrent_price_publication():
                 (
                     await conn.execute(
                         text(
-                            "SELECT version, valid_from, valid_until FROM billing.price_rules WHERE model_id=:model ORDER BY version"
+                            "SELECT version, valid_from, valid_until FROM billing.price_rules "
+                            "WHERE model_id=:model ORDER BY version"
                         ),
                         {"model": model.id},
                     )

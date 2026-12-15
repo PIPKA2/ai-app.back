@@ -113,7 +113,8 @@ async def test_accepted_but_response_lost(tmp_path: Path) -> None:
             await sdk.submit(payload(), cred, "recover")
         with closing(sqlite3.connect(db)) as conn:
             accepted_id = conn.execute("SELECT id FROM jobs").fetchone()[0]
-        # This mock explicitly advertises idempotent submit. Generic workers must not blindly replay.
+        # This mock explicitly advertises idempotent submit.
+        # Generic workers must not blindly replay.
         recovered = await sdk.submit(payload(), cred, "recover")
         assert recovered.external_task_id == accepted_id
         assert (await sdk.cancel(accepted_id, cred)).state == "cancelled"

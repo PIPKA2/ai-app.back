@@ -39,7 +39,10 @@ def s3():
 
 
 def requests(params):
-    key = f"users/{params['user_id']}/generations/{params['generation_id']}/attempts/{params['attempt_id']}/0.png"
+    key = (
+        f"users/{params['user_id']}/generations/{params['generation_id']}/"
+        f"attempts/{params['attempt_id']}/0.png"
+    )
     data = params["data"]
     checksum = b64encode(sha256(data).digest()).decode()
     put = dict(

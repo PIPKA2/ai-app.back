@@ -127,7 +127,10 @@ def binding():
     target = MediaTarget(user_id=uuid4(), operation="text-to-image", result_count=1)
     data = fixture_bytes("image")
     output = MediaPayload(content_type="image/png", data=data)
-    key = f"users/{target.user_id}/generations/{request.generation_id}/attempts/{request.attempt_id}/0.png"
+    key = (
+        f"users/{target.user_id}/generations/{request.generation_id}/"
+        f"attempts/{request.attempt_id}/0.png"
+    )
     stored = StoredMedia(
         key=key, content_type="image/png", size=len(data), sha256=sha256(data).hexdigest()
     )

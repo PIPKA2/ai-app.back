@@ -156,7 +156,8 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Missing disposable user'; END IF;
 END $$;
 INSERT INTO security.audit_log (id, actor_type, actor_id, action, resource_type, resource_id)
-VALUES ('{audit_id}', 'system', 'disposable-bootstrap', 'identity.bootstrap_admin', 'user', '{uid}');
+VALUES ('{audit_id}', 'system', 'disposable-bootstrap', 'identity.bootstrap_admin', 'user',
+    '{uid}');
 COMMIT;
 """
     command(

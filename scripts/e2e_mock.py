@@ -309,7 +309,8 @@ def run():
                 "Ledger mismatch",
             )
         print(
-            "PASS: image and video jobs, concurrent replay, private assets, history, wallet and ledger"
+            "PASS: image and video jobs, concurrent replay, private assets, history, wallet and "
+            "ledger"
         )
 
 

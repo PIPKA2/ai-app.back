@@ -30,7 +30,8 @@ async def test_parallel_claims_expiry_and_compare_and_set():
                 await conn.execute(
                     text("""INSERT INTO integration.outbox
                     (id,event_type,aggregate_id,exchange_name,routing_key,payload)
-                    VALUES (:id,'generation.created',:id,'generation.events.v1','generation.created','{}')"""),
+                    VALUES (:id,'generation.created',:id,'generation.events.v1',
+                        'generation.created','{}')"""),
                     {"id": id_},
                 )
         claims = await asyncio.gather(*(repo.claim() for _ in ids))
@@ -42,7 +43,8 @@ async def test_parallel_claims_expiry_and_compare_and_set():
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE integration.outbox SET lease_until=now()-interval '1 second' WHERE id=:id"
+                    "UPDATE integration.outbox SET lease_until=now()-interval '1 second' WHERE "
+                    "id=:id"
                 ),
                 {"id": first.id},
             )
@@ -61,7 +63,8 @@ async def test_parallel_claims_expiry_and_compare_and_set():
             counts = (
                 await conn.execute(
                     text("""SELECT count(*) FILTER (WHERE published_at IS NOT NULL),
-                count(*) FILTER (WHERE available_at > now() AND lease_token IS NULL AND published_at IS NULL)
+                count(*) FILTER (WHERE available_at > now() AND lease_token IS NULL AND
+                    published_at IS NULL)
                 FROM integration.outbox""")
                 )
             ).one()
