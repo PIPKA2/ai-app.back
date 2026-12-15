@@ -106,4 +106,5 @@ jobs:
           export TEST_SERVICE_REDIS_URL="$TEST_REDIS_AUTH_URL"
           export TEST_REGISTRY_REDIS_URL="redis://:$redis_runtime_password@127.0.0.1:16380/0"
           export TEST_OUTBOX_AMQP_URL="amqp://m2_fixture:$rabbit_password@127.0.0.1:5672/%2F"
+          export TEST_M2_BROKER_RESTART=disposable
           uv run --locked pytest -ra tests/*_integration.py
