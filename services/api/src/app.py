@@ -5,6 +5,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config.application import ApplicationFactory
 from .config.lifespan import ResourceFactory, open_control_resources, open_resources
+from .errors.analytics import AnalyticsError
 from .errors.attempt_claims import AttemptClaimError
 from .errors.billing import BillingError
 from .errors.catalog_admin import CatalogAdminError
@@ -17,6 +18,7 @@ from .errors.service_auth import ServiceAuthError
 from .errors.subscriptions import SubscriptionError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
+from .routes.analytics_admin import router as analytics_admin_router
 from .routes.assets import router as assets_router
 from .routes.attempts import router as attempts_router
 from .routes.auth import router as auth_router
@@ -38,6 +40,7 @@ _FACTORY = ApplicationFactory(
     exception_handlers={
         RequestValidationError: validation_error,
         IdentityError: identity_error,
+        AnalyticsError: identity_error,
         AttemptClaimError: identity_error,
         CredentialBrokerError: identity_error,
         BillingError: identity_error,
@@ -64,6 +67,7 @@ _GATEWAY = ApplicationConfig(
         generations_router,
         assets_router,
         catalog_admin_router,
+        analytics_admin_router,
     ),
 )
 

@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from typing import cast
 
+from ai_clickhouse.connection import ClickHouseConnection
 from ai_redis.connection import RedisConnection
 from ai_storage.connection import S3Connection
 from ai_storage.download import S3DownloadSigner
@@ -13,6 +14,7 @@ from fastapi import FastAPI
 from libs.datasources.postgresql.connection import PostgreSQLConnection, ping
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
+from ..datasources.clickhouse.repositories.analytics import AnalyticsRepository
 from ..datasources.postgresql.repositories.media_staging import PostgreSQLMediaStaging
 from ..datasources.redis.repositories.registry import RedisInstanceRegistry
 from ..errors.identity import AuthUnavailable
@@ -21,7 +23,7 @@ from ..services.media_upload import MediaUploadService
 from ..services.passwords import PasswordService, create_password_service
 from ..types.dataclasses.resources import Resources
 from ..types.protocols.registry import RegistryRedis
-from .constants import MEDIA_UPLOAD_CONCURRENCY
+from .constants import ANALYTICS_QUERY_CONCURRENCY, MEDIA_UPLOAD_CONCURRENCY
 from .resources import ResourceConfig
 
 
@@ -86,7 +88,15 @@ async def open_resources(*, control: bool = False) -> AsyncIterator[Resources]:
                 staging=staging, limiter=CapacityLimiter(MEDIA_UPLOAD_CONCURRENCY)
             )
 
+        analytics = None
+        if not control and config.analytics_read is not None:
+            analytics = AnalyticsRepository(
+                connection=ClickHouseConnection(options=config.analytics_read),
+                limiter=CapacityLimiter(ANALYTICS_QUERY_CONCURRENCY),
+            )
+
         yield Resources(
+            analytics_reader=analytics,
             postgres=engine,
             sessions=sessions,
             media_upload=media_upload,

@@ -6,6 +6,14 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from ai_api.datasources.clickhouse.repositories.analytics import AnalyticsRepository
+from ai_api.types.dtos.analytics import (
+    BillingTotal,
+    GenerationCount,
+    ProviderCostTotal,
+    ProviderHealth,
+)
+from ai_api.types.enums.analytics import ReportKind
 from ai_clickhouse.connection import ClickHouseConnection
 from ai_config.options import ClickHouseOptions, PostgreSQLOptions
 from ai_infra.analytics_ingest import AnalyticsWriter
@@ -16,6 +24,7 @@ from ai_types.dtos.v1.analytics import (
     ProviderCostEvent,
     ProviderHealthEvent,
 )
+from anyio import CapacityLimiter
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -159,3 +168,22 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
         report = await reconcile(**bounds, kind=kind)
         assert (report.expected, report.observed) == (1, 1)
         assert report.matched
+
+    reports = AnalyticsRepository(connection=target, limiter=CapacityLimiter(1))
+    for kind, dto in (
+        (ReportKind.GENERATIONS, GenerationCount),
+        (ReportKind.BILLING, BillingTotal),
+        (ReportKind.PROVIDER_COSTS, ProviderCostTotal),
+        (ReportKind.PROVIDER_HEALTH, ProviderHealth),
+    ):
+        rows = await reports.read(
+            kind=kind, start=bounds["start"], end=bounds["end"], limit=10
+        )
+        assert len(rows) == 1
+        result = dto.model_validate(rows[0])
+        if kind == ReportKind.BILLING:
+            assert result.reserved_delta == "-30"
+        elif kind == ReportKind.PROVIDER_COSTS:
+            assert result.total == Decimal("0.00000001")
+        elif kind == ReportKind.PROVIDER_HEALTH:
+            assert result.balance is None and result.cooldown_until == at + timedelta(seconds=60)

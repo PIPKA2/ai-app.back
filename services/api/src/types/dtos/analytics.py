@@ -1,0 +1,62 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Generic, Literal, Self, TypeVar
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
+
+from ...config.constants import ANALYTICS_MAX_REPORT_ROWS, ANALYTICS_MAX_WINDOW_DAYS
+
+
+class ReportWindow(BaseModel):
+    start: AwareDatetime
+    end: AwareDatetime
+    limit: int = Field(default=100, ge=1, le=ANALYTICS_MAX_REPORT_ROWS)
+
+    @model_validator(mode="after")
+    def check_window(self) -> Self:
+        if not self.start < self.end <= datetime.now(UTC):
+            raise ValueError("Invalid report interval")
+        if self.end - self.start > timedelta(days=ANALYTICS_MAX_WINDOW_DAYS):
+            raise ValueError("Report interval exceeds 31 days")
+        return self
+
+
+class GenerationCount(BaseModel):
+    status: Literal["completed", "failed", "cancelled"]
+    generations: int = Field(ge=0)
+
+
+class BillingTotal(BaseModel):
+    unit: str
+    entry_type: Literal["topup", "hold", "capture", "release", "refund", "adjustment"]
+    entries: int = Field(ge=0)
+    available_delta: str = Field(pattern=r"^-?[0-9]+$")
+    reserved_delta: str = Field(pattern=r"^-?[0-9]+$")
+
+
+class ProviderCostTotal(BaseModel):
+    provider_id: UUID
+    unit: str
+    cost_kind: Literal["estimate", "charge", "adjustment"]
+    entries: int = Field(ge=0)
+    total: Decimal
+
+
+class ProviderHealth(BaseModel):
+    provider_id: UUID
+    account_id: UUID
+    available: bool
+    balance: Decimal | None
+    unit: str | None
+    cooldown_until: AwareDatetime | None
+    observed_at: AwareDatetime
+
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class AnalyticsReport(BaseModel, Generic[T]):
+    start: AwareDatetime
+    end: AwareDatetime
+    items: list[T]

@@ -6,6 +6,7 @@ from types import MappingProxyType
 from ai_storage.keys import MediaFormat
 from ai_types.enums.polling import PollState
 
+from ..errors.analytics import AnalyticsReportTooLarge, AnalyticsUnavailable
 from ..errors.assets import AssetUnavailable
 from ..errors.attempt_claims import (
     AttemptClaimUnavailable,
@@ -157,8 +158,19 @@ INVALID_AUTH = ErrorSpec(
 )
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
+ANALYTICS_QUERY_CONCURRENCY = 4
+ANALYTICS_MAX_REPORT_ROWS = 1000
+ANALYTICS_MAX_WINDOW_DAYS = 31
+ANALYTICS_QUERY_TIMEOUT = 15
+
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType(
     {
+        AnalyticsUnavailable: ErrorSpec(
+            status_code=503, code="ANALYTICS_UNAVAILABLE", message="Analytics unavailable"
+        ),
+        AnalyticsReportTooLarge: ErrorSpec(
+            status_code=422, code="ANALYTICS_REPORT_TOO_LARGE", message="Narrow report interval"
+        ),
         AttemptClaimUnavailable: ErrorSpec(
             status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"
         ),

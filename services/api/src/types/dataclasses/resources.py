@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
+from ..protocols.analytics import AnalyticsReader
 from ..protocols.assets import AssetDownloadSigner
 from ..protocols.credentials import KeyEncryptionProvider
 from ..protocols.readiness import Readiness
@@ -26,3 +27,4 @@ class Resources:
     credential_keys: KeyEncryptionProvider | None = None
     asset_download_signer: AssetDownloadSigner | None = None
     media_upload: MediaUploadService | None = None
+    analytics_reader: AnalyticsReader | None = None

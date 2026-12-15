@@ -2,6 +2,7 @@ from typing import Self
 
 from ai_config import BSettings
 from ai_config.options import (
+    ClickHouseOptions,
     PostgreSQLOptions,
     RedisOptions,
     S3Options,
@@ -65,6 +66,7 @@ class AssetDownloadOptions(S3Options):
 
 
 class ResourceConfig(PostgreSQLCoreConfig):
+    analytics_read: ClickHouseOptions | None = None
     development_keys: DevelopmentKeyOptions | None = None
     asset_download: AssetDownloadOptions | None = None
     media_staging: MediaStagingOptions | None = None
@@ -83,6 +85,8 @@ class ResourceConfig(PostgreSQLCoreConfig):
 
     @model_validator(mode="after")
     def validate_instances(self) -> Self:
+        if self.analytics_read is not None and self.analytics_read.database != "analytics":
+            raise ValueError("Analytics reader requires analytics database")
         if self.redis_auth_host == self.redis_runtime_host:
             raise ValueError("Redis Auth and Runtime require separate instances")
         if (

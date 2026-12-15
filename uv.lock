@@ -27,6 +27,7 @@ name = "ai-api"
 version = "0.1.0"
 source = { editable = "services/api" }
 dependencies = [
+    { name = "ai-clickhouse" },
     { name = "ai-config" },
     { name = "ai-rabbitmq" },
     { name = "ai-redis" },
@@ -47,6 +48,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ai-clickhouse", editable = "libs/datasources/clickhouse" },
     { name = "ai-config", editable = "libs/config" },
     { name = "ai-rabbitmq", editable = "libs/clients/rabbitmq" },
     { name = "ai-redis", editable = "libs/datasources/redis" },

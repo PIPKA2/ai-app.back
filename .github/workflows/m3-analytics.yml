@@ -9,6 +9,10 @@ on:
       - 'services/infra/clickhouse/**'
       - 'libs/types/dtos/v1/analytics.py'
       - 'services/api/migrations/**'
+      - 'services/api/src/datasources/clickhouse/**'
+      - 'services/api/src/types/dtos/analytics.py'
+      - 'services/api/src/services/analytics.py'
+      - 'services/api/src/routes/analytics_admin/**'
       - 'services/infra/postgres/init.sh'
       - 'tests/test_analytics*.py'
   workflow_dispatch:
