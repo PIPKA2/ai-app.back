@@ -84,6 +84,24 @@ def provision(client: httpx.Client, *, provider: str, vhost: str,
         client.request(method, path, json=body).raise_for_status()
 
 
+def create_missing_runtime_users(client: httpx.Client, *, administrator: str,
+                                 publisher: str, worker: str,
+                                 publisher_password: str, worker_password: str) -> None:
+    """Fresh disposable stacks only. Never replace existing passwords."""
+    if (len({administrator, publisher, worker}) != 3
+            or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', name) for name in (publisher, worker))
+            or any(len(value) < 32 for value in (publisher_password, worker_password))
+            or publisher_password == worker_password):
+        raise ValueError("Invalid runtime identity configuration")
+    for name, password in ((publisher, publisher_password), (worker, worker_password)):
+        path = f"/api/users/{quote(name, safe='')}"
+        response = client.get(path)
+        if response.status_code != 404:
+            response.raise_for_status()
+            raise ValueError("Runtime identity already exists; refusing to replace it")
+        client.put(path, json={"password": password, "tags": ""}).raise_for_status()
+
+
 def main() -> None:
     try:
         origin = os.environ["RABBITMQ_MANAGEMENT_URL"]
@@ -97,6 +115,12 @@ def main() -> None:
             base_url=origin, auth=(admin, os.environ["RABBITMQ_MANAGEMENT_PASSWORD"]),
             timeout=10, follow_redirects=False, trust_env=False,
         ) as client:
+            if os.environ.get("RABBITMQ_CREATE_RUNTIME_USERS") == "disposable":
+                create_missing_runtime_users(client, administrator=admin,
+                    publisher=os.environ["RUNTIME_RABBITMQ_USER"],
+                    worker=os.environ["PROVIDER_RABBITMQ_USER"],
+                    publisher_password=os.environ["RUNTIME_RABBITMQ_PASSWORD"],
+                    worker_password=os.environ["PROVIDER_RABBITMQ_PASSWORD"])
             provision(client, provider=os.environ["RABBITMQ_PROVIDER"],
                       vhost=os.environ.get("RABBITMQ_VHOST", "/"),
                       publisher=os.environ["RUNTIME_RABBITMQ_USER"],
