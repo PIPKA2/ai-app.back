@@ -66,13 +66,13 @@ E2E_MOCK_CONFIRM=disposable, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD and
 E2E_STORAGE_ORIGIN (trusted HTTPS storage origin), then run `make e2e-mock`.
 The Gateway defaults to http://127.0.0.1:8000; E2E_GATEWAY_URL accepts only
 local HTTP origins. The script creates a fresh user, funds it using audited
-adjustment, quotes a paid mock image route, replays the creation request,
-polls completion, downloads and verifies the asset, and checks history,
-wallet and one hold/capture. No token, signed URL or response body is printed.
+adjustment, quotes paid mock image and video routes, sends concurrent idempotent requests,
+polls completion, verifies both private assets and cross-tenant denial,
+and checks history, wallet and exactly one hold/capture per generation. No token, signed URL or response body is printed.
 It leaves test records for inspection. Use only disposable infrastructure.
 This test requires pre-provisioned admin, mock route, worker and account,
 S3 principals and HTTPS endpoint. It does not provision those resources.
-Video, concurrent dispatch, crash recovery and cross-tenant tests remain.
+Crash recovery, multi-worker capacity stress and hot-plug acceptance remain; concurrent admission alone does not prove capacity under load.
 The script has not been executed against live infrastructure.
 
 
@@ -98,3 +98,38 @@ access, publishes user prices of 10 credits, enables approved models/routes,
 waits for the account to become active and starts control-runtime. These are
 fixture settings, not production prices. Run make e2e-mock afterwards.
 The script has not been executed against a live stack.
+
+
+## One-command disposable acceptance
+
+Use Docker Compose v2, Python 3.12, uv and OpenSSL. From a fresh checkout,
+generate a real lockfile with make prepare-lock, review it and commit it.
+Set E2E_MOCK_CONFIRM=disposable and supply MOCK_MINIO_IMAGE and
+MOCK_MINIO_MC_IMAGE from a trusted registry (pin reviewed tags/digests).
+Do not assume the old public MinIO images can still be pulled.
+Then run make mock-acceptance.
+
+The helper creates an independently named Compose project and external
+worker network, generates fresh runtime secrets in process memory, provisions
+PG migrations, private bucket, scoped MinIO principals, RabbitMQ identities
+and topology, and loopback HTTPS on port 9443 using a temporary local CA.
+It registers a user through the normal API, promotes only that user as
+the first administrator with an audit entry in the isolated PG database,
+provisions the catalog and account, then runs the live acceptance script.
+No production stack or existing named volumes are reused. Ports 8000, 8002
+and 9443 must be free. TLS files are temporary infrastructure keys, not
+provider credentials; the local CA is trusted by the acceptance client only.
+Docker operators can inspect container environment, so this is dev-only.
+
+A successful run removes only its own disposable project and volumes/network.
+On failure, the project name and stage are printed, the HTTPS service is
+stopped, and other resources are left for investigation. Inspect with
+docker ps --filter label=com.docker.compose.project=PROJECT and targeted
+docker logs; do not dump environment/configuration or signed URLs. Generated
+secrets are not exported to the parent shell, and the temporary CA is deleted;
+the failed stack is not intended for reuse. Remove only resources bearing that
+unique project label after inspection. Existing environments are not reset.
+
+The launcher, policy setup and full Docker pipeline are unverified on a live
+stack in this repository increment. Failure-injection acceptance and real
+registry image access remain release gates.
