@@ -17,12 +17,15 @@ from ai_infra.analytics_provision import QUARANTINE
 from ai_infra.analytics_provision import provision as provision_analytics
 from ai_infra.analytics_queries import (
     BILLING_TOTALS,
+    COST_RECONCILIATION_TARGET,
+    GENERATION_RECONCILIATION_TARGET,
+    HEALTH_RECONCILIATION_TARGET,
     LEDGER_RECONCILIATION_TARGET,
     PROVIDER_COST_TOTALS,
     PROVIDER_HEALTH_LATEST,
     TERMINAL_COUNTS,
 )
-from ai_infra.analytics_reconcile import compare, ledger_row
+from ai_infra.analytics_reconcile import FactKind, compare, fact_row, ledger_row
 from ai_infra.clickhouse_migrate import apply
 from ai_infra.rabbitmq_topology import provision
 from ai_rabbitmq.connection import RabbitMQConnection
@@ -232,6 +235,15 @@ async def test_live_analytics_dedup_and_quarantine():
             assert len(latest.result_rows) == 1
             assert latest.result_rows[0][:2] == (provider, account)
             assert latest.result_rows[0][2][:3] == (False, None, None)
+            for kind, query, facts in (
+                (FactKind.GENERATION, GENERATION_RECONCILIATION_TARGET, [event]),
+                (FactKind.PROVIDER_COST, COST_RECONCILIATION_TARGET, [cost]),
+                (FactKind.PROVIDER_HEALTH, HEALTH_RECONCILIATION_TARGET, [health, unavailable]),
+            ):
+                projection = await client.query(query, parameters={**window, "limit": 11})
+                expected = [fact_row(fact, kind) for fact in facts]
+                observed = [tuple(row) for row in projection.result_rows]
+                assert compare(expected, observed, limit=10).matched
         admin_broker = RabbitMQConnection(
             options=broker_options("fixture_admin", admin_password)
         )
