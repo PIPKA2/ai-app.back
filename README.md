@@ -1,6 +1,6 @@
 # AI App Backend
 
-Stage 13 (in progress): reliable Mock generation baseline, generation and financial analytics,
+M3 — stages 13–14 (in progress): reliable Mock generation baseline, generation and financial analytics,
 provider cost estimates and health observations, historical ledger replay.
 Python 3.12, uv workspace, hybrid DDD monolith + independent microservices.
 No live provider integrations or PSP payments yet.
@@ -13,8 +13,11 @@ No live provider integrations or PSP payments yet.
 - [Stage 13 analytics](docs/runbooks/analytics.md): the independent RabbitMQ-to-ClickHouse
   projection, immutable financial events, scoped replay and exact deduplicated reports
   are implemented. Historical ledger backfill, outage and reconciliation acceptance,
-  admin HTTP reports and operator backlog/lag metrics are implemented; sustained outage acceptance remains open.
-- PostgreSQL migration head is 0026; ClickHouse analytics migration head is 0006.
+  admin HTTP reports and operator backlog/lag metrics are implemented. Sustained outage
+  and paid-core recovery tests passed on recorded baselines.
+- [M3 release gate](docs/runbooks/m3-acceptance.md): administrative operations and
+  expanded analytics are in progress; remaining requirements and verification are explicit.
+- PostgreSQL migration head is 0026; ClickHouse analytics migration head is 0007.
   [GitHub Actions](https://github.com/PIPKA2/ai-app.back/actions) records current test evidence.
 - The stage-by-stage notes below describe historical increments, not the present status.
   Later runbooks supersede older statements about missing dependencies and unverified tests.
