@@ -8,6 +8,8 @@ on:
       - 'services/infra/src/clickhouse_migrate.py'
       - 'services/infra/clickhouse/**'
       - 'libs/types/dtos/v1/analytics.py'
+      - 'services/api/migrations/**'
+      - 'services/infra/postgres/init.sh'
       - 'tests/test_analytics*.py'
   workflow_dispatch:
 permissions:
@@ -15,7 +17,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +42,7 @@ jobs:
             "$TEST_ANALYTICS_PUBLISHER_PASSWORD" "$TEST_ANALYTICS_CONSUMER_PASSWORD" "$worker_password"; do
             echo "::add-mask::$secret"
           done
-          trap 'docker rm -f m3-ch m3-rabbit >/dev/null 2>&1 || true' EXIT
+          trap 'docker rm -f m3-ch m3-rabbit m3-pg >/dev/null 2>&1 || true' EXIT
           docker run -d --name m3-ch -p 127.0.0.1:8123:8123 \
             -e CLICKHOUSE_DB=analytics -e CLICKHOUSE_USER=fixture_admin \
             -e CLICKHOUSE_PASSWORD="$TEST_ANALYTICS_ADMIN_PASSWORD" \
@@ -69,3 +71,44 @@ jobs:
           docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_worker "$worker_password"
           docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_analytics "$TEST_ANALYTICS_CONSUMER_PASSWORD"
           uv run --locked pytest -q tests/test_analytics_ingest.py tests/test_analytics_live.py
+          export TEST_RECONCILE_PG_ADMIN_PASSWORD=$(openssl rand -hex 32)
+          export TEST_RECONCILE_PG_READER_PASSWORD=$(openssl rand -hex 32)
+          export TEST_RECONCILE_CH_READER_PASSWORD=$(openssl rand -hex 32)
+          core_password=$(openssl rand -hex 32)
+          migration_password=$(openssl rand -hex 32)
+          for secret in "$TEST_RECONCILE_PG_ADMIN_PASSWORD" "$TEST_RECONCILE_PG_READER_PASSWORD" \
+            "$TEST_RECONCILE_CH_READER_PASSWORD" "$core_password" "$migration_password"; do
+            echo "::add-mask::$secret"
+          done
+          docker run -d --name m3-pg -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=bootstrap_admin -e POSTGRES_PASSWORD="$TEST_RECONCILE_PG_ADMIN_PASSWORD" \
+            -e POSTGRES_DB=ai_app -e POSTGRES_CORE_PASSWORD="$core_password" \
+            -e POSTGRES_MIGRATION_PASSWORD="$migration_password" \
+            -v "$PWD/services/infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro" postgres:16.8
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec m3-pg pg_isready -h 127.0.0.1 -U bootstrap_admin -d ai_app >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          export POSTGRES_HOST=127.0.0.1 POSTGRES_DB=ai_app
+          export POSTGRES_MIGRATION_USER=ai_migration POSTGRES_MIGRATION_PASSWORD="$migration_password"
+          uv run --locked --package ai-api alembic -c services/api/alembic.ini upgrade head
+          docker exec m3-pg psql -U bootstrap_admin -d ai_app -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE fixture_reconcile LOGIN PASSWORD '$TEST_RECONCILE_PG_READER_PASSWORD'" \
+            -c "GRANT CONNECT ON DATABASE ai_app TO fixture_reconcile" \
+            -c "GRANT USAGE ON SCHEMA integration TO fixture_reconcile" \
+            -c "GRANT SELECT ON integration.published_analytics_events, integration.legacy_ledger_analytics_events TO fixture_reconcile"
+          docker exec m3-ch clickhouse-client --user fixture_admin \
+            --password "$TEST_ANALYTICS_ADMIN_PASSWORD" --query \
+            "CREATE USER fixture_reconcile IDENTIFIED WITH sha256_password BY '$TEST_RECONCILE_CH_READER_PASSWORD'"
+          for table in billing_events domain_events provider_cost_events provider_health_events; do
+            docker exec m3-ch clickhouse-client --user fixture_admin \
+              --password "$TEST_ANALYTICS_ADMIN_PASSWORD" --query \
+              "GRANT SELECT ON analytics.$table TO fixture_reconcile"
+          done
+          export TEST_ANALYTICS_RECONCILE_DISPOSABLE=1
+          uv run --locked pytest -q tests/test_analytics_reconcile_live.py
