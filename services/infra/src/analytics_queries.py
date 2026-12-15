@@ -58,3 +58,36 @@ WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
 GROUP BY provider_id, account_id
 ORDER BY provider_id, account_id
 """
+
+
+# Operator reconciliation is read-only and separate from the analytics writer.
+# The two views are disjoint by construction. Pending outbox rows are excluded.
+LEDGER_RECONCILIATION_SOURCE = """
+SELECT id, created_at, payload
+FROM (
+    SELECT id, created_at, payload
+    FROM integration.published_analytics_events
+    WHERE event_type = 'billing.ledger.recorded'
+      AND created_at >= :start AND created_at < :end
+    UNION ALL
+    SELECT id, created_at, payload
+    FROM integration.legacy_ledger_analytics_events
+    WHERE created_at >= :start AND created_at < :end
+) AS events
+ORDER BY created_at, id
+LIMIT :limit
+"""
+
+# DISTINCT intentionally examines the raw deliveries, not FINAL. Identical
+# duplicates collapse, but conflicting values for a single ID remain visible
+# until merges. A bounded window and result limit avoid unbounded report output.
+LEDGER_RECONCILIATION_TARGET = """
+SELECT DISTINCT event_id, toUnixTimestamp64Micro(occurred_at),
+       event_type, schema_version, wallet_id, user_ref, generation_id,
+       entry_type, unit, delta_available, delta_reserved, available_after, reserved_after
+FROM analytics.billing_events
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+ORDER BY event_id
+LIMIT {limit:UInt32}
+"""
