@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 
+from ai_types.dtos.v1.analytics import GenerationEvent
 from ai_types.dtos.v1.messages import SubmitCommand
 
 from ..config.constants import (
@@ -33,6 +34,7 @@ class OutboxRelay:
     def _body(lease: OutboxLease) -> bytes:
         # Never turn a row into an arbitrary AMQP route. The message identity
         # must match the durable outbox ID on every delivery.
+        payload = lease.payload
         try:
             if lease.exchange_name == OUTBOX_COMMAND_EXCHANGE:
                 command = SubmitCommand.model_validate(lease.payload)
@@ -52,12 +54,23 @@ class OutboxRelay:
                     or lease.payload.get("generation_id") != str(lease.aggregate_id)
                     or type(lease.payload.get("schema_version")) is not int
                     or lease.payload["schema_version"] != 1
+                    or lease.created_at is None
+                    or "occurred_at" in lease.payload
+                    or "event_type" in lease.payload
                 ):
                     raise InvalidOutboxMessage()
+                event = GenerationEvent.model_validate(
+                    {
+                        **lease.payload,
+                        "occurred_at": lease.created_at,
+                        "event_type": lease.event_type,
+                    }
+                )
+                payload = event.model_dump(mode="json", exclude_none=True)
             else:
                 raise InvalidOutboxMessage()
             body = json.dumps(
-                lease.payload,
+                payload,
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),

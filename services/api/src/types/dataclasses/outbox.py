@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from uuid import UUID
 
 
@@ -19,6 +20,8 @@ class OutboxLease:
     lease_token: UUID
 
     publish_attempts: int
+
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

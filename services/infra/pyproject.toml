@@ -2,7 +2,7 @@
 name = "ai-infra"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ['libs-datasources-postgresql', 'ai-redis', 'ai-clickhouse', 'ai-rabbitmq', 'ai-storage', 'httpx>=0.28,<1']
+dependencies = ['libs-datasources-postgresql', 'ai-redis', 'ai-clickhouse', 'ai-rabbitmq', 'ai-storage', 'ai-types', 'httpx>=0.28,<1']
 
 [project.scripts]
 ai-infra-smoke = "ai_infra.smoke:main"
@@ -14,6 +14,7 @@ ai-redis = { workspace = true }
 ai-clickhouse = { workspace = true }
 ai-rabbitmq = { workspace = true }
 ai-storage = { workspace = true }
+ai-types = { workspace = true }
 
 [build-system]
 requires = ["setuptools>=75,<83"]

@@ -1,0 +1,63 @@
+from typing import Literal, Self
+from uuid import UUID
+
+from ai_types._types.operation import OperationName
+from ai_types.schemas.base import Contract
+from pydantic import AwareDatetime, Field, model_validator
+
+
+class GenerationEvent(Contract):
+    """Sanitized immutable projection of a committed generation transition."""
+
+    schema_version: Literal[1]
+    event_id: UUID
+    occurred_at: AwareDatetime
+    event_type: Literal[
+        "generation.created",
+        "generation.dispatched",
+        "generation.submitting",
+        "generation.processing",
+        "generation.uploading",
+        "generation.needs_reconciliation",
+        "generation.completed",
+        "generation.failed",
+        "generation.cancelled",
+    ]
+    generation_id: UUID
+    attempt_id: UUID | None = None
+    model_id: UUID | None = None
+    operation: OperationName | None = None
+    status: Literal[
+        "queued",
+        "dispatched",
+        "submitting",
+        "processing",
+        "uploading",
+        "needs_reconciliation",
+        "completed",
+        "failed",
+        "cancelled",
+    ]
+    state_version: int = Field(ge=0, le=2**63 - 1, strict=True)
+
+    @model_validator(mode="after")
+    def validate_transition(self) -> Self:
+        if self.event_type == "generation.created":
+            if (
+                self.status != "queued"
+                or self.state_version != 0
+                or self.attempt_id is not None
+                or self.model_id is None
+                or self.operation is None
+            ):
+                raise ValueError("Invalid creation event")
+        elif (
+            self.event_type != f"generation.{self.status}"
+            or self.status == "queued"
+            or self.state_version == 0
+            or self.attempt_id is None
+            or self.model_id is not None
+            or self.operation is not None
+        ):
+            raise ValueError("Invalid attempt transition")
+        return self

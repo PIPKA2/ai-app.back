@@ -45,6 +45,7 @@ def lease():
         payload=command.model_dump(mode="json"),
         lease_token=uuid4(),
         publish_attempts=1,
+        created_at=datetime.now(UTC),
     )
 
 
@@ -139,6 +140,10 @@ async def test_event_and_batch_bound(lease):
             "event_id": str(lease.id),
             "generation_id": str(lease.aggregate_id),
             "schema_version": 1,
+            "model_id": str(uuid4()),
+            "operation": "text-to-video",
+            "status": "queued",
+            "state_version": 0,
         },
     )
     repo, publisher = AsyncMock(), AsyncMock()

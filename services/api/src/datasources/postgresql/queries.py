@@ -784,7 +784,7 @@ OUTBOX_CLAIM = text("""
         publish_attempts = LEAST(o.publish_attempts::bigint + 1, 2147483647)::integer
     FROM candidate WHERE o.id = candidate.id
     RETURNING o.id, o.aggregate_id, o.event_type, o.exchange_name, o.routing_key,
-              o.payload, o.lease_token, o.publish_attempts
+              o.payload, o.lease_token, o.publish_attempts, o.created_at
 """)
 OUTBOX_CONFIRM = text("""
     UPDATE integration.outbox

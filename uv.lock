@@ -153,6 +153,7 @@ dependencies = [
     { name = "ai-rabbitmq" },
     { name = "ai-redis" },
     { name = "ai-storage" },
+    { name = "ai-types" },
     { name = "httpx" },
     { name = "libs-datasources-postgresql" },
 ]
@@ -163,6 +164,7 @@ requires-dist = [
     { name = "ai-rabbitmq", editable = "libs/clients/rabbitmq" },
     { name = "ai-redis", editable = "libs/datasources/redis" },
     { name = "ai-storage", editable = "libs/clients/storage" },
+    { name = "ai-types", editable = "libs/types" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "libs-datasources-postgresql", editable = "libs/datasources/postgresql" },
 ]
