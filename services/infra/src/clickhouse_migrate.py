@@ -47,9 +47,12 @@ async def apply(client: "AsyncClient", root: Path) -> None:
         )
 
     await client.command(CREATE_LEDGER)
-    result = await client.query(f"SELECT DISTINCT version, checksum FROM {LEDGER}")
+    result = await client.query(f"SELECT DISTINCT version, toString(checksum) FROM {LEDGER}")
     applied: dict[str, str] = {}
     for version, checksum in result.result_rows:
+        # FixedString is returned as bytes by some clickhouse-connect versions.
+        if isinstance(checksum, bytes):
+            checksum = checksum.decode("ascii")
         if (
             version not in migrations
             or migrations[version][0] != checksum
