@@ -34,3 +34,27 @@ WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
 GROUP BY unit, entry_type
 ORDER BY unit, entry_type
 """
+
+
+# Estimates, charges and adjustments are distinct measures; never sum all kinds.
+PROVIDER_COST_TOTALS = """
+SELECT provider_id, unit, cost_kind, count() AS entries,
+       sum(toDecimal128(amount, 8)) AS total
+FROM analytics.provider_cost_events FINAL
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+GROUP BY provider_id, unit, cost_kind
+ORDER BY provider_id, unit, cost_kind
+"""
+
+# Tuple argMax preserves nulls from an unavailable latest observation.
+PROVIDER_HEALTH_LATEST = """
+SELECT provider_id, account_id,
+       argMax(tuple(available, balance, unit, cooldown_until, occurred_at),
+              tuple(occurred_at, event_id)) AS observation
+FROM analytics.provider_health_events FINAL
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+GROUP BY provider_id, account_id
+ORDER BY provider_id, account_id
+"""

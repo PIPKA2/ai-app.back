@@ -47,15 +47,16 @@ class OutboxRelay:
                 ):
                     raise InvalidOutboxMessage()
             elif lease.exchange_name == OUTBOX_EVENT_EXCHANGE:
+                aggregate_field = {
+                    "billing.ledger.recorded": "wallet_id",
+                    "provider.cost.recorded": "attempt_id",
+                    "provider.health.observed": "account_id",
+                }.get(lease.event_type, "generation_id")
                 if (
                     lease.event_type not in OUTBOX_EVENT_TYPES
                     or lease.routing_key != lease.event_type
                     or lease.payload.get("event_id") != str(lease.id)
-                    or lease.payload.get(
-                        "wallet_id"
-                        if lease.event_type == "billing.ledger.recorded"
-                        else "generation_id"
-                    ) != str(lease.aggregate_id)
+                    or lease.payload.get(aggregate_field) != str(lease.aggregate_id)
                     or type(lease.payload.get("schema_version")) is not int
                     or lease.payload["schema_version"] != 1
                     or lease.created_at is None

@@ -15,6 +15,8 @@ from ai_types.dtos.v1.analytics import (
     AnalyticsEvent,
     BillingEvent,
     GenerationEvent,
+    ProviderCostEvent,
+    ProviderHealthEvent,
     validate_analytics_event,
 )
 from pydantic import Field, SecretStr
@@ -54,6 +56,16 @@ BILLING_COLUMNS = (
     "delta_reserved",
     "available_after",
     "reserved_after",
+)
+COST_TABLE = "analytics.provider_cost_events"
+COST_COLUMNS = (
+    "event_id", "occurred_at", "provider_id", "account_id", "generation_id",
+    "attempt_id", "cost_kind", "amount", "unit",
+)
+HEALTH_TABLE = "analytics.provider_health_events"
+HEALTH_COLUMNS = (
+    "event_id", "occurred_at", "provider_id", "account_id", "available",
+    "balance", "unit", "cooldown_until",
 )
 MAX_BODY_BYTES = 8192
 BATCH_SIZE = 500
@@ -154,6 +166,33 @@ def billing_row(event: BillingEvent) -> list[object]:
     ]
 
 
+def cost_row(event: ProviderCostEvent) -> list[object]:
+    return [
+        event.event_id,
+        event.occurred_at.astimezone(UTC),
+        event.provider_id,
+        event.account_id,
+        event.generation_id,
+        event.attempt_id,
+        event.cost_kind,
+        event.amount,
+        event.unit,
+    ]
+
+
+def health_row(event: ProviderHealthEvent) -> list[object]:
+    return [
+        event.event_id,
+        event.occurred_at.astimezone(UTC),
+        event.provider_id,
+        event.account_id,
+        event.available,
+        event.balance,
+        event.unit,
+        event.cooldown_until.astimezone(UTC) if event.cooldown_until else None,
+    ]
+
+
 class AnalyticsWriter:
     def __init__(self, *, connection: ClickHouseConnection) -> None:
         self._connection = connection
@@ -164,6 +203,10 @@ class AnalyticsWriter:
         async with self._connection.open() as client:
             generations = [row(event) for event in events if isinstance(event, GenerationEvent)]
             billing = [billing_row(event) for event in events if isinstance(event, BillingEvent)]
+            costs = [cost_row(event) for event in events if isinstance(event, ProviderCostEvent)]
+            health = [
+                health_row(event) for event in events if isinstance(event, ProviderHealthEvent)
+            ]
             # A partial multi-table insert is safe to replay: each table uses
             # stable event IDs and exact report queries.
             if generations:
@@ -177,6 +220,14 @@ class AnalyticsWriter:
                     column_names=list(BILLING_COLUMNS),
                     settings={"async_insert": 0},
                 )
+            for table, columns, data in (
+                (COST_TABLE, COST_COLUMNS, costs),
+                (HEALTH_TABLE, HEALTH_COLUMNS, health),
+            ):
+                if data:
+                    await client.insert(
+                        table, data, column_names=list(columns), settings={"async_insert": 0}
+                    )
 
 
 class AnalyticsConsumer:

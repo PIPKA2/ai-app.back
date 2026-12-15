@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 from ....types.dataclasses.account_health import HealthCandidate, HealthObservation
@@ -47,6 +49,7 @@ class PostgreSQLAccountHealth:
             result = await session.execute(
                 queries.MOCK_HEALTH_RECORD,
                 {
+                    "event_id": uuid4(),
                     "account_id": scope.account_id,
                     "credential_id": scope.id,
                     "updated_at": candidate.updated_at,

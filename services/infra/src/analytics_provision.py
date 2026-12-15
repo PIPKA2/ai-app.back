@@ -38,6 +38,10 @@ def provision(
         f"/api/bindings/{v}/e/{EVENTS}/q/{ANALYTICS}",
         json={"routing_key": "billing.#", "arguments": {}},
     ).raise_for_status()
+    client.post(
+        f"/api/bindings/{v}/e/{EVENTS}/q/{ANALYTICS}",
+        json={"routing_key": "provider.#", "arguments": {}},
+    ).raise_for_status()
     policy = {
         "pattern": exact(ANALYTICS),
         "definition": {

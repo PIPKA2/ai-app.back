@@ -92,6 +92,7 @@ def topology(provider: str, vhost: str, publisher: str, worker: str) -> list[Ope
         declare(ANALYTICS, {"x-queue-type": "quorum"}),
         bind(EVENTS, ANALYTICS, "generation.#"),
         bind(EVENTS, ANALYTICS, "billing.#"),
+        bind(EVENTS, ANALYTICS, "provider.#"),
         permissions(publisher, DENY, exact(COMMANDS, EVENTS), DENY),
         # The FastStream direct-reply consumer may require the special
         # reply-to pseudo-queue. Never allow arbitrary queue declarations.

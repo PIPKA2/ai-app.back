@@ -433,6 +433,8 @@ OUTBOX_EVENT_EXCHANGE = "generation.events.v1"
 OUTBOX_EVENT_TYPES = frozenset(
     {
         "billing.ledger.recorded",
+        "provider.cost.recorded",
+        "provider.health.observed",
         "generation.created",
         "generation.dispatched",
         "generation.submitting",

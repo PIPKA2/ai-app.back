@@ -1,9 +1,11 @@
+import re
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from ai_types._types.operation import OperationName
 from ai_types.schemas.base import Contract
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, BeforeValidator, Field, model_validator
 
 
 class GenerationEvent(Contract):
@@ -85,7 +87,63 @@ class BillingEvent(Contract):
     reserved_after: CreditBalance
 
 
-type AnalyticsEvent = GenerationEvent | BillingEvent
+def parse_decimal(value: object) -> Decimal:
+    if isinstance(value, Decimal):
+        return value
+    if not isinstance(value, str) or not re.fullmatch(r"-?[0-9]{1,16}(\.[0-9]{1,8})?", value):
+        raise ValueError("Expected exact decimal string")
+    return Decimal(value)
+
+
+ProviderAmount = Annotated[
+    Decimal, BeforeValidator(parse_decimal), Field(max_digits=24, decimal_places=8)
+]
+ProviderUnit = Annotated[str, Field(pattern=r"^[A-Z0-9_]{1,32}$")]
+
+
+class ProviderCostEvent(Contract):
+    schema_version: Literal[1]
+    event_id: UUID
+    occurred_at: AwareDatetime
+    event_type: Literal["provider.cost.recorded"]
+    provider_id: UUID
+    account_id: UUID
+    generation_id: UUID
+    attempt_id: UUID
+    cost_kind: Literal["estimate", "charge", "adjustment"]
+    amount: ProviderAmount
+    unit: ProviderUnit
+
+    @model_validator(mode="after")
+    def validate_amount(self) -> Self:
+        if self.cost_kind != "adjustment" and self.amount < 0:
+            raise ValueError("Negative provider cost")
+        return self
+
+
+class ProviderHealthEvent(Contract):
+    schema_version: Literal[1]
+    event_id: UUID
+    occurred_at: AwareDatetime
+    event_type: Literal["provider.health.observed"]
+    provider_id: UUID
+    account_id: UUID
+    available: bool = Field(strict=True)
+    balance: ProviderAmount | None = None
+    unit: ProviderUnit | None = None
+    cooldown_until: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_balance(self) -> Self:
+        if self.available:
+            if self.balance is None or self.balance < 0 or self.unit is None:
+                raise ValueError("Missing observed balance")
+        elif self.balance is not None or self.unit is not None:
+            raise ValueError("Unavailable account cannot report fresh balance")
+        return self
+
+
+type AnalyticsEvent = GenerationEvent | BillingEvent | ProviderCostEvent | ProviderHealthEvent
 
 
 def validate_analytics_event(payload: dict[str, object]) -> AnalyticsEvent:
@@ -93,4 +151,8 @@ def validate_analytics_event(payload: dict[str, object]) -> AnalyticsEvent:
         raise ValueError("Invalid analytics version")
     if payload.get("event_type") == "billing.ledger.recorded":
         return BillingEvent.model_validate(payload)
+    if payload.get("event_type") == "provider.cost.recorded":
+        return ProviderCostEvent.model_validate(payload)
+    if payload.get("event_type") == "provider.health.observed":
+        return ProviderHealthEvent.model_validate(payload)
     return GenerationEvent.model_validate(payload)

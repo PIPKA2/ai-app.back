@@ -122,6 +122,12 @@ class DispatchRepository:
                     return None
                 await session.execute(queries.DISPATCH_INSERT_ATTEMPT, params)
                 await session.execute(queries.DISPATCH_INSERT_RESERVATION, params)
+                if (
+                    await session.execute(
+                        queries.PROVIDER_ESTIMATE_OUTBOX, {**params, "cost_event_id": uuid4()}
+                    )
+                ).scalar_one_or_none() is None:
+                    raise DispatchUnavailable()
                 version = (
                     await session.execute(queries.DISPATCH_UPDATE_GENERATION, params)
                 ).scalar_one_or_none()

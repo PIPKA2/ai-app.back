@@ -1405,6 +1405,7 @@ MOCK_HEALTH_CANDIDATES = text("""
 """)
 
 MOCK_HEALTH_RECORD = text("""
+    WITH observed AS (
     UPDATE providers.provider_accounts a
     SET status = CASE WHEN :available THEN 'active' ELSE a.status END,
         health_status = CASE WHEN :available THEN 'healthy' ELSE 'unknown' END,
@@ -1426,7 +1427,20 @@ MOCK_HEALTH_RECORD = text("""
                     AND c.status = 'active' AND c.purpose = 'generation'
                     AND c.auth_type = 'api_key'
                     AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()))
-    RETURNING a.id
+    RETURNING a.id, a.provider_id, a.last_health_at, a.balance, a.balance_unit, a.cooldown_until
+    )
+    INSERT INTO integration.outbox
+        (id, event_type, aggregate_id, exchange_name, routing_key, payload, created_at)
+    SELECT :event_id, 'provider.health.observed', id, 'generation.events.v1',
+        'provider.health.observed',
+        jsonb_strip_nulls(jsonb_build_object(
+            'schema_version', 1, 'event_id', CAST(:event_id AS uuid), 'provider_id', provider_id,
+            'account_id', id, 'available', CAST(:available AS boolean),
+            'balance', CASE WHEN :available THEN balance::text ELSE NULL END,
+            'unit', CASE WHEN :available THEN balance_unit ELSE NULL END,
+            'cooldown_until', cooldown_until)),
+        last_health_at
+    FROM observed RETURNING aggregate_id
 """)
 
 
@@ -1542,5 +1556,30 @@ LEDGER_ANALYTICS_OUTBOX = text("""
     FROM billing.wallet_ledger l
     JOIN billing.user_wallets w ON w.id = l.wallet_id AND w.user_id = l.user_id
     WHERE l.id = :ledger_id
+    RETURNING id
+""")
+
+
+# Dispatch estimates are immutable facts, never inferred actual vendor charges.
+PROVIDER_ESTIMATE_OUTBOX = text("""
+    WITH recorded AS (
+        INSERT INTO billing.provider_cost_events
+            (id, attempt_id, amount, unit, cost_kind, source, operation_key, occurred_at)
+        SELECT :cost_event_id, id, estimated_cost, cost_unit, 'estimate', 'dispatch',
+            'dispatch-estimate:' || id::text, created_at
+        FROM generation.generation_attempts WHERE id = :attempt_id
+        RETURNING id, attempt_id, amount, unit, cost_kind, occurred_at
+    )
+    INSERT INTO integration.outbox
+        (id, event_type, aggregate_id, exchange_name, routing_key, payload, created_at)
+    SELECT c.id, 'provider.cost.recorded', c.attempt_id, 'generation.events.v1',
+        'provider.cost.recorded',
+        jsonb_build_object(
+            'schema_version', 1, 'event_id', c.id, 'provider_id', a.provider_id,
+            'account_id', a.account_id, 'generation_id', a.generation_id,
+            'attempt_id', a.id, 'cost_kind', c.cost_kind, 'amount', c.amount::text,
+            'unit', c.unit),
+        c.occurred_at
+    FROM recorded c JOIN generation.generation_attempts a ON a.id = c.attempt_id
     RETURNING id
 """)
