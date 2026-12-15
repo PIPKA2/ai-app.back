@@ -56,7 +56,7 @@ class SupportRepository:
                 await session.execute(
                     queries.SUPPORT_SNAPSHOT
                 )
-                await session.execute(text("SET LOCAL statement_timeout = '5s'"))
+                await session.execute(queries.SUPPORT_READ_TIMEOUT)
                 result = await session.execute(queries.SUPPORT_WALLET, {"user_id": user_id})
                 wallet = result.mappings().one_or_none()
                 if wallet is None:
