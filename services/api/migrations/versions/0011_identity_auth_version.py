@@ -13,7 +13,8 @@ def upgrade() -> None:
         "ALTER TABLE identity.user_accounts ADD COLUMN auth_version BIGINT NOT NULL DEFAULT 0"
     )
     op.execute(
-        "ALTER TABLE identity.user_accounts ADD CONSTRAINT ck_user_accounts_auth_version CHECK (auth_version >= 0)"
+        "ALTER TABLE identity.user_accounts ADD CONSTRAINT ck_user_accounts_auth_version CHECK "
+        "(auth_version >= 0)"
     )
 
 

@@ -41,7 +41,8 @@ CREATE TABLE identity.user_api_keys (
     revoked_at TIMESTAMP WITH TIME ZONE,
     last_used_at TIMESTAMP WITH TIME ZONE,
     CONSTRAINT pk_user_api_keys PRIMARY KEY (id),
-    CONSTRAINT fk_user_api_keys_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id),
+    CONSTRAINT fk_user_api_keys_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES
+        identity.user_accounts (id),
     CONSTRAINT uq_user_api_keys_key_hash UNIQUE (key_hash)
 )
 """)
@@ -58,7 +59,8 @@ CREATE TABLE identity.user_limits (
     CONSTRAINT ck_user_limits_active_nonnegative CHECK (max_active_generations >= 0),
     CONSTRAINT ck_user_limits_pending_nonnegative CHECK (max_pending_generations >= 0),
     CONSTRAINT ck_user_limits_daily_nonnegative CHECK (daily_credit_limit >= 0),
-    CONSTRAINT fk_user_limits_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
+    CONSTRAINT fk_user_limits_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES
+        identity.user_accounts (id)
 )
 """)
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE identity.user_limits TO ai_core")
@@ -70,7 +72,8 @@ CREATE TABLE identity.user_auth_events (
     session_id UUID,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
     CONSTRAINT pk_user_auth_events PRIMARY KEY (id),
-    CONSTRAINT fk_user_auth_events_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
+    CONSTRAINT fk_user_auth_events_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES
+        identity.user_accounts (id)
 )
 """)
     op.execute("CREATE INDEX ix_user_auth_events_user_id ON identity.user_auth_events (user_id)")

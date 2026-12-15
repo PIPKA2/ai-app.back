@@ -22,7 +22,8 @@ def upgrade() -> None:
             sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32),
             created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
             PRIMARY KEY (attempt_id, fence, output_index),
-            FOREIGN KEY (attempt_id, generation_id) REFERENCES generation.generation_attempts(id, generation_id),
+            FOREIGN KEY (attempt_id, generation_id) REFERENCES
+                generation.generation_attempts(id, generation_id),
             FOREIGN KEY (generation_id, user_id) REFERENCES generation.generations(id, user_id)
         )
     """)

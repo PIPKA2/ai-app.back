@@ -25,7 +25,8 @@ CREATE TABLE billing.user_wallets (
     CONSTRAINT ck_user_wallets_available_nonnegative CHECK (available_balance >= 0),
     CONSTRAINT ck_user_wallets_reserved_nonnegative CHECK (reserved_balance >= 0),
     CONSTRAINT ck_user_wallets_version_nonnegative CHECK (version >= 0),
-    CONSTRAINT fk_user_wallets_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES identity.user_accounts (id)
+    CONSTRAINT fk_user_wallets_user_id_user_accounts FOREIGN KEY(user_id) REFERENCES
+        identity.user_accounts (id)
 )
 """)
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.user_wallets TO ai_core")

@@ -48,7 +48,8 @@ CREATE TABLE billing.wallet_ledger (
 )
 """)
     op.execute(
-        "CREATE INDEX wallet_ledger_history_idx ON billing.wallet_ledger (wallet_id, created_at DESC, id DESC)"
+        "CREATE INDEX wallet_ledger_history_idx ON billing.wallet_ledger (wallet_id, created_at "
+        "DESC, id DESC)"
     )
     op.execute("""
 CREATE TABLE billing.payment_orders (
@@ -68,7 +69,8 @@ CREATE TABLE billing.payment_orders (
 )
 """)
     op.execute(
-        "CREATE INDEX wallet_holds_wallet_idx ON billing.wallet_holds (wallet_id) WHERE status = 'held'"
+        "CREATE INDEX wallet_holds_wallet_idx ON billing.wallet_holds (wallet_id) WHERE status "
+        "= 'held'"
     )
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE billing.wallet_holds TO ai_core")
     op.execute("GRANT SELECT, INSERT ON TABLE billing.wallet_ledger TO ai_core")

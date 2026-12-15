@@ -18,12 +18,14 @@ CREATE TABLE providers.dispatch_limits (
     op.execute("""
 CREATE TABLE catalog.route_dispatch_costs (
     route_id uuid PRIMARY KEY REFERENCES catalog.provider_models(id),
-    estimated_cost numeric(24,8) NOT NULL CHECK (estimated_cost >= 0 AND estimated_cost <> 'NaN'::numeric),
+    estimated_cost numeric(24,8) NOT NULL CHECK (estimated_cost >= 0 AND estimated_cost <>
+        'NaN'::numeric),
     cost_unit text NOT NULL CHECK (length(cost_unit) BETWEEN 1 AND 32)
 )
 """)
     op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON providers.dispatch_limits, catalog.route_dispatch_costs TO ai_core"
+        "GRANT SELECT, INSERT, UPDATE ON providers.dispatch_limits, "
+        "catalog.route_dispatch_costs TO ai_core"
     )
 
 

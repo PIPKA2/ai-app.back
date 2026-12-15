@@ -77,7 +77,8 @@ CREATE TABLE providers.account_model_access (
     provider_model_id uuid NOT NULL,
     provider_id uuid NOT NULL,
     FOREIGN KEY (account_id, provider_id) REFERENCES providers.provider_accounts(id, provider_id),
-    FOREIGN KEY (provider_model_id, provider_id) REFERENCES catalog.provider_models(id, provider_id),
+    FOREIGN KEY (provider_model_id, provider_id) REFERENCES catalog.provider_models(id,
+        provider_id),
     enabled boolean NOT NULL DEFAULT true,
     PRIMARY KEY (account_id, provider_model_id)
 )

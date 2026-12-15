@@ -42,10 +42,12 @@ CREATE TABLE billing.payment_webhook_inbox (
 )
 """)
     op.execute(
-        "CREATE INDEX provider_cost_attempt_idx ON billing.provider_cost_events (attempt_id, occurred_at)"
+        "CREATE INDEX provider_cost_attempt_idx ON billing.provider_cost_events (attempt_id, "
+        "occurred_at)"
     )
     op.execute(
-        "CREATE INDEX security_audit_resource_idx ON security.audit_log (resource_type, resource_id, created_at)"
+        "CREATE INDEX security_audit_resource_idx ON security.audit_log (resource_type, "
+        "resource_id, created_at)"
     )
     op.execute("GRANT SELECT, INSERT ON TABLE billing.refunds TO ai_core")
     op.execute("GRANT SELECT, INSERT ON TABLE billing.provider_cost_events TO ai_core")

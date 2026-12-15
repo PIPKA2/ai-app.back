@@ -10,7 +10,8 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute(
-        "ALTER TABLE security.service_identities ADD COLUMN auth_version bigint NOT NULL DEFAULT 1 CHECK (auth_version BETWEEN 1 AND 9007199254740991)"
+        "ALTER TABLE security.service_identities ADD COLUMN auth_version bigint NOT NULL "
+        "DEFAULT 1 CHECK (auth_version BETWEEN 1 AND 9007199254740991)"
     )
     op.execute("""
 CREATE FUNCTION security.bump_service_auth_version() RETURNS trigger

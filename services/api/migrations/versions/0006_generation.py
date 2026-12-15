@@ -39,7 +39,8 @@ CREATE TABLE generation.generations (
     UNIQUE (user_id, idempotency_key),
     UNIQUE (id, user_id),
     UNIQUE (id, model_id, operation),
-    FOREIGN KEY (price_rule_id, model_id, operation) REFERENCES billing.price_rules(id, model_id, operation)
+    FOREIGN KEY (price_rule_id, model_id, operation) REFERENCES billing.price_rules(id,
+        model_id, operation)
 )
 """)
     op.execute("""
@@ -81,8 +82,10 @@ CREATE TABLE generation.generation_attempts (
     UNIQUE (generation_id, attempt_no),
     UNIQUE (id, account_id),
     UNIQUE (id, generation_id),
-    FOREIGN KEY (generation_id, model_id, operation) REFERENCES generation.generations(id, model_id, operation),
-    FOREIGN KEY (provider_model_id, provider_id, model_id, operation) REFERENCES catalog.provider_models(id, provider_id, model_id, operation),
+    FOREIGN KEY (generation_id, model_id, operation) REFERENCES generation.generations(id,
+        model_id, operation),
+    FOREIGN KEY (provider_model_id, provider_id, model_id, operation) REFERENCES
+        catalog.provider_models(id, provider_id, model_id, operation),
     UNIQUE (provider_id, external_idempotency_key),
     FOREIGN KEY (account_id, provider_id) REFERENCES providers.provider_accounts(id, provider_id),
     FOREIGN KEY (credential_id, account_id) REFERENCES security.provider_credentials(id, account_id)
@@ -138,18 +141,23 @@ CREATE TABLE generation.generation_events (
     state_version bigint NOT NULL CHECK (state_version >= 0),
     payload jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (attempt_id, generation_id) REFERENCES generation.generation_attempts(id, generation_id),
+    FOREIGN KEY (attempt_id, generation_id) REFERENCES generation.generation_attempts(id,
+        generation_id),
     UNIQUE (generation_id, state_version, event_type)
 )
 """)
     op.execute(
-        "CREATE INDEX generation_attempts_poll_idx ON generation.generation_attempts (next_poll_at, id) WHERE external_task_id IS NOT NULL AND status IN ('processing','unknown')"
+        "CREATE INDEX generation_attempts_poll_idx ON generation.generation_attempts "
+        "(next_poll_at, id) WHERE external_task_id IS NOT NULL AND status IN "
+        "('processing','unknown')"
     )
     op.execute(
-        "CREATE INDEX generation_deadline_idx ON generation.generations (deadline_at, id) WHERE status NOT IN ('completed','failed','cancelled','expired')"
+        "CREATE INDEX generation_deadline_idx ON generation.generations (deadline_at, id) WHERE "
+        "status NOT IN ('completed','failed','cancelled','expired')"
     )
     op.execute(
-        "CREATE INDEX generation_events_history_idx ON generation.generation_events (generation_id, created_at, id)"
+        "CREATE INDEX generation_events_history_idx ON generation.generation_events "
+        "(generation_id, created_at, id)"
     )
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.generations TO ai_core")
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE generation.generation_attempts TO ai_core")
