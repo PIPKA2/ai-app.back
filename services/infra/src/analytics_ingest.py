@@ -5,7 +5,7 @@ import json
 import logging
 import signal
 from datetime import UTC
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from ai_clickhouse.connection import ClickHouseConnection
 from ai_config.base import BSettings
@@ -52,6 +52,10 @@ class AnalyticsConfig(BSettings):
     rabbitmq_port: int = Field(default=5672, ge=1, le=65535)
     rabbitmq_vhost: str = "/"
     rabbitmq_ssl: bool = False
+
+    @classmethod
+    def from_env(cls) -> Self:
+        return cls()  # type: ignore[call-arg]  # BaseSettings loads required fields from env.
 
     @property
     def clickhouse(self) -> ClickHouseOptions:
@@ -194,7 +198,7 @@ async def wait(stop: asyncio.Event, seconds: float) -> None:
 
 
 async def run() -> None:
-    config = AnalyticsConfig()
+    config = AnalyticsConfig.from_env()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

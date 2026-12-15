@@ -1,0 +1,70 @@
+name: M3 analytics contracts
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m3-analytics.yml'
+      - 'services/infra/src/analytics*.py'
+      - 'services/infra/src/clickhouse_migrate.py'
+      - 'services/infra/clickhouse/**'
+      - 'libs/types/dtos/v1/analytics.py'
+      - 'tests/test_analytics*.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.0"
+      - run: uv python install 3.12
+      - run: uv sync --locked --all-packages --no-editable
+      - name: Real ClickHouse and RabbitMQ contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TEST_ANALYTICS_DISPOSABLE=1
+          export TEST_ANALYTICS_ADMIN_PASSWORD=$(openssl rand -hex 32)
+          export TEST_ANALYTICS_WRITER_PASSWORD=$(openssl rand -hex 32)
+          export TEST_ANALYTICS_PUBLISHER_PASSWORD=$(openssl rand -hex 32)
+          export TEST_ANALYTICS_CONSUMER_PASSWORD=$(openssl rand -hex 32)
+          worker_password=$(openssl rand -hex 32)
+          for secret in "$TEST_ANALYTICS_ADMIN_PASSWORD" "$TEST_ANALYTICS_WRITER_PASSWORD" \
+            "$TEST_ANALYTICS_PUBLISHER_PASSWORD" "$TEST_ANALYTICS_CONSUMER_PASSWORD" "$worker_password"; do
+            echo "::add-mask::$secret"
+          done
+          trap 'docker rm -f m3-ch m3-rabbit >/dev/null 2>&1 || true' EXIT
+          docker run -d --name m3-ch -p 127.0.0.1:8123:8123 \
+            -e CLICKHOUSE_DB=analytics -e CLICKHOUSE_USER=fixture_admin \
+            -e CLICKHOUSE_PASSWORD="$TEST_ANALYTICS_ADMIN_PASSWORD" \
+            -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:25.3.2.39
+          docker run -d --name m3-rabbit --hostname m3-rabbit --ulimit nofile=65536:65536 \
+            -p 127.0.0.1:5672:5672 -p 127.0.0.1:15672:15672 \
+            -e RABBITMQ_DEFAULT_USER=fixture_admin \
+            -e RABBITMQ_DEFAULT_PASS="$TEST_ANALYTICS_ADMIN_PASSWORD" \
+            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" \
+            --user 0:0 --entrypoint /bin/sh rabbitmq:4.0.7-management \
+            -ec 'chown -R rabbitmq:rabbitmq /var/lib/rabbitmq; chmod 700 /var/lib/rabbitmq; if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then chmod 600 /var/lib/rabbitmq/.erlang.cookie; fi; exec docker-entrypoint.sh rabbitmq-server'
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS --user "fixture_admin:$TEST_ANALYTICS_ADMIN_PASSWORD" http://127.0.0.1:8123/ping >/dev/null && \
+               curl -fsS --user "fixture_admin:$TEST_ANALYTICS_ADMIN_PASSWORD" http://127.0.0.1:15672/api/overview >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          docker exec m3-ch clickhouse-client --user fixture_admin \
+            --password "$TEST_ANALYTICS_ADMIN_PASSWORD" --query \
+            "CREATE USER fixture_writer IDENTIFIED WITH sha256_password BY '$TEST_ANALYTICS_WRITER_PASSWORD'"
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_publisher "$TEST_ANALYTICS_PUBLISHER_PASSWORD"
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_worker "$worker_password"
+          docker exec --user rabbitmq m3-rabbit rabbitmqctl add_user fixture_analytics "$TEST_ANALYTICS_CONSUMER_PASSWORD"
+          uv run --locked pytest -q tests/test_analytics_ingest.py tests/test_analytics_live.py

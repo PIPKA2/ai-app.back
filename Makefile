@@ -70,7 +70,7 @@ ANALYTICS_COMPOSE = docker compose --env-file /dev/null -f docker-compose.yaml -
 .PHONY: analytics-provision analytics-up analytics-logs
 analytics-provision:
 	$(ANALYTICS_COMPOSE) run --rm --build analytics-rabbit-provision
-analytics-up:
+analytics-up: analytics-provision
 	$(ANALYTICS_COMPOSE) up -d --build analytics-consumer
 analytics-logs:
 	$(ANALYTICS_COMPOSE) logs --tail 100 analytics-consumer
