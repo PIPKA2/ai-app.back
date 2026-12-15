@@ -1,6 +1,6 @@
 # M2 — reliable mock generation acceptance
 
-Status: MVP gate A passed on the runtime baseline. Expanded acceptance checks are tracked separately below.
+Status: MVP gate A passed on the runtime baseline; extended admission and reservation integration checks passed. Broader unverified scenarios remain separately tracked below.
 
 ## Evidence
 
@@ -12,6 +12,6 @@ Runtime baseline: commit `eaf439fe35b5cc822a319b402e26437b3c83aea3`.
 
 ## Scope and release gate
 
-The implementation guide defines M2 as stages 08–12. The basic MVP gate A requires a successful live mock pipeline, not just component tests. The broader acceptance scenarios include 100 duplicate requests, 100 jobs across five dispatcher replicas, broker restart, crashes before submission and during polling, ambiguous remote acceptance, cancellation races and provider cooldown behavior. The above CI totals alone do not prove all these scenarios; keep unverified scenarios open. The extended suite now exercises 100 duplicate admissions and capacity contention across five repository instances (not five deployed replicas). The latter test checks both the concurrent upper bound and eventual filling after SKIP LOCKED deferrals. Its corrected run must pass before claiming the extended stress gate.
+The implementation guide defines M2 as stages 08–12. The basic MVP gate A requires a successful live mock pipeline, not just component tests. The broader acceptance scenarios include 100 duplicate requests, 100 jobs across five dispatcher replicas, broker restart, crashes before submission and during polling, ambiguous remote acceptance, cancellation races and provider cooldown behavior. The above CI totals alone do not prove all these scenarios; keep unverified scenarios open. The extended suite now exercises 100 duplicate admissions and capacity contention across five repository instances (not five deployed replicas). The latter test checks both the concurrent upper bound and eventual filling after SKIP LOCKED deferrals. [Extended integration run](https://github.com/PIPKA2/ai-app.back/actions/runs/49658349020) passed all 15 tests, including 100 concurrent duplicate admissions and 100 reservations across five repository instances, with at most three concurrent held slots and eventual filling after lock deferrals.
 
 Use `make mock-acceptance` with the disposable environment and trusted pinned storage images as described in [mock pipeline](mock-pipeline.md). Never run failure injection against a normal or production stack. Preserve sanitized run links. Do not mark the broader acceptance scenarios as passed without their own evidence.
