@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import subprocess
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -236,3 +237,126 @@ async def test_live_analytics_dedup_and_quarantine():
             await client.command("SYSTEM START MERGES analytics.billing_events")
             await client.command("SYSTEM START MERGES analytics.provider_cost_events")
             await client.command("SYSTEM START MERGES analytics.provider_health_events")
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    os.getenv("TEST_ANALYTICS_DISPOSABLE") != "1"
+    or os.getenv("TEST_M3_CLICKHOUSE_RESTART") != "disposable",
+    reason="requires dedicated disposable m3-ch CI container",
+)
+async def test_clickhouse_restart_retains_unacked_delivery():
+    admin_password = os.environ["TEST_ANALYTICS_ADMIN_PASSWORD"]
+    writer_password = os.environ["TEST_ANALYTICS_WRITER_PASSWORD"]
+    publisher_password = os.environ["TEST_ANALYTICS_PUBLISHER_PASSWORD"]
+    consumer_password = os.environ["TEST_ANALYTICS_CONSUMER_PASSWORD"]
+    with httpx.Client(
+        base_url="http://127.0.0.1:15672",
+        auth=("fixture_admin", admin_password),
+        timeout=10,
+        trust_env=False,
+    ) as client:
+        provision(
+            client,
+            provider="mock",
+            vhost="/",
+            publisher="fixture_publisher",
+            worker="fixture_worker",
+            administrator="fixture_admin",
+        )
+        provision_analytics(
+            client, vhost="/", consumer="fixture_analytics", administrator="fixture_admin"
+        )
+
+    admin_ch = ClickHouseConnection(options=ch_options("fixture_admin", admin_password))
+    writer_ch = ClickHouseConnection(options=ch_options("fixture_writer", writer_password))
+    async with admin_ch.open() as client:
+        migrations = Path(__file__).resolve().parents[1] / "services/infra/clickhouse/migrations"
+        await apply(client, migrations)
+        await client.command("GRANT INSERT ON analytics.domain_events TO fixture_writer")
+
+    now = datetime.now(UTC)
+    event = GenerationEvent(
+        schema_version=1,
+        event_id=uuid4(),
+        generation_id=uuid4(),
+        attempt_id=uuid4(),
+        event_type="generation.completed",
+        occurred_at=now,
+        status="completed",
+        state_version=5,
+    )
+    failed = asyncio.Event()
+    stop = asyncio.Event()
+
+    class ObservedWriter(AnalyticsWriter):
+        async def insert(self, events):
+            try:
+                await super().insert(events)
+            except Exception:
+                failed.set()
+                raise
+
+    consumer = AnalyticsConsumer(writer=ObservedWriter(connection=writer_ch))
+    publisher_conn = RabbitMQConnection(
+        options=broker_options("fixture_publisher", publisher_password)
+    )
+    consumer_conn = RabbitMQConnection(
+        options=broker_options("fixture_analytics", consumer_password)
+    )
+    async with publisher_conn.open() as publisher, consumer_conn.open() as subscriber:
+        async with (
+            publisher.channel(publisher_confirms=True, on_return_raises=True) as pub_channel,
+            subscriber.channel() as sub_channel,
+        ):
+            exchange = await pub_channel.get_exchange("generation.events.v1", ensure=False)
+            sender = RabbitMQPublisher(exchange=exchange)
+            queue = await sub_channel.get_queue(QUEUE, ensure=False)
+            await sender.publish(
+                message_id=event.event_id,
+                routing_key=event.event_type,
+                body=event.model_dump_json(exclude_none=True).encode(),
+            )
+            async with asyncio.timeout(15):
+                batch = await consumer.collect(queue, stop)
+                while not batch:
+                    await asyncio.sleep(0.2)
+                    batch = await consumer.collect(queue, stop)
+            assert len(batch) == 1 and batch[0][1] == event
+            delivery = batch[0][0]
+            flush_task = None
+            try:
+                await asyncio.to_thread(
+                    subprocess.run,
+                    ["docker", "stop", "-t", "5", "m3-ch"],
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                flush_task = asyncio.create_task(consumer.flush(batch, stop))
+                await asyncio.wait_for(failed.wait(), timeout=60)
+                assert not delivery.processed
+                assert not flush_task.done()
+            finally:
+                # Restore the isolated database even on a failed assertion.
+                await asyncio.to_thread(
+                    subprocess.run,
+                    ["docker", "start", "m3-ch"],
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                if flush_task is not None:
+                    try:
+                        await asyncio.wait_for(flush_task, timeout=90)
+                    finally:
+                        stop.set()
+            assert delivery.processed
+
+    async with admin_ch.open() as client:
+        report = await client.query(
+            "SELECT uniqExact(event_id) FROM analytics.domain_events FINAL "
+            "WHERE event_id = {event_id:UUID}",
+            parameters={"event_id": event.event_id},
+        )
+        assert report.result_rows == [(1,)]
