@@ -22,7 +22,15 @@ jobs:
           retention-days: 7
       - name: Validate resolved lock
         run: uv lock --check
-      - run: uv sync --locked --all-packages --no-editable
-      - run: uv run --locked ruff check .
-      - run: uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p libs.datasources.postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
-      - run: uv run --locked pytest
+      - name: Install locked workspace
+        id: sync
+        run: uv sync --locked --all-packages --no-editable
+      - name: Ruff
+        id: ruff
+        run: uv run --locked ruff check .
+      - name: MyPy
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p libs.datasources.postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
+      - name: Pytest
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        run: uv run --locked pytest
