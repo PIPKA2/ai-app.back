@@ -55,3 +55,11 @@ e2e-mock:
 .PHONY: mock-bootstrap
 mock-bootstrap:
 	uv run --locked --package ai-api python scripts/bootstrap_mock.py
+
+
+.PHONY: prepare-lock mock-acceptance
+prepare-lock:
+	uv lock --python 3.12
+mock-acceptance:
+	@test -f uv.lock || (echo "Missing uv.lock; run make prepare-lock and review the result" >&2; exit 1)
+	uv run --locked --package ai-api python scripts/mock_acceptance.py
