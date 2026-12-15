@@ -145,3 +145,38 @@ class RedisInstanceRegistry:
         except Exception:
             raise RegistryUnavailable() from None
         raise RegistryUnavailable()
+
+
+    async def observed(self, *, provider: str | None = None) -> tuple[InstanceLease, ...]:
+        """Bounded operator snapshot of leases; not an authorization decision."""
+        if provider is not None and (
+            not provider or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for c in provider)
+        ):
+            raise ValueError("Invalid provider")
+        pattern = f"{REGISTRY_PREFIX}{provider}:*" if provider else f"{REGISTRY_PREFIX}*"
+        cursor = 0
+        seen: set[bytes] = set()
+        leases: list[InstanceLease] = []
+        try:
+            for _ in range(REGISTRY_MAX_SCAN_PAGES):
+                cursor, keys = await self._redis.scan(
+                    cursor, match=pattern, count=REGISTRY_SCAN_COUNT
+                )
+                unique = sorted(set(keys) - seen)
+                seen.update(unique)
+                if len(seen) > REGISTRY_MAX_INSTANCES:
+                    raise RegistryUnavailable()
+                if unique:
+                    for key, raw in zip(unique, await self._redis.mget(unique), strict=True):
+                        if raw is None:
+                            continue
+                        lease = InstanceLease.model_validate_json(raw)
+                        if key != self._key(lease.provider, lease.instance_id).encode():
+                            raise RegistryUnavailable()
+                        if provider is None or lease.provider == provider:
+                            leases.append(lease)
+                if cursor == 0:
+                    return tuple(sorted(leases, key=lambda item: (item.provider, item.instance_id)))
+        except Exception:
+            raise RegistryUnavailable() from None
+        raise RegistryUnavailable()

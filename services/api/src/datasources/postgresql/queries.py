@@ -1642,3 +1642,12 @@ PROVIDER_IMPORT_LABELS = text("""
     SELECT label FROM providers.provider_accounts
     WHERE provider_id = :provider_id AND label = ANY(CAST(:labels AS text[]))
 """)
+
+
+SUPPORT_PROVIDERS = text("""
+    SELECT id, slug, display_name, enabled, priority, created_at
+    FROM providers.providers
+    WHERE (CAST(:before_at AS timestamptz) IS NULL OR
+           (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
+    ORDER BY created_at DESC, id DESC LIMIT :limit
+""")

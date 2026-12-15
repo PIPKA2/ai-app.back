@@ -33,6 +33,9 @@ class SupportRepository:
         except SQLAlchemyError:
             raise SupportReadUnavailable() from None
 
+    async def providers(self, query: SupportPageQuery) -> list[SupportRow]:
+        return await self._page(queries.SUPPORT_PROVIDERS, page_params(query))
+
     async def users(self, query: UserQuery) -> list[SupportRow]:
         return await self._page(
             queries.SUPPORT_USERS,

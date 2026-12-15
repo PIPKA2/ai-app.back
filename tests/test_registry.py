@@ -222,3 +222,26 @@ async def test_registry_zero_is_operation_specific():
             identity=owner, heartbeat=InstanceHeartbeat(instance_id=value.instance_id, ready=True)
         )
     await store.unregister(identity=owner, instance_id=value.instance_id)
+
+
+@pytest.mark.asyncio
+async def test_operator_snapshot_includes_draining_and_skips_expired():
+    good = lease()
+    drained = lease(ready=False, draining=True)
+    def key(item):
+        return f"{REGISTRY_PREFIX}{item.provider}:{item.instance_id}".encode()
+
+    expired = f"{REGISTRY_PREFIX}mock:{uuid4()}".encode()
+    values = {
+        key(good): good.model_dump_json(),
+        key(drained): drained.model_dump_json(),
+        expired: None,
+    }
+    redis = MagicMock()
+    redis.scan = AsyncMock(side_effect=[
+        (1, [key(good), expired]), (0, [key(good), key(drained)])
+    ])
+    redis.mget = AsyncMock(side_effect=lambda keys: [values[item] for item in keys])
+    store = RedisInstanceRegistry(redis_runtime=redis)
+    observed = await store.observed(provider="mock")
+    assert {item.instance_id for item in observed} == {good.instance_id, drained.instance_id}

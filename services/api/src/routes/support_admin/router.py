@@ -9,9 +9,12 @@ from .dto import (
     SupportGeneration,
     SupportPage,
     SupportPageQuery,
+    SupportProvider,
     SupportUser,
     SupportWallet,
     UserQuery,
+    WorkerObservations,
+    WorkerQuery,
 )
 
 router = APIRouter(prefix="/admin/v1", tags=["Admin support"])
@@ -42,3 +45,21 @@ async def generations(
 ) -> SupportPage[SupportGeneration]:
     response.headers["Cache-Control"] = "no-store"
     return await service.generations(actor=actor, query=query)
+
+
+@router.get("/providers")
+async def providers(
+    actor: AdminDep, service: SupportServiceDep, query: Annotated[SupportPageQuery, Query()],
+    response: Response,
+) -> SupportPage[SupportProvider]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.providers(actor=actor, query=query)
+
+
+@router.get("/workers")
+async def workers(
+    actor: AdminDep, service: SupportServiceDep, query: Annotated[WorkerQuery, Query()],
+    response: Response,
+) -> WorkerObservations:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.workers(actor=actor, query=query)

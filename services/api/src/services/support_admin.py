@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -12,11 +13,15 @@ from ..types.dtos.support_admin import (
     SupportLedgerEntry,
     SupportPage,
     SupportPageQuery,
+    SupportProvider,
     SupportUser,
     SupportWallet,
     UserQuery,
+    WorkerObservation,
+    WorkerObservations,
+    WorkerQuery,
 )
-from ..types.protocols.support_admin import SupportReader, SupportRow
+from ..types.protocols.support_admin import SupportReader, SupportRow, WorkerReader
 
 
 def page[T: BaseModel](
@@ -33,8 +38,30 @@ def page[T: BaseModel](
 
 
 class SupportService:
-    def __init__(self, *, reader: SupportReader) -> None:
+    def __init__(self, *, reader: SupportReader, workers: WorkerReader | None = None) -> None:
         self._reader = reader
+        self._workers = workers
+
+    async def providers(
+        self, *, actor: AuthenticatedUser, query: SupportPageQuery
+    ) -> SupportPage[SupportProvider]:
+        if actor.user.role != "admin":
+            raise PermissionDenied()
+        return page(await self._reader.providers(query), limit=query.limit, model=SupportProvider)
+
+    async def workers(
+        self, *, actor: AuthenticatedUser, query: WorkerQuery
+    ) -> WorkerObservations:
+        if actor.user.role != "admin":
+            raise PermissionDenied()
+        if self._workers is None:
+            raise SupportReadUnavailable()
+        sampled_at = datetime.now(UTC)
+        leases = await self._workers.observed(provider=query.provider)
+        return WorkerObservations(
+            observed_at=sampled_at,
+            items=[WorkerObservation.model_validate(lease.model_dump()) for lease in leases],
+        )
 
     async def users(
         self, *, actor: AuthenticatedUser, query: UserQuery

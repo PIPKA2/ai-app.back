@@ -80,3 +80,32 @@ class SupportWallet(BaseModel):
     reserved_balance: int
     version: int
     ledger: SupportPage[SupportLedgerEntry]
+
+
+class SupportProvider(BaseModel):
+    id: UUID
+    slug: str
+    display_name: str
+    enabled: bool
+    priority: int
+    created_at: AwareDatetime
+
+
+class WorkerQuery(BaseModel):
+    provider: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")
+
+
+class WorkerObservation(BaseModel):
+    instance_id: UUID
+    service_id: UUID
+    provider: str
+    adapter_version: str
+    manifest_version: int
+    manifest_digest: str
+    ready: bool
+    draining: bool
+
+
+class WorkerObservations(BaseModel):
+    observed_at: AwareDatetime
+    items: list[WorkerObservation]

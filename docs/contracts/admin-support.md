@@ -19,3 +19,14 @@ responses no-store. User API keys and service credentials are not accepted.
 Support cannot use financial adjustment or provider credential endpoints.
 Database failures return sanitized 503. Existing admin mutation contracts
 remain unchanged. The read endpoints are on the Gateway only.
+
+
+GET /admin/v1/providers — admin only, same keyset pagination. Includes disabled
+providers, safe catalog fields only (no config or credentials).
+GET /admin/v1/workers — admin only, optional exact provider slug. Returns
+observed_at and live Redis lease observations (including unready/draining).
+Hard cap 1000 instances; scan limits return unavailable rather than partial
+results. This is an eventually observed runtime snapshot, not proof that a
+service identity is currently authorized or that a model/account is routable.
+No tokens, auth versions or instance credentials. No pagination of the
+bounded lease scan.

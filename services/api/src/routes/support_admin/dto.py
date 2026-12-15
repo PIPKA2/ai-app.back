@@ -3,9 +3,12 @@ from ...types.dtos.support_admin import (
     SupportGeneration,
     SupportPage,
     SupportPageQuery,
+    SupportProvider,
     SupportUser,
     SupportWallet,
     UserQuery,
+    WorkerObservations,
+    WorkerQuery,
 )
 
 __all__ = [
@@ -13,7 +16,10 @@ __all__ = [
     "SupportGeneration",
     "SupportPage",
     "SupportPageQuery",
+    "SupportProvider",
     "SupportUser",
     "SupportWallet",
     "UserQuery",
+    "WorkerObservations",
+    "WorkerQuery",
 ]
