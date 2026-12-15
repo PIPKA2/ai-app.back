@@ -57,9 +57,11 @@ class MockAdapter:
         data, content_type = await self._client.download_media(
             path=self._path(external_task_id) + '/result', headers=self._headers(credential),
             max_bytes=max_bytes)
-        if content_type not in ('image/png', 'video/mp4'):
-            raise ProviderRejected()
-        return DownloadedMedia(data=data, content_type=content_type)
+        if content_type == 'image/png':
+            return DownloadedMedia(data=data, content_type='image/png')
+        if content_type == 'video/mp4':
+            return DownloadedMedia(data=data, content_type='video/mp4')
+        raise ProviderRejected()
 
     def manifest(self) -> ProviderManifest:
         return self._manifest
