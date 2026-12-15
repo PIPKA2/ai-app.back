@@ -1632,3 +1632,7 @@ SUPPORT_LEDGER = text("""
        (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
     ORDER BY created_at DESC, id DESC LIMIT :limit
 """)
+
+SUPPORT_READ_ONLY = text("SET TRANSACTION READ ONLY")
+SUPPORT_READ_TIMEOUT = text("SET LOCAL statement_timeout = '5s'")
+SUPPORT_SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")

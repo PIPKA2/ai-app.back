@@ -1,6 +1,5 @@
 from uuid import UUID
 
-from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import TextClause
 
@@ -27,8 +26,8 @@ class SupportRepository:
     async def _page(self, stmt: TextClause, params: dict[str, object]) -> list[SupportRow]:
         try:
             async with self._sessions.transaction() as session:
-                await session.execute(text("SET TRANSACTION READ ONLY"))
-                await session.execute(text("SET LOCAL statement_timeout = '5s'"))
+                await session.execute(queries.SUPPORT_READ_ONLY)
+                await session.execute(queries.SUPPORT_READ_TIMEOUT)
                 result = await session.execute(stmt, params)
                 return [dict(row) for row in result.mappings().all()]
         except SQLAlchemyError:
@@ -55,7 +54,7 @@ class SupportRepository:
         try:
             async with self._sessions.transaction() as session:
                 await session.execute(
-                    text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                    queries.SUPPORT_SNAPSHOT
                 )
                 await session.execute(text("SET LOCAL statement_timeout = '5s'"))
                 result = await session.execute(queries.SUPPORT_WALLET, {"user_id": user_id})
