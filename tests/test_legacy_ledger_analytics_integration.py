@@ -30,7 +30,8 @@ async def test_legacy_ledger_matches_live_projection_without_mutating_source():
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT INTO identity.user_accounts(id,email,role) VALUES (:user,:email,'admin')"
+                    "INSERT INTO identity.user_accounts(id,email,role) "
+                    "VALUES (:user,:email,'admin')"
                 ),
                 {**params, "email": f"{user}@example.test"},
             )
@@ -46,7 +47,8 @@ async def test_legacy_ledger_matches_live_projection_without_mutating_source():
                     INSERT INTO billing.wallet_ledger
                         (id,wallet_id,user_id,entry_type,delta_available,delta_reserved,
                          available_after,reserved_after,operation_key,created_at,actor_id,reason)
-                    VALUES (:ledger,:wallet,:user,'adjustment',50,0,50,0,:key,:at,:user,'private fixture')
+                    VALUES (:ledger,:wallet,:user,'adjustment',50,0,50,0,
+                            :key,:at,:user,'private fixture')
                 """),
                 {**params, "key": str(ledger)},
             )
