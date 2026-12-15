@@ -9,14 +9,16 @@ import os
 from uuid import uuid4
 
 import pytest
+from ai_api.datasources.postgresql.repositories.support_admin import SupportRepository
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.billing import InsufficientCredits
 from ai_api.services.billing import WalletService
 from ai_api.services.outbox import OutboxRelay
 from ai_api.types.dataclasses.outbox import OutboxMessage
 from ai_api.types.dataclasses.wallet import WalletBalance
+from ai_api.types.dtos.support_admin import GenerationQuery, SupportPageQuery, UserQuery
 from ai_types.dtos.v1.analytics import BillingEvent
-from sqlalchemy import text
+from sqlalchemy import URL, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
@@ -100,6 +102,42 @@ async def test_one_hundred_concurrent_holds_and_replay():
             assert len(rows) == 11
             assert sum(row.delta_available for row in rows) == 0
             assert sum(row.delta_reserved for row in rows) == 100
+        # Exercise actual support projections as the normal scoped Gateway role.
+        core = create_async_engine(
+            URL.create(
+                "postgresql+asyncpg",
+                username=os.environ["POSTGRES_CORE_USER"],
+                password=os.environ["POSTGRES_CORE_PASSWORD"],
+                host=os.environ["POSTGRES_HOST"],
+                database=os.environ["POSTGRES_DB"],
+            )
+        )
+        try:
+            support = SupportRepository(sessions=PostgreSQLSessionFactory(engine=core))
+            users = await support.users(UserQuery(email=f"{user}@EXAMPLE.TEST"))
+            assert len(users) == 1 and users[0]["id"] == user
+            assert set(users[0]) == {"id", "email", "role", "status", "created_at"}
+            first_page = await support.generations(GenerationQuery(user_id=user, limit=10))
+            assert len(first_page) == 11  # one sentinel for the cursor
+            cursor = first_page[9]
+            second_page = await support.generations(
+                GenerationQuery(
+                    user_id=user, limit=10, before_at=cursor["created_at"], before_id=cursor["id"]
+                )
+            )
+            assert not {item["id"] for item in first_page[:10]} & {
+                item["id"] for item in second_page
+            }
+            assert "request_payload" not in first_page[0]
+            wallet_result = await support.wallet(user, SupportPageQuery(limit=5))
+            assert wallet_result is not None
+            wallet_data, entries = wallet_result
+            assert wallet_data["available_balance"] == 0
+            assert wallet_data["reserved_balance"] == 100
+            assert len(entries) == 6
+            assert "reason" not in entries[0] and "operation_key" not in entries[0]
+        finally:
+            await core.dispose()
         # Validate the exact durable ledger projection, not a reconstructed balance.
         async with engine.connect() as conn:
             outbox = (
