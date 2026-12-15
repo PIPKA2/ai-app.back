@@ -1,10 +1,11 @@
 """Opt-in acceptance test against an already provisioned disposable mock stack."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 import secrets
 import ssl
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
@@ -28,6 +29,90 @@ def login(client, email, password):
     client.headers["Authorization"] = "Bearer " + tokens["access_token"]
 
 
+def register(client):
+    email = f"mock-{uuid4().hex}@example.com"
+    password = secrets.token_urlsafe(32)
+    registered = request(client, "POST", "/v1/auth/register", 201,
+                         json={"email": email, "password": password})
+    login(client, email, password)
+    return registered["id"]
+
+
+def prepare_jobs(user):
+    routes = request(user, "GET", "/v1/models")
+    jobs = []
+    for operation, mime in (("text-to-image", "image/png"), ("text-to-video", "video/mp4")):
+        route = next((r for r in routes if r["provider"] == "mock"
+                      and r["operation"] == operation and r["credits"] > 0), None)
+        require(route is not None, f"No approved paid mock route for {operation}")
+        body = {"model": route["model"], "operation": operation,
+                "provider": "mock", "prompt": "Local acceptance fixture"}
+        quote = request(user, "POST", "/v1/generations/quote", json=body)
+        price = quote["credits"]
+        require(type(price) is int and 0 < price <= 100000, "Unexpected mock price")
+        jobs.append((dict(body, price_rule_id=quote["price_rule_id"], credits=price),
+                     {"Idempotency-Key": uuid4().hex}, price, mime))
+    return jobs
+
+
+def submit_job(user, job):
+    payload, headers, price, mime = job
+    # Both requests race on the same key. Exactly one job must be created.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = [pool.submit(request, user, "POST", "/v1/generations", 202,
+                                     json=payload, headers=headers) for _ in range(2)]
+        a, b = first.result(), second.result()
+    require(a["id"] == b["id"], "Duplicate generation")
+    require(a["quoted_price"] == price, "Unexpected quoted price")
+    return a["id"], price, mime
+
+
+def wait_jobs(user, jobs):
+    pending = {job[0] for job in jobs}
+    deadline = time.monotonic() + 300
+    while pending and time.monotonic() < deadline:
+        for generation in tuple(pending):
+            current = request(user, "GET", f"/v1/generations/{generation}")
+            if current["status"] == "completed":
+                pending.remove(generation)
+            else:
+                require(current["status"] not in {"failed", "cancelled", "expired", "needs_reconciliation"},
+                        "Mock generation reached unsuccessful state")
+        if pending:
+            time.sleep(1)
+    require(not pending, "Mock generation timed out")
+
+
+def verify_asset(user, outsider, media, storage, generation, mime):
+    assets = request(user, "GET", f"/v1/generations/{generation}/assets")["items"]
+    require(len(assets) == 1, "Unexpected asset count")
+    asset = assets[0]
+    require(asset["content_type"] == mime, "Unexpected asset format")
+    request(outsider, "GET", f"/v1/generations/{generation}", 404)
+    request(outsider, "GET", f"/v1/generations/{generation}/assets", 404)
+    request(outsider, "POST", f"/v1/assets/{asset['id']}/download", 404)
+    signed = request(user, "POST", f"/v1/assets/{asset['id']}/download")
+    url = signed["download_url"]
+    parsed = urlsplit(url)
+    require((parsed.scheme, parsed.hostname, parsed.port) ==
+            (storage.scheme, storage.hostname, storage.port)
+            and not parsed.username and not parsed.password and not parsed.fragment,
+            "Untrusted signed download origin")
+    unsigned = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    with media.stream("GET", unsigned) as response:
+        require(response.status_code in (401, 403), "Unsigned object access not denied")
+    with media.stream("GET", url) as response:
+        require(response.status_code == 200, "Asset download failed")
+        digest = hashlib.sha256()
+        size = 0
+        for chunk in response.iter_bytes():
+            size += len(chunk)
+            require(size <= 64 * 1024 * 1024, "Asset too large")
+            digest.update(chunk)
+    require(size == asset["byte_size"] and digest.hexdigest() == asset["sha256"],
+            "Asset integrity mismatch")
+
+
 def run():
     require(os.environ.get("E2E_MOCK_CONFIRM") == "disposable",
             "Explicit disposable stack confirmation required")
@@ -42,83 +127,44 @@ def run():
             and not storage.username and not storage.password and not storage.query
             and not storage.fragment and storage.path in ("", "/"),
             "Expected trusted HTTPS storage origin")
-    run_id = uuid4().hex
+    ca_file = os.environ.get("E2E_STORAGE_CA_FILE")
+    verify = ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
     options = dict(base_url=base, timeout=15, trust_env=False, follow_redirects=False)
-    with httpx.Client(**options) as admin, httpx.Client(**options) as user:
+    with (httpx.Client(**options) as admin, httpx.Client(**options) as user,
+          httpx.Client(**options) as outsider,
+          httpx.Client(timeout=30, trust_env=False, follow_redirects=False, verify=verify) as media):
         login(admin, os.environ["E2E_ADMIN_EMAIL"], os.environ["E2E_ADMIN_PASSWORD"])
-        email = f"mock-{run_id}@example.com"
-        password = secrets.token_urlsafe(32)
-        registered = request(user, "POST", "/v1/auth/register", 201,
-                             json={"email": email, "password": password})
-        login(user, email, password)
-        routes = request(user, "GET", "/v1/models")
-        route = next((r for r in routes if r["provider"] == "mock"
-                      and r["operation"] == "text-to-image" and r["credits"] > 0), None)
-        require(route is not None, "No approved paid mock image route")
-        body = {"model": route["model"], "operation": route["operation"],
-                "provider": "mock", "prompt": "Local acceptance fixture"}
-        quote = request(user, "POST", "/v1/generations/quote", json=body)
-        price = quote["credits"]
-        require(type(price) is int and 0 < price <= 100000, "Unexpected mock price")
-        funding = price * 3
-        request(admin, "POST", f"/admin/v1/users/{registered['id']}/adjustments",
-                headers={"Idempotency-Key": run_id + "-fund"},
+        user_id = register(user)
+        register(outsider)
+        prepared = prepare_jobs(user)
+        total = sum(job[2] for job in prepared)
+        funding = total * 3
+        request(admin, "POST", f"/admin/v1/users/{user_id}/adjustments",
+                headers={"Idempotency-Key": uuid4().hex},
                 json={"amount": funding, "reason": "Disposable mock acceptance"})
         before = request(user, "GET", "/v1/me/balance")
         require(before["available_balance"] == funding and before["reserved_balance"] == 0,
                 "Unexpected initial wallet")
-        payload = dict(body, price_rule_id=quote["price_rule_id"], credits=price)
-        headers = {"Idempotency-Key": run_id}
-        job = request(user, "POST", "/v1/generations", 202, json=payload, headers=headers)
-        repeat = request(user, "POST", "/v1/generations", 202, json=payload, headers=headers)
-        require(job["id"] == repeat["id"], "Duplicate generation")
-        generation = job["id"]
-        deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            current = request(user, "GET", f"/v1/generations/{generation}")
-            if current["status"] == "completed":
-                break
-            require(current["status"] not in {"failed", "cancelled", "expired", "needs_reconciliation"},
-                    "Mock generation reached unsuccessful state")
-            time.sleep(1)
-        else:
-            raise RuntimeError("Mock generation timed out")
-        assets = request(user, "GET", f"/v1/generations/{generation}/assets")["items"]
-        require(len(assets) == 1, "Unexpected asset count")
-        asset = assets[0]
-        require(asset["content_type"] == "image/png", "Unexpected asset format")
-        signed = request(user, "POST", f"/v1/assets/{asset['id']}/download")
-        url = signed["download_url"]
-        parsed = urlsplit(url)
-        require((parsed.scheme, parsed.hostname, parsed.port) ==
-                (storage.scheme, storage.hostname, storage.port)
-                and not parsed.username and not parsed.password and not parsed.fragment,
-                "Untrusted signed download origin")
-        ca_file = os.environ.get("E2E_STORAGE_CA_FILE")
-        verify = ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
-        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False, verify=verify) as media:
-            with media.stream("GET", url) as response:
-                require(response.status_code == 200, "Asset download failed")
-                digest = hashlib.sha256()
-                size = 0
-                for chunk in response.iter_bytes():
-                    size += len(chunk)
-                    require(size <= 64 * 1024 * 1024, "Asset too large")
-                    digest.update(chunk)
-        require(size == asset["byte_size"] and digest.hexdigest() == asset["sha256"],
-                "Asset integrity mismatch")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = list(pool.map(lambda job: submit_job(user, job), prepared))
+        require(len({job[0] for job in jobs}) == len(jobs), "Distinct jobs unexpectedly merged")
+        wait_jobs(user, jobs)
+        for generation, _, mime in jobs:
+            verify_asset(user, outsider, media, storage, generation, mime)
         history = request(user, "GET", "/v1/generations")["items"]
-        require(sum(item["id"] == generation for item in history) == 1, "History mismatch")
+        require({item["id"] for item in history} == {job[0] for job in jobs}
+                and len(history) == len(jobs), "History mismatch")
         final = request(user, "GET", "/v1/me/balance")
-        require(final["available_balance"] == funding - price and final["reserved_balance"] == 0,
+        require(final["available_balance"] == funding - total and final["reserved_balance"] == 0,
                 "Final wallet mismatch")
         ledger = request(user, "GET", "/v1/me/transactions")["items"]
-        entries = [row for row in ledger if row["generation_id"] == generation]
-        require(sum(row["entry_type"] == "hold" for row in entries) == 1
-                and sum(row["entry_type"] == "capture" for row in entries) == 1
-                and sum(row["delta_available"] + row["delta_reserved"] for row in entries) == -price,
-                "Ledger mismatch")
-        print("PASS: mock generation, replay, asset integrity, history, wallet and ledger")
+        for generation, price, _ in jobs:
+            entries = [row for row in ledger if row["generation_id"] == generation]
+            require(sum(row["entry_type"] == "hold" for row in entries) == 1
+                    and sum(row["entry_type"] == "capture" for row in entries) == 1
+                    and sum(row["delta_available"] + row["delta_reserved"] for row in entries) == -price,
+                    "Ledger mismatch")
+        print("PASS: image and video jobs, concurrent replay, private assets, history, wallet and ledger")
 
 
 if __name__ == "__main__":
