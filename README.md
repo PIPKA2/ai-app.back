@@ -13,8 +13,8 @@ No live provider integrations or PSP payments yet.
 - [Stage 13 analytics](docs/runbooks/analytics.md): the independent RabbitMQ-to-ClickHouse
   projection, immutable financial events, scoped replay and exact deduplicated reports
   are implemented. Historical ledger backfill, outage and reconciliation acceptance,
-  admin HTTP reports and ingestion lag still require verification or implementation.
-- PostgreSQL migration head is 0025; ClickHouse analytics migration head is 0006.
+  admin HTTP reports and operator backlog/lag metrics are implemented; sustained outage acceptance remains open.
+- PostgreSQL migration head is 0026; ClickHouse analytics migration head is 0006.
   [GitHub Actions](https://github.com/PIPKA2/ai-app.back/actions) records current test evidence.
 - The stage-by-stage notes below describe historical increments, not the present status.
   Later runbooks supersede older statements about missing dependencies and unverified tests.

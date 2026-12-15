@@ -1,0 +1,14 @@
+name: M3 sustained ClickHouse outage
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m3-sustained-outage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    uses: ./.github/workflows/m3-analytics.yml
+    with:
+      sustained_outage: true

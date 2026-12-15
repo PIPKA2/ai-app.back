@@ -296,3 +296,49 @@ Cross-database reconciliation was verified on commit 92484a87:
 [CI](https://github.com/PIPKA2/ai-app.back/actions/runs/49669112957) and
 [M3 integration](https://github.com/PIPKA2/ai-app.back/actions/runs/49669112970)
 passed with PostgreSQL and ClickHouse scoped readers.
+
+
+## Operator backlog and ingestion snapshot
+
+Apply PostgreSQL migration 0026. Create a dedicated metrics PostgreSQL login,
+grant CONNECT, USAGE on integration, and SELECT only on
+integration.analytics_outbox_backlog. No event payload or outbox write access
+is needed. The ClickHouse metrics login needs SELECT on the four canonical
+tables only. Give the dedicated RabbitMQ metrics identity the management tag
+and access to the target vhost with all three AMQP permission patterns
+`(?!)` (configure/write/read). This prevents consuming or publishing messages;
+management metadata may still be visible for other queues in that vhost.
+Keep the management endpoint on a trusted network, prefer TLS, and do not use
+the broker administrator or consumer identity.
+
+Inject METRICS_POSTGRES__HOST/DATABASE/USERNAME/PASSWORD (optional PORT),
+METRICS_CLICKHOUSE__HOST/DATABASE/USERNAME/PASSWORD (optional PORT/SECURE),
+METRICS_RABBITMQ_ORIGIN/USER/PASSWORD/VHOST through the runtime environment.
+The ClickHouse database must be analytics.
+
+```sh
+uv run --locked python -m ai_infra.analytics_metrics
+```
+
+The JSON snapshot reports independently sampled unpublished analytics outbox
+counts (pending, ready and leased) and oldest creation time; ready and
+unacknowledged counts for the analytics and quarantine queues; and the latest
+observed event/insert time and maximum observed delay per fact family in a
+rolling 24-hour occurrence window. Replays and clock skew can influence
+observed delays. An empty window yields null ages, not zero. Counts are
+independent samples, not an atomic pipeline watermark. Missing statistics
+or a failed dependency yield ok=false/data=null and a nonzero exit code.
+The snapshot is read-only and never participates in application readiness.
+The CLI does not start a persistent exporter or alerting service.
+
+## Sustained outage gate
+
+The dedicated M3 sustained ClickHouse outage workflow calls the integration
+workflow with sustained_outage=true. It stops the disposable ClickHouse
+container for at least 600 seconds, holds an unacknowledged delivery,
+publishes 20 more events while stopped, checks broker backlog, restarts
+ClickHouse, drains the queue and verifies every event's unique projection.
+The ordinary push workflow runs the short restart case only. The sustained
+test verifies the analytics transport and projection, not concurrent paid
+generation through a deployed Gateway while ClickHouse is down. Record its
+actual successful run before declaring the sustained gate passed.

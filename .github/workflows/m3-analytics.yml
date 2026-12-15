@@ -16,12 +16,22 @@ on:
       - 'services/infra/postgres/init.sh'
       - 'tests/test_analytics*.py'
   workflow_dispatch:
+    inputs:
+      sustained_outage:
+        description: Run the real ten-minute ClickHouse outage
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      sustained_outage:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,11 +42,16 @@ jobs:
       - run: uv python install 3.12
       - run: uv sync --locked --all-packages --no-editable
       - name: Real ClickHouse and RabbitMQ contracts
+        env:
+          SUSTAINED_OUTAGE: ${{ inputs.sustained_outage }}
         shell: bash
         run: |
           set -euo pipefail
           export TEST_ANALYTICS_DISPOSABLE=1
           export TEST_M3_CLICKHOUSE_RESTART=disposable
+          if [[ "$SUSTAINED_OUTAGE" == "true" ]]; then
+            export TEST_M3_SUSTAINED_OUTAGE=1
+          fi
           export TEST_ANALYTICS_ADMIN_PASSWORD=$(openssl rand -hex 32)
           export TEST_ANALYTICS_WRITER_PASSWORD=$(openssl rand -hex 32)
           export TEST_ANALYTICS_PUBLISHER_PASSWORD=$(openssl rand -hex 32)

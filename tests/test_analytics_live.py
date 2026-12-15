@@ -13,6 +13,7 @@ import pytest
 from ai_clickhouse.connection import ClickHouseConnection
 from ai_config.options import ClickHouseOptions, RabbitMQOptions
 from ai_infra.analytics_ingest import QUEUE, AnalyticsConsumer, AnalyticsWriter
+from ai_infra.analytics_metrics import queue_snapshot
 from ai_infra.analytics_provision import QUARANTINE
 from ai_infra.analytics_provision import provision as provision_analytics
 from ai_infra.analytics_queries import (
@@ -271,7 +272,21 @@ async def test_live_analytics_dedup_and_quarantine():
     or os.getenv("TEST_M3_CLICKHOUSE_RESTART") != "disposable",
     reason="requires dedicated disposable m3-ch CI container",
 )
-async def test_clickhouse_restart_retains_unacked_delivery():
+@pytest.mark.parametrize(
+    "sustained",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                os.getenv("TEST_M3_SUSTAINED_OUTAGE") != "1",
+                reason="explicit ten-minute outage acceptance only",
+            ),
+            id="ten-minute-outage",
+        ),
+    ],
+)
+async def test_clickhouse_restart_retains_unacked_delivery(sustained):
     admin_password = os.environ["TEST_ANALYTICS_ADMIN_PASSWORD"]
     writer_password = os.environ["TEST_ANALYTICS_WRITER_PASSWORD"]
     publisher_password = os.environ["TEST_ANALYTICS_PUBLISHER_PASSWORD"]
@@ -312,14 +327,23 @@ async def test_clickhouse_restart_retains_unacked_delivery():
         status="completed",
         state_version=5,
     )
+    extra = [
+        event.model_copy(update={
+            "event_id": uuid4(), "generation_id": uuid4(), "attempt_id": uuid4(),
+        })
+        for _ in range(20 if sustained else 0)
+    ]
     failed = asyncio.Event()
     stop = asyncio.Event()
+    failures = 0
 
     class ObservedWriter(AnalyticsWriter):
         async def insert(self, events):
+            nonlocal failures
             try:
                 await super().insert(events)
             except Exception:
+                failures += 1
                 failed.set()
                 raise
 
@@ -363,6 +387,30 @@ async def test_clickhouse_restart_retains_unacked_delivery():
                 await asyncio.wait_for(failed.wait(), timeout=60)
                 assert not delivery.processed
                 assert not flush_task.done()
+                if sustained:
+                    # Real stopped container, not a mocked exception or accelerated clock.
+                    loop = asyncio.get_running_loop()
+                    deadline = loop.time() + 600
+                    for item in extra:
+                        await sender.publish(
+                            message_id=item.event_id,
+                            routing_key=item.event_type,
+                            body=item.model_dump_json(exclude_none=True).encode(),
+                        )
+                    while loop.time() < deadline:
+                        await asyncio.sleep(min(10, max(0, deadline - loop.time())))
+                        assert not delivery.processed
+                        assert not flush_task.done()
+                    assert failures > 1
+                    async with httpx.AsyncClient(
+                        base_url="http://127.0.0.1:15672",
+                        auth=("fixture_monitor", os.environ["TEST_ANALYTICS_MONITOR_PASSWORD"]),
+                        timeout=5,
+                        trust_env=False,
+                    ) as monitor:
+                        queued = await queue_snapshot(monitor, vhost="/")
+                        assert queued[QUEUE]["messages_ready"] == len(extra)
+                        assert queued[QUEUE]["messages_unacknowledged"] == 1
             finally:
                 # Restore the isolated database even on a failed assertion.
                 await asyncio.to_thread(
@@ -376,8 +424,25 @@ async def test_clickhouse_restart_retains_unacked_delivery():
                     try:
                         await asyncio.wait_for(flush_task, timeout=90)
                     finally:
-                        stop.set()
+                        if not sustained:
+                            stop.set()
             assert delivery.processed
+            if sustained:
+                try:
+                    remaining = {item.event_id for item in extra}
+                    async with asyncio.timeout(90):
+                        while remaining:
+                            pending = await consumer.collect(queue, stop)
+                            if not pending:
+                                await asyncio.sleep(0.2)
+                                continue
+                            for _, item in pending:
+                                remaining.remove(item.event_id)
+                            await consumer.flush(pending, stop)
+                            assert all(message.processed for message, _ in pending)
+                    assert await queue.get(fail=False, timeout=5) is None
+                finally:
+                    stop.set()
 
     async with admin_ch.open() as client:
         report = await client.query(
@@ -386,3 +451,11 @@ async def test_clickhouse_restart_retains_unacked_delivery():
             parameters={"event_id": event.event_id},
         )
         assert report.result_rows == [(1,)]
+        if sustained:
+            for item in extra:
+                projected = await client.query(
+                    "SELECT uniqExact(event_id) FROM analytics.domain_events FINAL "
+                    "WHERE event_id = {event_id:UUID}",
+                    parameters={"event_id": item.event_id},
+                )
+                assert projected.result_rows == [(1,)]
