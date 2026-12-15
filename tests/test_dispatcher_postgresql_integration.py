@@ -82,6 +82,7 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         slug=slug,
         email=f"{user}@example.test",
         schema=json.dumps(schema),
+        pricing=json.dumps({"credits": 30}),
         manifest=json.dumps(manifest),
         digest="a" * 64,
         nonce=b"\x00" * 12,
@@ -110,7 +111,7 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 "jsonb),'{}',true,1)",
                 "INSERT INTO "
                 "billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES "
-                "(:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
+                "(:price,:model,'text-to-video',1,CAST(:pricing AS jsonb),now())",
                 "INSERT INTO "
                 "providers.provider_accounts(id,provider_id,label,status,max_concurrent_tasks,"
                 "balance,balance_unit,balance_checked_at,health_status,last_health_at) VALUES "

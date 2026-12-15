@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/m2-integration.yml'
+      - 'tests/*_integration.py'
   workflow_dispatch:
 permissions:
   contents: read

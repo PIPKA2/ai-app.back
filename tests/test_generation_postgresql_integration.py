@@ -65,6 +65,7 @@ async def test_generation_admission_replay_and_rollback():
         model_slug=model_slug,
         email=f"{user}@example.test",
         schema=json.dumps(schema),
+        pricing=json.dumps({"credits": 30}),
         manifest=json.dumps(manifest),
         digest="a" * 64,
         nonce=b"\x00" * 12,
@@ -92,7 +93,7 @@ async def test_generation_admission_replay_and_rollback():
                 "jsonb),'{}',true,1)",
                 "INSERT INTO "
                 "billing.price_rules(id,model_id,operation,version,pricing,valid_from) VALUES "
-                "(:price,:model,'text-to-video',1,'{\"credits\":30}',now())",
+                "(:price,:model,'text-to-video',1,CAST(:pricing AS jsonb),now())",
                 "INSERT INTO providers.provider_accounts(id,provider_id,label,status) VALUES "
                 "(:account,:provider,'Fixture','active')",
                 "INSERT INTO "
