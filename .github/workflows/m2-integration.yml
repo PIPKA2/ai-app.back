@@ -41,8 +41,9 @@ jobs:
             -v "$PWD/services/infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro" postgres:16.8
           docker run -d --name m2-redis-auth -p 127.0.0.1:16379:6379 redis:7.4.3 redis-server --requirepass "$redis_auth_password"
           docker run -d --name m2-redis-runtime -p 127.0.0.1:16380:6379 redis:7.4.3 redis-server --requirepass "$redis_runtime_password"
-          docker run -d --name m2-rabbit -p 127.0.0.1:5672:5672 \
-            -e RABBITMQ_DEFAULT_USER=m2_fixture -e RABBITMQ_DEFAULT_PASS="$rabbit_password" rabbitmq:4.0.7-management
+          docker run -d --name m2-rabbit --hostname m2-rabbit --ulimit nofile=65536:65536 -p 127.0.0.1:5672:5672 \
+            -e RABBITMQ_DEFAULT_USER=m2_fixture -e RABBITMQ_DEFAULT_PASS="$rabbit_password" \
+            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" rabbitmq:4.0.7-management
           ready=0
           for i in $(seq 1 60); do
             if docker exec m2-pg pg_isready -h 127.0.0.1 -U bootstrap_admin -d ai_app >/dev/null && \
@@ -52,7 +53,12 @@ jobs:
             fi
             sleep 2
           done
-          test "$ready" = 1
+          if [ "$ready" != 1 ]; then
+            docker ps -a --filter name=m2- --format '{{.Names}} {{.Status}}'
+            docker logs --tail 80 m2-rabbit
+            docker logs --tail 40 m2-pg
+            exit 1
+          fi
           export POSTGRES_HOST=127.0.0.1 POSTGRES_DB=ai_app POSTGRES_MIGRATION_USER=ai_migration POSTGRES_MIGRATION_PASSWORD="$migration_password"
           uv run --locked --package ai-api alembic -c services/api/alembic.ini upgrade head
           docker exec m2-pg psql -U bootstrap_admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ai_outbox TEMPLATE ai_app OWNER ai_migration'
