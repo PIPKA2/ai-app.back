@@ -30,6 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           export TEST_ANALYTICS_DISPOSABLE=1
+          export TEST_M3_CLICKHOUSE_RESTART=disposable
           export TEST_ANALYTICS_ADMIN_PASSWORD=$(openssl rand -hex 32)
           export TEST_ANALYTICS_WRITER_PASSWORD=$(openssl rand -hex 32)
           export TEST_ANALYTICS_PUBLISHER_PASSWORD=$(openssl rand -hex 32)
