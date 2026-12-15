@@ -126,3 +126,19 @@ class ReconciliationResponse(BaseModel):
     state_version: int
     fence: int
     status: Literal["processing"] = "processing"
+
+
+class QueueQuery(BaseModel):
+    provider: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")
+
+
+class QueueObservation(BaseModel):
+    name: str
+    provisioned: bool
+    messages_ready: int | None = Field(default=None, ge=0)
+    messages_unacknowledged: int | None = Field(default=None, ge=0)
+
+
+class QueueObservations(BaseModel):
+    observed_at: AwareDatetime
+    items: list[QueueObservation]

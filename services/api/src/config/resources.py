@@ -8,7 +8,9 @@ from ai_config.options import (
     S3Options,
 )
 from pydantic import (
+    BaseModel,
     Field,
+    HttpUrl,
     SecretStr,
     model_validator,
 )
@@ -65,7 +67,22 @@ class AssetDownloadOptions(S3Options):
         return self
 
 
+class QueueMonitorOptions(BaseModel):
+    origin: HttpUrl
+    username: str = Field(min_length=1)
+    password: SecretStr = Field(min_length=1)
+    vhost: str = Field(default="/", min_length=1, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_origin(self) -> Self:
+        url = self.origin
+        if url.username or url.password or url.query or url.fragment or url.path not in (None, "/"):
+            raise ValueError("Queue monitoring requires a trusted management origin")
+        return self
+
+
 class ResourceConfig(PostgreSQLCoreConfig):
+    queue_monitor: QueueMonitorOptions | None = None
     analytics_read: ClickHouseOptions | None = None
     development_keys: DevelopmentKeyOptions | None = None
     asset_download: AssetDownloadOptions | None = None

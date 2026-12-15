@@ -55,7 +55,7 @@ packages = [
     "ai_api.routes.analytics_admin", "ai_api.routes.support_admin", "ai_api.routes.assets", "ai_api.routes.attempts", "ai_api.routes.generations", "ai_api.routes.catalog_admin", "ai_api.routes.service_auth", "ai_api.routes.registry", "ai_api.routes.service_admin", "ai_api.routes.provider_admin",
     "ai_api.datasources", "ai_api.datasources.clickhouse", "ai_api.datasources.clickhouse.repositories", "ai_api.datasources.postgresql", "ai_api.datasources.postgresql.models",
     "ai_api.datasources.postgresql.repositories", "ai_api.datasources.redis",
-    "ai_api.datasources.redis.repositories",
+    "ai_api.datasources.redis.repositories", "ai_api.datasources.rabbitmq", "ai_api.datasources.rabbitmq.repositories",
     "ai_api.types", "ai_api.types.dataclasses", "ai_api.types.protocols", "ai_api.services",
 ]
 

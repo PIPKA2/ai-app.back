@@ -7,6 +7,7 @@ from ai_types.dtos.v1.registry import InstanceLease
 from ..dataclasses.authenticated_user import AuthenticatedUser
 from ..dtos.support_admin import (
     GenerationQuery,
+    QueueObservation,
     ReconciliationRequest,
     ReconciliationResponse,
     SupportPageQuery,
@@ -33,3 +34,7 @@ class SupportReader(Protocol):
 
 class WorkerReader(Protocol):
     async def observed(self, *, provider: str | None) -> tuple[InstanceLease, ...]: ...
+
+
+class QueueReader(Protocol):
+    async def observed(self, *, provider: str | None) -> list[QueueObservation]: ...

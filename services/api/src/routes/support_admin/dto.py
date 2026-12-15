@@ -1,5 +1,7 @@
 from ...types.dtos.support_admin import (
     GenerationQuery,
+    QueueObservations,
+    QueueQuery,
     ReconciliationRequest,
     ReconciliationResponse,
     SupportGeneration,
@@ -15,6 +17,8 @@ from ...types.dtos.support_admin import (
 
 __all__ = [
     "GenerationQuery",
+    "QueueObservations",
+    "QueueQuery",
     "ReconciliationRequest",
     "ReconciliationResponse",
     "SupportGeneration",

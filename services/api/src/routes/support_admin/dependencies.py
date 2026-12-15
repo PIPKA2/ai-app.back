@@ -15,6 +15,7 @@ def get_support_service(resources: ResourcesDep) -> SupportService:
     return SupportService(
         reader=SupportRepository(sessions=resources.sessions),
         reconciliation=ReconciliationRepository(sessions=resources.sessions),
+        queues=resources.queue_reader,
         workers=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)),
     )
 

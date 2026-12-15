@@ -8,6 +8,8 @@ from ..errors.support_admin import SupportReadUnavailable
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 from ..types.dtos.support_admin import (
     GenerationQuery,
+    QueueObservations,
+    QueueQuery,
     ReconciliationRequest,
     ReconciliationResponse,
     SupportCursor,
@@ -24,6 +26,7 @@ from ..types.dtos.support_admin import (
     WorkerQuery,
 )
 from ..types.protocols.support_admin import (
+    QueueReader,
     ReconciliationOperator,
     SupportReader,
     SupportRow,
@@ -48,10 +51,24 @@ class SupportService:
     def __init__(
         self, *, reader: SupportReader, workers: WorkerReader | None = None,
         reconciliation: ReconciliationOperator | None = None,
+        queues: QueueReader | None = None,
     ) -> None:
         self._reader = reader
         self._workers = workers
         self._reconciliation = reconciliation
+        self._queues = queues
+
+    async def queues(
+        self, *, actor: AuthenticatedUser, query: QueueQuery
+    ) -> QueueObservations:
+        if actor.user.role != "admin":
+            raise PermissionDenied()
+        if self._queues is None:
+            raise SupportReadUnavailable()
+        at = datetime.now(UTC)
+        return QueueObservations(
+            observed_at=at, items=await self._queues.observed(provider=query.provider)
+        )
 
     async def reconcile(
         self, *, actor: AuthenticatedUser, attempt_id: UUID, request: ReconciliationRequest

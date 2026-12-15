@@ -45,3 +45,17 @@ submits new work, changes wallet balances, releases reserves or declares
 success/failure. A repeated stale request returns 409 without a second mutation.
 Ambiguous submit without known external task ID remains unresolved; use
 authorized upstream lookup before any future recovery flow.
+
+
+GET /admin/v1/queues — admin-only, no-store. Optional provider slug includes
+that provider's command queue and dead-letter queue alongside analytics and
+quarantine. Returns sampled time, provisioned flag, ready/unacknowledged
+counts. A missing queue is provisioned=false and null counts; missing
+statistics, disabled monitoring or upstream errors return sanitized 503.
+No queue payload, redrive, purge, or arbitrary management path is exposed.
+Configure QUEUE_MONITOR__ORIGIN/USERNAME/PASSWORD and optional VHOST (default /)
+via trusted runtime injection. Use a dedicated management identity with all
+AMQP configure/write/read permissions denied and restricted vhost access.
+RabbitMQ management visibility may extend to other queues in that vhost;
+isolate the broker management network and avoid privileged identities.
+Monitoring never enters Gateway readiness.

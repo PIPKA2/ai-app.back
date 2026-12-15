@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query, Response
 from .dependencies import AdminDep, SupportDep, SupportServiceDep
 from .dto import (
     GenerationQuery,
+    QueueObservations,
+    QueueQuery,
     ReconciliationRequest,
     ReconciliationResponse,
     SupportGeneration,
@@ -74,3 +76,12 @@ async def reconcile(
 ) -> ReconciliationResponse:
     response.headers["Cache-Control"] = "no-store"
     return await service.reconcile(actor=actor, attempt_id=attempt_id, request=body)
+
+
+@router.get("/queues")
+async def queues(
+    actor: AdminDep, service: SupportServiceDep, query: Annotated[QueueQuery, Query()],
+    response: Response,
+) -> QueueObservations:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.queues(actor=actor, query=query)

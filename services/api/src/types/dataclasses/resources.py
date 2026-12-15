@@ -9,6 +9,7 @@ from ..protocols.analytics import AnalyticsReader
 from ..protocols.assets import AssetDownloadSigner
 from ..protocols.credentials import KeyEncryptionProvider
 from ..protocols.readiness import Readiness
+from ..protocols.support_admin import QueueReader
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
@@ -28,3 +29,4 @@ class Resources:
     asset_download_signer: AssetDownloadSigner | None = None
     media_upload: MediaUploadService | None = None
     analytics_reader: AnalyticsReader | None = None
+    queue_reader: QueueReader | None = None
