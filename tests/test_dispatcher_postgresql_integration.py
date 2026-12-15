@@ -195,8 +195,23 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
             batches = await asyncio.gather(
                 *(reserve_batch(replica, ids[i::5]) for i, replica in enumerate(replicas))
             )
-            results = [result for batch in batches for result in batch]
-            assert sum(result is not None for result in results) == 3
+            results = [result for batch in batches for result in batch if result is not None]
+            # SKIP LOCKED can defer contenders even while capacity remains.
+            # Verify the concurrent safety invariant, then model the next
+            # dispatcher passes for deferred jobs after locks have cleared.
+            assert 1 <= len(results) <= capacity
+            reserved_ids = {result.generation_id for result in results}
+            for generation_id in ids:
+                if generation_id in reserved_ids:
+                    continue
+                reservation = await repository.reserve(
+                    generation_id=generation_id, route=candidate
+                )
+                if reservation is not None:
+                    results.append(reservation)
+                    reserved_ids.add(reservation.generation_id)
+            assert len(results) == capacity
+            assert len(reserved_ids) == capacity
             async with engine.connect() as conn:
                 assert (
                     await conn.execute(
