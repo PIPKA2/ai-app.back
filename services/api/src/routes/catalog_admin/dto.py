@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -39,3 +40,12 @@ class PriceResponse(BModel):
     id: UUID
     version: int
     credits: int
+
+
+class DispatchLimitRequest(BModel):
+    max_active_tasks: int = Field(ge=1, le=10000, strict=True)
+
+
+class DispatchCostRequest(BModel):
+    estimated_cost: Decimal = Field(ge=0, max_digits=24, decimal_places=8, allow_inf_nan=False)
+    cost_unit: Annotated[str, StringConstraints(pattern=r'^[A-Z0-9_]{1,32}$')]
