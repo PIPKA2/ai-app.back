@@ -196,3 +196,46 @@ retention policy they cannot be recovered. Reconcile the bounded interval
 against PostgreSQL before treating history as complete. The index creation
 in migration 0025 should be scheduled during a maintenance window for a
 large existing ledger.
+
+
+## Read-only ledger reconciliation
+
+Use a dedicated operator process, not Gateway, Control or the analytics writer.
+The PostgreSQL login needs CONNECT, USAGE on integration and SELECT on only
+integration.published_analytics_events and integration.legacy_ledger_analytics_events.
+Grant a separate ClickHouse login SELECT on analytics.billing_events only.
+Neither identity needs writes, broker access, provider credentials or storage access.
+Inject RECONCILE_POSTGRES_HOST/DB/USER/PASSWORD and optional PORT, together with
+RECONCILE_CLICKHOUSE_HOST/USER/PASSWORD and optional PORT/SECURE, via the trusted
+runtime environment. Use trusted secure network transport; the local port defaults
+are for disposable infrastructure.
+
+After migrations 0025 and 0004 or later, and after publication/ingestion has caught
+up for a closed UTC interval:
+
+```sh
+uv run --locked python -m ai_infra.analytics_reconcile \
+  --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --limit 10000
+```
+
+The command reads at most 10,001 rows per source, accepts windows of up to 31 days
+and reports expected/observed event IDs, missing, unexpected and mismatched counts.
+It compares all sanitized ledger fields, including exact signed credit deltas,
+balances and microsecond timestamps; identical raw deliveries collapse, while
+conflicting raw deliveries are reported if still present. Nonzero exit means
+failure, divergence or truncation. Split large intervals; never interpret a
+truncated report as complete. The command does not print UUIDs or payloads and
+never repairs data. Unexpected facts can be in-flight, as the source excludes
+unpublished outbox rows. The databases are not a single consistent snapshot;
+repeat closed windows after the relay and consumer drain. Background merges can
+erase evidence of conflicting raw duplicates, and retention can remove source
+history. This check covers billing facts only, not every generation/provider
+event or a complete financial audit.
+
+## Additional verified recovery evidence
+
+- [M3 analytics contracts](https://github.com/PIPKA2/ai-app.back/actions/runs/49667994843):
+  23 tests passed on the isolated ClickHouse/RabbitMQ stack, including a real
+  ClickHouse stop/start while a delivery remained unacknowledged. The consumer
+  recovered and the exact event count was one. This was a short outage, not the
+  required ten-minute sustained outage gate.
