@@ -1,0 +1,66 @@
+name: M2 integration contracts
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/m2-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.0"
+      - run: uv python install 3.12
+      - run: uv sync --locked --all-packages --no-editable
+      - name: Real PostgreSQL, Redis and RabbitMQ contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_password=$(openssl rand -hex 32)
+          core_password=$(openssl rand -hex 32)
+          migration_password=$(openssl rand -hex 32)
+          redis_auth_password=$(openssl rand -hex 32)
+          redis_runtime_password=$(openssl rand -hex 32)
+          rabbit_password=$(openssl rand -hex 32)
+          for secret in "$pg_password" "$core_password" "$migration_password" "$redis_auth_password" "$redis_runtime_password" "$rabbit_password"; do
+            echo "::add-mask::$secret"
+          done
+          trap 'docker rm -f m2-pg m2-redis-auth m2-redis-runtime m2-rabbit >/dev/null 2>&1 || true' EXIT
+          docker run -d --name m2-pg -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=bootstrap_admin -e POSTGRES_PASSWORD="$pg_password" \
+            -e POSTGRES_DB=ai_app -e POSTGRES_CORE_PASSWORD="$core_password" \
+            -e POSTGRES_MIGRATION_PASSWORD="$migration_password" \
+            -v "$PWD/services/infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro" postgres:16.8
+          docker run -d --name m2-redis-auth -p 127.0.0.1:16379:6379 redis:7.4.3 redis-server --requirepass "$redis_auth_password"
+          docker run -d --name m2-redis-runtime -p 127.0.0.1:16380:6379 redis:7.4.3 redis-server --requirepass "$redis_runtime_password"
+          docker run -d --name m2-rabbit -p 127.0.0.1:5672:5672 \
+            -e RABBITMQ_DEFAULT_USER=m2_fixture -e RABBITMQ_DEFAULT_PASS="$rabbit_password" rabbitmq:4.0.7-management
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec m2-pg pg_isready -h 127.0.0.1 -U bootstrap_admin -d ai_app >/dev/null && \
+               docker exec m2-rabbit rabbitmq-diagnostics -q ping >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          export POSTGRES_HOST=127.0.0.1 POSTGRES_DB=ai_app POSTGRES_MIGRATION_USER=ai_migration POSTGRES_MIGRATION_PASSWORD="$migration_password"
+          uv run --locked --package ai-api alembic -c services/api/alembic.ini upgrade head
+          docker exec m2-pg psql -U bootstrap_admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ai_outbox TEMPLATE ai_app OWNER ai_migration'
+          # Fixture setup needs admin-only INSERT/DELETE; full E2E separately uses ai_core.
+          export TEST_BILLING_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_app"
+          export TEST_OUTBOX_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_outbox"
+          export TEST_REDIS_AUTH_URL="redis://:$redis_auth_password@127.0.0.1:16379/0"
+          export TEST_SERVICE_REDIS_URL="$TEST_REDIS_AUTH_URL"
+          export TEST_REGISTRY_REDIS_URL="redis://:$redis_runtime_password@127.0.0.1:16380/0"
+          export TEST_OUTBOX_AMQP_URL="amqp://m2_fixture:$rabbit_password@127.0.0.1:5672/%2F"
+          uv run --locked pytest -ra tests/*_integration.py
