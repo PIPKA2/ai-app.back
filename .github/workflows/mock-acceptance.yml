@@ -1,0 +1,48 @@
+name: Disposable mock acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      minio_image:
+        description: "Reviewed pinned MinIO server image"
+        required: true
+        type: string
+      minio_mc_image:
+        description: "Reviewed pinned MinIO client image"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      E2E_MOCK_CONFIRM: disposable
+      MOCK_MINIO_IMAGE: ${{ inputs.minio_image }}
+      MOCK_MINIO_MC_IMAGE: ${{ inputs.minio_mc_image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.0"
+      - run: uv python install 3.12
+      - name: Resolve lock candidate if missing
+        run: |
+          if [ ! -f uv.lock ]; then
+            uv lock --python 3.12
+            echo "Generated lock candidate; review and commit before release."
+          fi
+      - name: Upload lock for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: uv-lock-candidate
+          path: uv.lock
+          retention-days: 7
+      - run: uv sync --locked --all-packages --no-editable
+      - name: Focused tests
+        run: uv run --locked pytest tests/test_catalog_admin.py tests/test_rabbitmq_topology.py tests/test_mock_acceptance.py tests/test_persistence.py
+      - name: Live isolated mock acceptance
+        run: make mock-acceptance
