@@ -102,6 +102,26 @@ async def test_legacy_ledger_matches_live_projection_without_mutating_source():
             ).mappings().one()
             assert OutboxRelay._body(OutboxMessage(**dict(live))) == OutboxRelay._body(old)
         assert await repository.page(**bounds, after=None) == ()
+        source_params = {"start": bounds["start"], "end": bounds["end"], "limit": 11}
+        async with engine.begin() as conn:
+            # Pending outbox is excluded from both reconciliation sources.
+            pending = (
+                await conn.execute(text(LEDGER_RECONCILIATION_SOURCE), source_params)
+            ).mappings().all()
+            assert pending == []
+            await conn.execute(
+                text("UPDATE integration.outbox SET published_at=now() WHERE id=:ledger"),
+                params,
+            )
+        async with engine.begin() as conn:
+            await conn.execute(text("SET TRANSACTION READ ONLY"))
+            published = (
+                await conn.execute(text(LEDGER_RECONCILIATION_SOURCE), source_params)
+            ).mappings().all()
+            assert len(published) == 1
+            assert published[0]["id"] == ledger
+            assert published[0]["created_at"] == at
+            assert published[0]["payload"] == old.payload
     finally:
         try:
             async with engine.begin() as conn:
