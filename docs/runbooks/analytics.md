@@ -16,7 +16,8 @@ PG transaction -> durable outbox -> confirmed RabbitMQ publisher
 
 The existing generation/worker fact tables remain unchanged; the new canonical
 table is `analytics.domain_events`. It captures the generation transition
-contract. The separate billing_events table captures wallet ledger facts.\nProvider health and terminal cost facts remain separate follow-up work.
+contract. The separate billing_events table captures wallet ledger facts.
+Provider health and terminal cost facts remain separate follow-up work.
 
 ## Immutable contract and exact reporting
 
@@ -95,6 +96,11 @@ merges, along with repeat migration. The full ten-minute ClickHouse outage
 test, complete PG/CH reconciliation, historical ledger backfill, provider cost/
 health projections and admin dashboard lag remain open. Record actual
 workflow results before declaring Stage 13 accepted.
+
+Verified on commit 0cd4acb9e966f2acec2ee984946ee608e107a1d2:
+- [CI](https://github.com/PIPKA2/ai-app.back/actions/runs/49665302133): 515 passed, 17 skipped, Ruff and MyPy passed.
+- [PostgreSQL/Redis/RabbitMQ](https://github.com/PIPKA2/ai-app.back/actions/runs/49665302198): 16 passed; repeated replay preserves outbox, ledger facts match committed operations and rollback leaves no extra event.
+- [ClickHouse/RabbitMQ](https://github.com/PIPKA2/ai-app.back/actions/runs/49665302159): 20 passed; duplicate financial and generation events do not inflate exact reports before merges.
 
 
 ## Historical replay
