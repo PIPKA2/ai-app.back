@@ -4,7 +4,6 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontext
 from typing import cast
 
 import httpx
-
 from ai_clickhouse.connection import ClickHouseConnection
 from ai_redis.connection import RedisConnection
 from ai_storage.connection import S3Connection

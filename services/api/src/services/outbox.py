@@ -58,7 +58,6 @@ class OutboxRelay:
                     or lease.payload.get("event_id") != str(lease.id)
                     or lease.payload.get(aggregate_field) != str(lease.aggregate_id)
                     or type(lease.payload.get("schema_version")) is not int
-                    or lease.payload["schema_version"] != 1
                     or lease.created_at is None
                     or "occurred_at" in lease.payload
                     or "event_type" in lease.payload

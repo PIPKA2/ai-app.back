@@ -54,6 +54,13 @@ class Session:
             )
         elif statement is queries.SETTLEMENT_RELEASE_ACCOUNT and self.mode == "account_conflict":
             result.scalar_one_or_none.return_value = None
+        elif statement is queries.SETTLEMENT_TERMINAL_FACTS:
+            result.mappings.return_value.one_or_none.return_value = dict(
+                user_ref=self.candidate.user_id, model_id=uuid4(), provider_id=uuid4(),
+                account_id=self.attempt['account_id'], operation="text-to-video",
+                quoted_credits=30, captured_credits=30, queue_latency_ms=10,
+                duration_ms=100, attempt_duration_ms=90, error_code=None,
+            )
         elif statement is queries.SETTLEMENT_FINISH_GENERATION:
             result.scalar_one_or_none.return_value = 6
         else:
@@ -104,11 +111,14 @@ async def test_settlement_repository(mode):
             queries.SETTLEMENT_INSERT_ASSET,
             queries.SETTLEMENT_FINISH_ATTEMPT,
             queries.SETTLEMENT_FINISH_GENERATION,
+            queries.SETTLEMENT_TERMINAL_FACTS,
             queries.INTENT_EVENT,
             queries.DISPATCH_OUTBOX,
         ]
         event = session.calls[-1][1]["payload"]
         assert event["status"] == "completed" and event["state_version"] == 6
+        assert event["schema_version"] == 2
+        assert event["terminal"]["captured_credits"] == 30
         assert "object_key" not in event and "sha256" not in event
     else:
         assert queries.SETTLEMENT_INSERT_ASSET not in statements
@@ -294,6 +304,13 @@ async def test_release_repository(mode):
             result.mappings.return_value.one_or_none.return_value = (
                 None if mode == "missing" else attempt
             )
+        elif statement is queries.SETTLEMENT_TERMINAL_FACTS:
+            result.mappings.return_value.one_or_none.return_value = dict(
+                user_ref=candidate.user_id, model_id=uuid4(), provider_id=uuid4(),
+                account_id=attempt['account_id'], operation="text-to-video",
+                quoted_credits=30, captured_credits=0, queue_latency_ms=10,
+                duration_ms=100, attempt_duration_ms=90, error_code=error,
+            )
         elif (statement is queries.SETTLEMENT_RELEASE_ACCOUNT and mode == "account_conflict") or (
             statement is queries.SETTLEMENT_FAIL_GENERATION and mode == "generation_conflict"
         ):
@@ -320,6 +337,7 @@ async def test_release_repository(mode):
             queries.SETTLEMENT_RELEASE_ACCOUNT,
             queries.SETTLEMENT_FAIL_ATTEMPT,
             queries.SETTLEMENT_FAIL_GENERATION,
+            queries.SETTLEMENT_TERMINAL_FACTS,
             queries.INTENT_EVENT,
             queries.DISPATCH_OUTBOX,
         ]

@@ -288,3 +288,32 @@ def test_analytics_replay_uses_persisted_timestamp_and_allowlist(lease):
         OutboxRelay._body(replace(event, created_at=None))
     with pytest.raises(InvalidOutboxMessage):
         OutboxRelay._body(replace(event, payload={**event.payload, "prompt": "private"}))
+
+
+def test_terminal_v2_event_relay(lease):
+    event = replace(
+        lease,
+        event_type="generation.completed",
+        exchange_name="generation.events.v1",
+        routing_key="generation.completed",
+        payload={
+            "event_id": str(lease.id),
+            "generation_id": str(lease.aggregate_id),
+            "attempt_id": str(uuid4()),
+            "schema_version": 2,
+            "status": "completed",
+            "state_version": 6,
+            "terminal": {
+                "user_ref": str(uuid4()), "model_id": str(uuid4()),
+                "provider_id": str(uuid4()), "account_id": str(uuid4()),
+                "operation": "text-to-video", "quoted_credits": 30,
+                "captured_credits": 30, "queue_latency_ms": 10,
+                "duration_ms": 100, "attempt_duration_ms": 90,
+            },
+        },
+    )
+    body = OutboxRelay._body(event)
+    assert json.loads(body)["terminal"]["captured_credits"] == 30
+    assert body == OutboxRelay._body(replace(event, publish_attempts=2))
+    with pytest.raises(InvalidOutboxMessage):
+        OutboxRelay._body(replace(event, payload={**event.payload, "schema_version": 1}))

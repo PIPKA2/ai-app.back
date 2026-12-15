@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from ai_storage.keys import MediaFormat, output_key
 from ai_types.dtos.v1.analytics import TerminalGenerationFacts
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
@@ -33,7 +34,10 @@ class PostgreSQLSettlement:
         )
         if row is None:
             raise BillingConflict()
-        return TerminalGenerationFacts.model_validate(dict(row))
+        try:
+            return TerminalGenerationFacts.model_validate(dict(row))
+        except ValidationError:
+            raise BillingConflict() from None
 
     async def complete(self, *, candidate: SettlementCandidate) -> bool:
         # Caller must already hold the wallet lock (wallet -> generation -> attempt -> account).
