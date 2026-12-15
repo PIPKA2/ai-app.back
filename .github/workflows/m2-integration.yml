@@ -70,16 +70,7 @@ jobs:
           publisher_password=$(openssl rand -hex 32)
           echo "::add-mask::$publisher_password"
           docker exec --user rabbitmq m2-rabbit rabbitmqctl add_user m2_publisher "$publisher_password" >/dev/null
-          docker exec --user rabbitmq m2-rabbit rabbitmqctl set_permissions -p / m2_publisher '(?!)' '^generation\\.(commands|events)\\.v1
-          # Fixture setup needs admin-only INSERT/DELETE; full E2E separately uses ai_core.
-          export TEST_BILLING_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_app"
-          export TEST_OUTBOX_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_outbox"
-          export TEST_REDIS_AUTH_URL="redis://:$redis_auth_password@127.0.0.1:16379/0"
-          export TEST_SERVICE_REDIS_URL="$TEST_REDIS_AUTH_URL"
-          export TEST_REGISTRY_REDIS_URL="redis://:$redis_runtime_password@127.0.0.1:16380/0"
-          export TEST_OUTBOX_AMQP_URL="amqp://m2_fixture:$rabbit_password@127.0.0.1:5672/%2F"
-          uv run --locked pytest -ra tests/*_integration.py
- '(?!)' >/dev/null
+          docker exec --user rabbitmq m2-rabbit rabbitmqctl set_permissions -p / m2_publisher '(?!)' '^generation\.(commands|events)\.v1$' '(?!)' >/dev/null
           # Exercise the actual runtime constructor and all four jobs with the
           # real restricted PostgreSQL role and broker publisher account.
           export POSTGRES_CORE_USER=ai_core POSTGRES_CORE_PASSWORD="$core_password"
