@@ -1,4 +1,4 @@
-# Stage 13 — generation event ingestion (part 1)
+# Stage 13 — generation and financial event ingestion
 
 ## Boundaries
 
@@ -11,12 +11,12 @@ credentials, user tokens, provider credentials or storage access.
 ```text
 PG transaction -> durable outbox -> confirmed RabbitMQ publisher
   -> generation.events.v1 -> generation.analytics.v1
-  -> independent analytics consumer -> analytics.domain_events
+  -> independent analytics consumer -> analytics.domain_events / billing_events
 ```
 
 The existing generation/worker fact tables remain unchanged; the new canonical
 table is `analytics.domain_events`. It captures the generation transition
-contract, not yet all billing, provider health or terminal cost facts.
+contract. The separate billing_events table captures wallet ledger facts.\nProvider health and terminal cost facts remain separate follow-up work.
 
 ## Immutable contract and exact reporting
 
@@ -46,7 +46,7 @@ actual ingestion backlog/lag and typed fact projections are follow-up work.
    Existing pre-ledger installations execute the old IF NOT EXISTS statements
    once; independently verify the existing schema before adopting it.
 3. Provision a dedicated ClickHouse identity with INSERT on
-   analytics.domain_events only, and a distinct RabbitMQ user without
+   analytics.domain_events and analytics.billing_events only, and a distinct RabbitMQ user without
    management tags. The latter must be reserved for analytics, not a publisher,
    operator or provider worker. Do not commit passwords or print the effective
    Compose environment.
@@ -82,8 +82,7 @@ Older broker envelopes created before this change lack occurred_at. Never
 invent their time from delivery time. They are rejected to quarantine, not
 written to ClickHouse. Before enabling on an existing installation, preserve
 the canonical PostgreSQL outbox rows and plan a controlled replay using their
-original ids and creation timestamps. Automated replay of published history
-is not implemented in this increment. The queue and quarantine must not be
+original ids and creation timestamps. Published history can now be replayed using the bounded operator command below. The queue and quarantine must not be
 purged to conceal missing data.
 
 ## Verification
@@ -93,6 +92,51 @@ ACK ordering, transient retry, shutdown without ACK, quarantine and migration
 checksum mismatch. The M3 analytics contracts GitHub workflow exercises the
 real broker and ClickHouse, scoped consumer/writer and duplicate rows before
 merges, along with repeat migration. The full ten-minute ClickHouse outage
-test, PG/CH reconciliation, published-event replay, terminal credit/cost/
+test, complete PG/CH reconciliation, historical ledger backfill, provider cost/
 health projections and admin dashboard lag remain open. Record actual
 workflow results before declaring Stage 13 accepted.
+
+
+## Historical replay
+
+Apply PostgreSQL migration 0024 first. Create a dedicated login with CONNECT
+on ai_app, USAGE on integration and SELECT on
+integration.published_analytics_events only. Grant no access to the underlying
+outbox, credential tables or write privileges. A separate RabbitMQ identity
+must have no management tags and only publish permission to generation.events.v1.
+The view contains published events only; the replay validator refuses commands.
+Run provision and ClickHouse migrations before replay. Inject the four
+REPLAY_POSTGRES_USER/PASSWORD and REPLAY_RABBITMQ_USER/PASSWORD values at runtime.
+
+```bash
+docker compose --env-file /dev/null -f docker-compose.yaml \
+  -f docker-compose.replay.yaml --profile replay run --rm --build analytics-replay \
+  --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --limit 10000
+```
+
+This is dry-run; add --execute to publish. Windows are half-open and bounded
+to 31 days, 10,000 events per invocation, with keyset pages of at most 200.
+The job never updates outbox state and stops at the first invalid row or
+unconfirmed publication. A limit hit exits nonzero; split the interval.
+Re-running is safe: the event identity and timestamp are unchanged.
+Read-committed pages are not a frozen snapshot; repeat the closed interval
+after all late transactions have published. Rows removed by retention cannot
+be recovered this way. Dry-run validates schema, not broker delivery.
+
+## Wallet ledger facts
+
+LedgerRepository.append inserts a billing.ledger.recorded event in the same
+PG transaction as the ledger row. Its id and occurrence time are the ledger
+id and created_at. The event includes wallet/user UUID references, optional
+generation id, unit, entry kind, both signed deltas and balances after the
+operation. It excludes actor, email, free-text reason and operation key.
+UUIDs remain pseudonymous personal data; access and retention need a policy.
+The broker binds billing.# to the existing analytics queue. Apply the binding
+and the billing table migration, then deploy the upgraded consumer before
+upgrading publishers. The older consumer does not understand billing events.
+
+Exact billing totals use FINAL, separate units and Int128 sums. Holds and
+releases move credits between available and reserved; captures reduce total
+credits. Captured credits are not monetary revenue. No historical ledger
+backfill is implicit: ledger rows predating this change do not have outbox
+events yet. Do not use partial history as a complete financial report.

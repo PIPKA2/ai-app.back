@@ -12,7 +12,10 @@ import pytest
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.billing import InsufficientCredits
 from ai_api.services.billing import WalletService
+from ai_api.services.outbox import OutboxRelay
+from ai_api.types.dataclasses.outbox import OutboxMessage
 from ai_api.types.dataclasses.wallet import WalletBalance
+from ai_types.dtos.v1.analytics import BillingEvent
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -97,6 +100,37 @@ async def test_one_hundred_concurrent_holds_and_replay():
             assert len(rows) == 11
             assert sum(row.delta_available for row in rows) == 0
             assert sum(row.delta_reserved for row in rows) == 100
+        # Validate the exact durable ledger projection, not a reconstructed balance.
+        async with engine.connect() as conn:
+            outbox = (
+                await conn.execute(
+                    text("""
+                        SELECT id, aggregate_id, event_type, exchange_name, routing_key,
+                               payload, created_at
+                        FROM integration.outbox WHERE aggregate_id=:wallet
+                        AND event_type='billing.ledger.recorded'
+                    """),
+                    {"wallet": wallet},
+                )
+            ).mappings().all()
+            facts = [
+                BillingEvent.model_validate_json(OutboxRelay._body(OutboxMessage(**dict(item))))
+                for item in outbox
+            ]
+            assert {fact.event_id for fact in facts} == {entry.id for entry in rows}
+            assert len(facts) == len(rows) == 11
+            expected = {entry.id: entry for entry in rows}
+            for fact in facts:
+                entry = expected[fact.event_id]
+                assert fact.occurred_at == entry.created_at
+                assert fact.wallet_id == wallet and fact.user_ref == user
+                assert fact.unit == "CREDIT"
+                assert fact.delta_available == entry.delta_available
+                assert fact.delta_reserved == entry.delta_reserved
+                assert fact.available_after == entry.balance.available
+                assert fact.reserved_after == entry.balance.reserved
+            assert all("reason" not in item["payload"] for item in outbox)
+            assert all("operation_key" not in item["payload"] for item in outbox)
         # Simulate failure after financial writes; the entire transaction must roll back.
         with pytest.raises(RuntimeError, match="rollback fixture"):
             async with uow.open() as tx:
@@ -112,5 +146,12 @@ async def test_one_hundred_concurrent_holds_and_replay():
             current = await tx.wallets.get(user)
             assert current is not None and current.balance == WalletBalance(0, 100)
             assert len(await tx.ledger.history(wallet_id=wallet, cursor=None, limit=101)) == 11
+        async with engine.connect() as conn:
+            assert (
+                await conn.execute(
+                    text("SELECT count(*) FROM integration.outbox WHERE aggregate_id=:wallet"),
+                    {"wallet": wallet},
+                )
+            ).scalar_one() == 11
     finally:
         await engine.dispose()

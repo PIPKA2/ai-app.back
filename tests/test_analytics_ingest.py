@@ -6,9 +6,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from ai_infra.analytics_ingest import AnalyticsConsumer, decode, row
+from ai_infra.analytics_ingest import AnalyticsConsumer, billing_row, decode, row
 from ai_infra.analytics_provision import provision
 from ai_infra.clickhouse_migrate import apply
+from ai_types.dtos.v1.analytics import BillingEvent
 
 
 @pytest.fixture
@@ -163,3 +164,34 @@ def test_provision_scopes_consumer_and_preserves_existing_queue():
     acl = json.loads(calls[-1][2])
     assert acl["read"] == r"^(generation\.analytics\.v1)$"
     assert acl["write"] == acl["configure"] == r"(?!)"
+
+
+@pytest.mark.parametrize("kind", ["hold", "capture", "release", "adjustment", "refund", "topup"])
+def test_billing_fact_is_typed_and_excludes_sensitive_metadata(delivery, kind):
+    event = {
+        "event_id": delivery.message_id,
+        "event_type": "billing.ledger.recorded",
+        "occurred_at": "2026-12-15T20:00:00.123456Z",
+        "schema_version": 1,
+        "wallet_id": str(uuid4()),
+        "user_ref": str(uuid4()),
+        "entry_type": kind,
+        "unit": "CREDIT",
+        "delta_available": 0,
+        "delta_reserved": -30,
+        "available_after": 70,
+        "reserved_after": 0,
+    }
+    delivery.routing_key = event["event_type"]
+    delivery.body = json.dumps(event).encode()
+    fact = decode(delivery)
+    assert isinstance(fact, BillingEvent)
+    assert billing_row(fact)[9:13] == [0, -30, 70, 0]
+    for forbidden in ("reason", "operation_key", "actor_id", "email", "token"):
+        delivery.body = json.dumps({**event, forbidden: "private"}).encode()
+        with pytest.raises(ValueError):
+            decode(delivery)
+    for invalid in (True, "30", 2**63):
+        delivery.body = json.dumps({**event, "delta_reserved": invalid}).encode()
+        with pytest.raises(ValueError):
+            decode(delivery)

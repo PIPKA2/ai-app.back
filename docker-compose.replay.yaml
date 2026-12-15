@@ -1,0 +1,18 @@
+# One-shot operator job; no runtime core or provider credentials.
+services:
+  analytics-replay:
+    profiles: [replay]
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    entrypoint: [/app/.venv/bin/python, -m, ai_api.cli.analytics_replay]
+    command: []
+    environment:
+      REPLAY_POSTGRES_HOST: postgres
+      REPLAY_POSTGRES_DB: ai_app
+      REPLAY_POSTGRES_USER: ${REPLAY_POSTGRES_USER:?dedicated read-only identity required}
+      REPLAY_POSTGRES_PASSWORD: ${REPLAY_POSTGRES_PASSWORD:?dedicated read-only secret required}
+      REPLAY_RABBITMQ_HOST: rabbitmq
+      REPLAY_RABBITMQ_USER: ${REPLAY_RABBITMQ_USER:?dedicated event publisher required}
+      REPLAY_RABBITMQ_PASSWORD: ${REPLAY_RABBITMQ_PASSWORD:?dedicated event publisher secret required}
+    networks: [data]

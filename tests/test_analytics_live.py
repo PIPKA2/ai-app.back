@@ -13,12 +13,12 @@ from ai_config.options import ClickHouseOptions, RabbitMQOptions
 from ai_infra.analytics_ingest import QUEUE, AnalyticsConsumer, AnalyticsWriter
 from ai_infra.analytics_provision import QUARANTINE
 from ai_infra.analytics_provision import provision as provision_analytics
-from ai_infra.analytics_queries import TERMINAL_COUNTS
+from ai_infra.analytics_queries import BILLING_TOTALS, TERMINAL_COUNTS
 from ai_infra.clickhouse_migrate import apply
 from ai_infra.rabbitmq_topology import provision
 from ai_rabbitmq.connection import RabbitMQConnection
 from ai_rabbitmq.publisher import RabbitMQPublisher
-from ai_types.dtos.v1.analytics import GenerationEvent
+from ai_types.dtos.v1.analytics import BillingEvent, GenerationEvent
 from pydantic import SecretStr
 
 
@@ -75,8 +75,10 @@ async def test_live_analytics_dedup_and_quarantine():
             0
         ][0] == 4
         await client.command("SYSTEM STOP MERGES analytics.domain_events")
+        await client.command("SYSTEM STOP MERGES analytics.billing_events")
         # Test-only user and password, created by the isolated workflow.
         await client.command("GRANT INSERT ON analytics.domain_events TO fixture_writer")
+        await client.command("GRANT INSERT ON analytics.billing_events TO fixture_writer")
     try:
         now = datetime.now(UTC)
         event = GenerationEvent(
@@ -89,7 +91,21 @@ async def test_live_analytics_dedup_and_quarantine():
             status="completed",
             state_version=5,
         )
-        body = event.model_dump_json(exclude_none=True).encode()
+        ledger = BillingEvent(
+            schema_version=1,
+            event_id=uuid4(),
+            event_type="billing.ledger.recorded",
+            occurred_at=now,
+            wallet_id=uuid4(),
+            user_ref=uuid4(),
+            generation_id=event.generation_id,
+            entry_type="capture",
+            unit="CREDIT",
+            delta_available=0,
+            delta_reserved=-30,
+            available_after=70,
+            reserved_after=0,
+        )
         stop = asyncio.Event()
         consumer = AnalyticsConsumer(writer=AnalyticsWriter(connection=writer_ch))
         publisher_conn = RabbitMQConnection(
@@ -109,11 +125,11 @@ async def test_live_analytics_dedup_and_quarantine():
                 # Separate inserts emulate a redelivery after an ambiguous ACK.
                 # ReplacingMergeTree may collapse duplicate keys within one insert.
                 async with asyncio.timeout(30):
-                    for _ in range(2):
+                    for item in (event, ledger, event, ledger):
                         await sender.publish(
-                            message_id=event.event_id,
-                            routing_key=event.event_type,
-                            body=body,
+                            message_id=item.event_id,
+                            routing_key=item.event_type,
+                            body=item.model_dump_json(exclude_none=True).encode(),
                         )
                         while True:
                             batch = await consumer.collect(queue, stop)
@@ -135,6 +151,13 @@ async def test_live_analytics_dedup_and_quarantine():
                 parameters={"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)},
             )
             assert report.result_rows == [("completed", 1)]
+            raw_billing = await client.query("SELECT count() FROM analytics.billing_events")
+            assert raw_billing.result_rows[0][0] == 2
+            totals = await client.query(
+                BILLING_TOTALS,
+                parameters={"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)},
+            )
+            assert totals.result_rows == [("CREDIT", "capture", 1, 0, -30)]
         admin_broker = RabbitMQConnection(
             options=broker_options("fixture_admin", admin_password)
         )
@@ -151,3 +174,4 @@ async def test_live_analytics_dedup_and_quarantine():
     finally:
         async with admin_ch.open() as client:
             await client.command("SYSTEM START MERGES analytics.domain_events")
+            await client.command("SYSTEM START MERGES analytics.billing_events")
