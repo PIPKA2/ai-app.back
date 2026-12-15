@@ -8,7 +8,7 @@ from ai_types.dtos.v1.manifest import ProviderManifest
 from ...types.enums.catalog_admin import CatalogResource
 from .dependencies import AdminDep, CatalogAdminDep
 from .dto import (ApproveRouteRequest, CatalogResponse, CatalogStatusRequest, CreateCatalogRequest,
-                  PriceResponse, PublishPriceRequest)
+                  DispatchCostRequest, DispatchLimitRequest, PriceResponse, PublishPriceRequest)
 
 
 router = APIRouter(prefix='/admin/v1/catalog', tags=['Admin catalog'])
@@ -53,3 +53,19 @@ async def publish_price(model_id: UUID, body: PublishPriceRequest, actor: AdminD
     result = await service.publish_price(actor=actor, model_id=model_id, **body.model_dump())
     response.headers['Cache-Control'] = 'no-store'
     return PriceResponse(id=result.id, version=result.version, credits=result.credits)
+
+
+@router.put('/providers/{provider_id}/dispatch-limits', status_code=204, response_class=Response)
+async def set_dispatch_limit(provider_id: UUID, body: DispatchLimitRequest,
+                             actor: AdminDep, service: CatalogAdminDep) -> Response:
+    await service.set_dispatch_limit(actor=actor, provider_id=provider_id,
+                                     max_active_tasks=body.max_active_tasks)
+    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+
+
+@router.put('/routes/{route_id}/dispatch-cost', status_code=204, response_class=Response)
+async def set_dispatch_cost(route_id: UUID, body: DispatchCostRequest,
+                            actor: AdminDep, service: CatalogAdminDep) -> Response:
+    await service.set_dispatch_cost(actor=actor, route_id=route_id,
+                                    estimated_cost=body.estimated_cost, cost_unit=body.cost_unit)
+    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
