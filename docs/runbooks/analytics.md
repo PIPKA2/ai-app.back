@@ -232,6 +232,29 @@ erase evidence of conflicting raw duplicates, and retention can remove source
 history. This check covers billing facts only, not every generation/provider
 event or a complete financial audit.
 
+## Generation and provider reconciliation
+
+The same CLI accepts `--kind ledger` (default), `generation`, `provider-cost`
+or `provider-health`. Run each family separately; limits apply per invocation.
+Grant the reconciliation ClickHouse reader SELECT only on the corresponding
+canonical table(s): analytics.billing_events, analytics.domain_events,
+analytics.provider_cost_events and analytics.provider_health_events. The source
+is the existing published_analytics_events view for all non-ledger families.
+No migration or writer permission change is required.
+
+```sh
+uv run --locked python -m ai_infra.analytics_reconcile --kind generation \
+  --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z
+```
+
+Generation compares the committed status, state version and all projected IDs.
+Provider cost compares the exact Decimal amount, unit, cost kind and references.
+Provider health compares availability, nullable observed balance/unit and
+cooldown timestamps at microsecond precision. Historical estimates and health
+facts absent from the published outbox are not reconstructed. The reconciliation
+covers the four canonical projections, not vendor billing statements or
+cross-database transactional consistency. Run after the outbox and consumer drain.
+
 ## Additional verified recovery evidence
 
 - [M3 analytics contracts](https://github.com/PIPKA2/ai-app.back/actions/runs/49667994843):
