@@ -56,8 +56,8 @@ resolved Compose configuration; use config --quiet.
 
 The startup target assumes infrastructure, migrations, bucket, broker
 identities/topology and account/catalog provisioning are complete. It is not
-an end-to-end test. The actual acceptance target still needs an authenticated
-fixture setup, generation polling, asset download and ledger assertions.
+an end-to-end test. The acceptance target exercises generation polling, asset download and ledger
+assertions; the fresh-stack bootstrap prepares the catalog and account.
 
 ## Acceptance test
 
@@ -92,8 +92,9 @@ in the child environment. Docker operators can inspect container environment;
 use only disposable infrastructure. Do not rerun a full compose startup with
 empty worker credentials, which could recreate the worker.
 
-The helper creates model access and user prices but leaves routes and models
-disabled. Dispatch limit and route cost administrative provisioning is not yet
-implemented by this helper; those rows are mandatory. Enable the models and
-routes only after policies are configured and account health is confirmed.
+The helper sets the provider dispatch limit to 2 and each route cost to 1
+MOCK_CREDIT through the authenticated catalog PUT endpoints, grants model
+access, publishes user prices of 10 credits, enables approved models/routes,
+waits for the account to become active and starts control-runtime. These are
+fixture settings, not production prices. Run make e2e-mock afterwards.
 The script has not been executed against a live stack.
