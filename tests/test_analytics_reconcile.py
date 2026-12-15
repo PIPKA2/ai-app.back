@@ -1,9 +1,15 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from ai_infra.analytics_reconcile import compare, ledger_row
-from ai_types.dtos.v1.analytics import BillingEvent
+from ai_infra.analytics_reconcile import FactKind, compare, fact_row, ledger_row
+from ai_types.dtos.v1.analytics import (
+    BillingEvent,
+    GenerationEvent,
+    ProviderCostEvent,
+    ProviderHealthEvent,
+)
 
 
 @pytest.fixture
@@ -65,3 +71,62 @@ def test_empty_reconciliation_is_not_an_error():
     result = compare([], [], limit=10)
     assert result.matched
     assert result.expected == result.observed == 0
+
+
+def test_generation_projection_detects_state_version_mismatch(fact):
+    event = GenerationEvent(
+        schema_version=1,
+        event_id=uuid4(),
+        occurred_at=fact.occurred_at,
+        event_type="generation.completed",
+        generation_id=uuid4(),
+        attempt_id=uuid4(),
+        status="completed",
+        state_version=5,
+    )
+    expected = fact_row(event, FactKind.GENERATION)
+    assert expected[7] == ""
+    changed = fact_row(event.model_copy(update={"state_version": 6}), FactKind.GENERATION)
+    assert compare([expected], [changed], limit=10).mismatched == 1
+    with pytest.raises(ValueError, match="kind"):
+        fact_row(event, FactKind.PROVIDER_COST)
+
+
+def test_provider_cost_projection_preserves_decimal_precision(fact):
+    event = ProviderCostEvent(
+        schema_version=1,
+        event_id=uuid4(),
+        occurred_at=fact.occurred_at,
+        event_type="provider.cost.recorded",
+        provider_id=uuid4(),
+        account_id=uuid4(),
+        generation_id=uuid4(),
+        attempt_id=uuid4(),
+        cost_kind="estimate",
+        amount=Decimal("0.00000001"),
+        unit="VENDOR",
+    )
+    expected = fact_row(event, FactKind.PROVIDER_COST)
+    assert expected[7] == Decimal("0.00000001")
+    changed = event.model_copy(update={"amount": Decimal("0.00000002")})
+    result = compare([expected], [fact_row(changed, FactKind.PROVIDER_COST)], limit=10)
+    assert result.mismatched == 1
+
+
+def test_health_projection_preserves_nulls_and_cooldown_precision(fact):
+    event = ProviderHealthEvent(
+        schema_version=1,
+        event_id=uuid4(),
+        occurred_at=fact.occurred_at,
+        event_type="provider.health.observed",
+        provider_id=uuid4(),
+        account_id=uuid4(),
+        available=False,
+        cooldown_until=fact.occurred_at + timedelta(seconds=60),
+    )
+    expected = fact_row(event, FactKind.PROVIDER_HEALTH)
+    assert expected[4:7] == (False, None, None)
+    assert expected[-1] % 1_000_000 == 123456
+    changed = event.model_copy(update={"cooldown_until": None})
+    result = compare([expected], [fact_row(changed, FactKind.PROVIDER_HEALTH)], limit=10)
+    assert result.mismatched == 1
