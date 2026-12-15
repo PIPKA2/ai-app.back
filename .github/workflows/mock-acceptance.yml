@@ -11,6 +11,8 @@ on:
       - 'scripts/mock_acceptance.py'
       - 'scripts/bootstrap_mock.py'
       - 'services/api/src/datasources/postgresql/**'
+      - 'services/api/src/cli/runtime.py'
+      - 'services/api/src/config/runtime.py'
       - 'services/providers/common/**'
       - 'services/providers/mock-upstream/src/**'
   workflow_dispatch:

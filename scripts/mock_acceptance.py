@@ -355,7 +355,7 @@ def run():
                             if any(marker in line for marker in (
                                 "Mock worker stopped:",
                                 "Control runtime job failed:",
-                                "Control runtime stopped;",
+                                "Control runtime stopped:",
                                 "Worker operation deferred:",
                                 "Outbox publication deferred:",
                                 "Claimed execution unconfirmed:",

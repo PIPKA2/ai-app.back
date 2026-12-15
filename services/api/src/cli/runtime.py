@@ -76,5 +76,5 @@ async def run() -> None:
 def main() -> None:
     try:
         asyncio.run(run())
-    except Exception:
-        raise SystemExit("Control runtime stopped; inspect durable state and job logs") from None
+    except Exception as error:
+        raise SystemExit(f"Control runtime stopped: {type(error).__name__}") from None

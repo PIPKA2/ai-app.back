@@ -67,6 +67,44 @@ jobs:
           export POSTGRES_HOST=127.0.0.1 POSTGRES_DB=ai_app POSTGRES_MIGRATION_USER=ai_migration POSTGRES_MIGRATION_PASSWORD="$migration_password"
           uv run --locked --package ai-api alembic -c services/api/alembic.ini upgrade head
           docker exec m2-pg psql -U bootstrap_admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ai_outbox TEMPLATE ai_app OWNER ai_migration'
+          publisher_password=$(openssl rand -hex 32)
+          echo "::add-mask::$publisher_password"
+          docker exec --user rabbitmq m2-rabbit rabbitmqctl add_user m2_publisher "$publisher_password" >/dev/null
+          docker exec --user rabbitmq m2-rabbit rabbitmqctl set_permissions -p / m2_publisher '(?!)' '^generation\\.(commands|events)\\.v1
+          # Fixture setup needs admin-only INSERT/DELETE; full E2E separately uses ai_core.
+          export TEST_BILLING_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_app"
+          export TEST_OUTBOX_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_outbox"
+          export TEST_REDIS_AUTH_URL="redis://:$redis_auth_password@127.0.0.1:16379/0"
+          export TEST_SERVICE_REDIS_URL="$TEST_REDIS_AUTH_URL"
+          export TEST_REGISTRY_REDIS_URL="redis://:$redis_runtime_password@127.0.0.1:16380/0"
+          export TEST_OUTBOX_AMQP_URL="amqp://m2_fixture:$rabbit_password@127.0.0.1:5672/%2F"
+          uv run --locked pytest -ra tests/*_integration.py
+ '(?!)' >/dev/null
+          # Exercise the actual runtime constructor and all four jobs with the
+          # real restricted PostgreSQL role and broker publisher account.
+          export POSTGRES_CORE_USER=ai_core POSTGRES_CORE_PASSWORD="$core_password"
+          export REDIS_RUNTIME_HOST=127.0.0.1 REDIS_RUNTIME_PORT=16380 REDIS_RUNTIME_PASSWORD="$redis_runtime_password"
+          export RABBITMQ_HOST=127.0.0.1 RABBITMQ_USER=m2_publisher RABBITMQ_PASSWORD="$publisher_password"
+          python - <<'PY'
+          import subprocess, time
+          with subprocess.Popen([".venv/bin/ai-control-runtime"]) as process:
+              try:
+                  time.sleep(5)
+                  if process.poll() is not None:
+                      raise SystemExit("Control runtime exited during startup")
+              finally:
+                  if process.poll() is None:
+                      process.terminate()
+                      try:
+                          process.wait(timeout=15)
+                      except subprocess.TimeoutExpired:
+                          process.kill()
+                          process.wait()
+                          raise
+              if process.returncode != 0:
+                  raise SystemExit("Control runtime failed to drain")
+          print("PASS: scoped control runtime startup and graceful shutdown")
+          PY
           # Fixture setup needs admin-only INSERT/DELETE; full E2E separately uses ai_core.
           export TEST_BILLING_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_app"
           export TEST_OUTBOX_DATABASE_URL="postgresql+asyncpg://bootstrap_admin:$pg_password@127.0.0.1:5432/ai_outbox"
