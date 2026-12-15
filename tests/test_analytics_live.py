@@ -105,25 +105,26 @@ async def test_live_analytics_dedup_and_quarantine():
             ):
                 exchange = await pub_channel.get_exchange("generation.events.v1", ensure=False)
                 sender = RabbitMQPublisher(exchange=exchange)
-                for _ in range(2):
-                    await sender.publish(
-                        message_id=event.event_id,
-                        routing_key=event.event_type,
-                        body=body,
-                    )
-                await sender.publish(
-                    message_id=uuid4(), routing_key=event.event_type, body=b"invalid"
-                )
                 queue = await sub_channel.get_queue(QUEUE, ensure=False)
-                collected = 0
+                # Separate inserts emulate a redelivery after an ambiguous ACK.
+                # ReplacingMergeTree may collapse duplicate keys within one insert.
                 async with asyncio.timeout(30):
-                    while collected < 2:
-                        batch = await consumer.collect(queue, stop)
-                        await consumer.flush(batch, stop)
-                        collected += len(batch)
-                        if collected < 2:
+                    for _ in range(2):
+                        await sender.publish(
+                            message_id=event.event_id,
+                            routing_key=event.event_type,
+                            body=body,
+                        )
+                        while True:
+                            batch = await consumer.collect(queue, stop)
+                            if batch:
+                                assert len(batch) == 1
+                                await consumer.flush(batch, stop)
+                                break
                             await asyncio.sleep(0.2)
-                    # Process the invalid message even if the first batch filled.
+                    await sender.publish(
+                        message_id=uuid4(), routing_key=event.event_type, body=b"invalid"
+                    )
                     await consumer.collect(queue, stop)
 
         async with admin_ch.open() as client:
