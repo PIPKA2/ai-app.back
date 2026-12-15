@@ -91,3 +91,12 @@ async def require_admin(user: CurrentUserDep) -> AuthenticatedUser:
 
 
 AdminDep = Annotated[AuthenticatedUser, Depends(require_admin)]
+
+
+async def require_support(user: CurrentUserDep) -> AuthenticatedUser:
+    if user.user.role not in {"support", "admin"}:
+        raise PermissionDenied()
+    return user
+
+
+SupportDep = Annotated[AuthenticatedUser, Depends(require_support)]

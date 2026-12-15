@@ -1595,3 +1595,40 @@ LEGACY_LEDGER_REPLAY_PAGE = text("""
     ORDER BY created_at, id
     LIMIT :limit
 """)
+
+
+# Support projections are explicit allowlists. Never select request payload,
+# credential data, password hashes, tokens, raw vendor responses or signed URLs.
+SUPPORT_USERS = text("""
+    SELECT id, email, role, status, created_at
+    FROM identity.user_accounts
+    WHERE (CAST(:user_id AS uuid) IS NULL OR id = :user_id)
+      AND (CAST(:email AS text) IS NULL OR lower(email) = lower(:email))
+      AND (CAST(:before_at AS timestamptz) IS NULL OR
+           (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
+    ORDER BY created_at DESC, id DESC LIMIT :limit
+""")
+SUPPORT_GENERATIONS = text("""
+    SELECT id, user_id, model_id, operation, requested_provider_id,
+           quoted_price, status, created_at, deadline_at, state_version
+    FROM generation.generations
+    WHERE (CAST(:generation_id AS uuid) IS NULL OR id = :generation_id)
+      AND (CAST(:user_id AS uuid) IS NULL OR user_id = :user_id)
+      AND (CAST(:status AS text) IS NULL OR status = :status)
+      AND (CAST(:before_at AS timestamptz) IS NULL OR
+           (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
+    ORDER BY created_at DESC, id DESC LIMIT :limit
+""")
+SUPPORT_WALLET = text("""
+    SELECT id, user_id, unit, available_balance, reserved_balance, version
+    FROM billing.user_wallets WHERE user_id = :user_id AND unit = 'CREDIT'
+""")
+SUPPORT_LEDGER = text("""
+    SELECT id, entry_type, delta_available, delta_reserved, available_after,
+           reserved_after, generation_id, actor_id, created_at
+    FROM billing.wallet_ledger
+    WHERE wallet_id = :wallet_id AND
+      (CAST(:before_at AS timestamptz) IS NULL OR
+       (created_at, id) < (:before_at, CAST(:before_id AS uuid)))
+    ORDER BY created_at DESC, id DESC LIMIT :limit
+""")

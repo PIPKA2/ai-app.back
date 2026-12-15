@@ -16,6 +16,7 @@ from .errors.provider_accounts import ProviderAccountError
 from .errors.registry import RegistryError
 from .errors.service_auth import ServiceAuthError
 from .errors.subscriptions import SubscriptionError
+from .errors.support_admin import SupportAdminError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
 from .routes.analytics_admin import router as analytics_admin_router
@@ -33,6 +34,7 @@ from .routes.service_admin import router as service_admin_router
 from .routes.service_auth import router as service_auth_router
 from .routes.subscriptions import admin_router as subscriptions_admin_router
 from .routes.subscriptions import router as subscriptions_router
+from .routes.support_admin import router as support_admin_router
 from .types.dataclasses.application import ApplicationConfig
 
 _FACTORY = ApplicationFactory(
@@ -41,6 +43,7 @@ _FACTORY = ApplicationFactory(
         RequestValidationError: validation_error,
         IdentityError: identity_error,
         AnalyticsError: identity_error,
+        SupportAdminError: identity_error,
         AttemptClaimError: identity_error,
         CredentialBrokerError: identity_error,
         BillingError: identity_error,
@@ -68,6 +71,7 @@ _GATEWAY = ApplicationConfig(
         assets_router,
         catalog_admin_router,
         analytics_admin_router,
+        support_admin_router,
     ),
 )
 

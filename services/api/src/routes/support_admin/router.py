@@ -1,0 +1,44 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Response
+
+from .dependencies import AdminDep, SupportDep, SupportServiceDep
+from .dto import (
+    GenerationQuery,
+    SupportGeneration,
+    SupportPage,
+    SupportPageQuery,
+    SupportUser,
+    SupportWallet,
+    UserQuery,
+)
+
+router = APIRouter(prefix="/admin/v1", tags=["Admin support"])
+
+
+@router.get("/users")
+async def users(
+    actor: AdminDep, service: SupportServiceDep, query: Annotated[UserQuery, Query()],
+    response: Response,
+) -> SupportPage[SupportUser]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.users(actor=actor, query=query)
+
+
+@router.get("/users/{user_id}/wallet")
+async def wallet(
+    user_id: UUID, actor: AdminDep, service: SupportServiceDep,
+    query: Annotated[SupportPageQuery, Query()], response: Response,
+) -> SupportWallet:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.wallet(actor=actor, user_id=user_id, query=query)
+
+
+@router.get("/generations")
+async def generations(
+    actor: SupportDep, service: SupportServiceDep, query: Annotated[GenerationQuery, Query()],
+    response: Response,
+) -> SupportPage[SupportGeneration]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.generations(actor=actor, query=query)
