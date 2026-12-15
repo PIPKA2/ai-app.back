@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from ..dataclasses.outbox import OutboxLease
+from ..dataclasses.outbox import OutboxLease, OutboxMessage
 
 
 class OutboxRepositoryProtocol(Protocol):
@@ -12,4 +12,4 @@ class OutboxRepositoryProtocol(Protocol):
 
 
 class OutboxPublisherProtocol(Protocol):
-    async def publish(self, *, lease: OutboxLease, body: bytes) -> None: ...
+    async def publish(self, *, lease: OutboxMessage, body: bytes) -> None: ...

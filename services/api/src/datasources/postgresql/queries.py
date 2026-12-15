@@ -1511,3 +1511,15 @@ UPSERT_ROUTE_DISPATCH_COST = text("""
     ON CONFLICT (route_id) DO UPDATE SET
         estimated_cost = EXCLUDED.estimated_cost, cost_unit = EXCLUDED.cost_unit
 """)
+
+
+# Operator replay never claims or modifies outbox rows.
+ANALYTICS_REPLAY_PAGE = text("""
+    SELECT id, aggregate_id, event_type, exchange_name, routing_key, payload, created_at
+    FROM integration.published_analytics_events
+    WHERE created_at >= :start_at AND created_at < :end_at
+      AND (CAST(:after_at AS timestamptz) IS NULL
+           OR (created_at, id) > (CAST(:after_at AS timestamptz), CAST(:after_id AS uuid)))
+    ORDER BY created_at, id
+    LIMIT :limit
+""")

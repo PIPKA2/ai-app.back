@@ -17,7 +17,7 @@ from ..config.constants import (
     OUTBOX_RETRY_MAX_SECONDS,
 )
 from ..errors.outbox import InvalidOutboxMessage, OutboxPublishFailed
-from ..types.dataclasses.outbox import OutboxLease, RelayResult
+from ..types.dataclasses.outbox import OutboxLease, OutboxMessage, RelayResult
 from ..types.protocols.outbox import OutboxPublisherProtocol, OutboxRepositoryProtocol
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class OutboxRelay:
         self._publisher = publisher
 
     @staticmethod
-    def _body(lease: OutboxLease) -> bytes:
+    def _body(lease: OutboxMessage) -> bytes:
         # Never turn a row into an arbitrary AMQP route. The message identity
         # must match the durable outbox ID on every delivery.
         payload = lease.payload
