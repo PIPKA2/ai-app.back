@@ -1,6 +1,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -9,7 +10,7 @@ import pytest
 from ai_infra.analytics_ingest import AnalyticsConsumer, billing_row, decode, row
 from ai_infra.analytics_provision import provision
 from ai_infra.clickhouse_migrate import apply
-from ai_types.dtos.v1.analytics import BillingEvent
+from ai_types.dtos.v1.analytics import BillingEvent, ProviderCostEvent, ProviderHealthEvent
 
 
 @pytest.fixture
@@ -193,5 +194,67 @@ def test_billing_fact_is_typed_and_excludes_sensitive_metadata(delivery, kind):
             decode(delivery)
     for invalid in (True, "30", 2**63):
         delivery.body = json.dumps({**event, "delta_reserved": invalid}).encode()
+        with pytest.raises(ValueError):
+            decode(delivery)
+
+
+@pytest.fixture
+def provider_payload(delivery):
+    return {
+        "schema_version": 1,
+        "event_id": delivery.message_id,
+        "occurred_at": "2026-12-15T20:00:00.123456Z",
+        "provider_id": str(uuid4()),
+        "account_id": str(uuid4()),
+    }
+
+
+def test_provider_cost_decimal_roundtrip(delivery, provider_payload):
+    payload = {
+        **provider_payload,
+        "event_type": "provider.cost.recorded",
+        "generation_id": str(uuid4()),
+        "attempt_id": str(uuid4()),
+        "amount": "0.00000001",
+        "unit": "MOCK_CREDIT",
+        "cost_kind": "estimate",
+    }
+    delivery.routing_key = payload["event_type"]
+    delivery.body = json.dumps(payload).encode()
+    fact = decode(delivery)
+    assert isinstance(fact, ProviderCostEvent)
+    assert fact.amount == Decimal("0.00000001")
+    delivery.body = fact.model_dump_json().encode()
+    assert decode(delivery) == fact
+    for amount in (0.1, True, "NaN", "Infinity", "0.000000001", "-1", "10000000000000000"):
+        delivery.body = json.dumps({**payload, "amount": amount}).encode()
+        with pytest.raises(ValueError):
+            decode(delivery)
+    delivery.body = json.dumps(
+        {**payload, "cost_kind": "adjustment", "amount": "-0.00000001"}
+    ).encode()
+    assert decode(delivery).amount == Decimal("-0.00000001")
+
+
+def test_health_event_never_promotes_stale_balance(delivery, provider_payload):
+    payload = {
+        **provider_payload,
+        "event_type": "provider.health.observed",
+        "available": False,
+        "cooldown_until": "2026-12-15T20:01:00Z",
+    }
+    delivery.routing_key = payload["event_type"]
+    delivery.body = json.dumps(payload).encode()
+    fact = decode(delivery)
+    assert isinstance(fact, ProviderHealthEvent)
+    assert fact.balance is None and fact.unit is None
+    for mutation in (
+        {"available": True},
+        {"available": "false"},
+        {"balance": "100"},
+        {"unit": "MOCK_CREDIT"},
+        {"credential_id": str(uuid4())},
+    ):
+        delivery.body = json.dumps({**payload, **mutation}).encode()
         with pytest.raises(ValueError):
             decode(delivery)
