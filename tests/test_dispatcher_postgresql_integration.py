@@ -12,18 +12,21 @@ from ai_api.datasources.postgresql.repositories.catalog_admin import CatalogAdmi
 from ai_api.datasources.postgresql.repositories.dispatcher import DispatchRepository
 from ai_api.datasources.postgresql.repositories.polling import PostgreSQLPolling
 from ai_api.datasources.postgresql.repositories.provider_admin import ProviderAdminRepository
+from ai_api.datasources.postgresql.repositories.reconciliation_admin import ReconciliationRepository
 from ai_api.datasources.postgresql.repositories.reserved_recovery import PostgreSQLReservedRecovery
 from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
 from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
 from ai_api.errors.attempt_claims import PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
 from ai_api.errors.catalog_admin import CatalogConflict
 from ai_api.errors.provider_accounts import ProviderAccountConflict
+from ai_api.errors.support_admin import ManualReconciliationConflict
 from ai_api.services.outbox import OutboxRelay
 from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
 from ai_api.types.dataclasses.outbox import OutboxMessage
 from ai_api.types.dataclasses.registry import ServiceIdentity
 from ai_api.types.dataclasses.user import UserAccount
 from ai_api.types.dataclasses.user_sessions import SessionIdentity
+from ai_api.types.dtos.support_admin import ReconciliationRequest
 from ai_api.types.enums.catalog_admin import CatalogResource
 from ai_api.types.enums.providers import ProviderAccountStatus
 from ai_types.dtos.v1.analytics import ProviderCostEvent
@@ -740,6 +743,33 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                             {"id": result.generation_id},
                         )
                     ).scalar_one() == int(known_failure)
+                if not known_failure:
+                    async with engine.connect() as conn:
+                        version = (
+                            await conn.execute(
+                                text(
+                                    "SELECT state_version FROM generation.generations WHERE id=:id"
+                                ),
+                                {"id": result.generation_id},
+                            )
+                        ).scalar_one()
+                    operator = ReconciliationRepository(sessions=sessions)
+                    recovery = ReconciliationRequest(
+                        action="resume_polling", expected_fence=next_poll.fence,
+                        expected_state_version=version, evidence_ref=uuid4(),
+                        evidence_sha256="a" * 64,
+                    )
+                    resumed = await operator.resume_polling(
+                        actor=admin, attempt_id=result.attempt_id, request=recovery
+                    )
+                    assert resumed.fence == next_poll.fence + 1
+                    with pytest.raises(ManualReconciliationConflict):
+                        await operator.resume_polling(
+                            actor=admin, attempt_id=result.attempt_id, request=recovery
+                        )
+                    reclaimed = await polling.claim(identity=service, lease=new_winner)
+                    assert reclaimed.external_task_id == receipt.external_task_id
+                    assert reclaimed.fence == resumed.fence + 1
                 return
             async with engine.connect() as conn:
                 assert (

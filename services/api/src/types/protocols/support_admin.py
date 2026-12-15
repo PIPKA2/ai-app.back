@@ -4,9 +4,22 @@ from uuid import UUID
 
 from ai_types.dtos.v1.registry import InstanceLease
 
-from ..dtos.support_admin import GenerationQuery, SupportPageQuery, UserQuery
+from ..dataclasses.authenticated_user import AuthenticatedUser
+from ..dtos.support_admin import (
+    GenerationQuery,
+    ReconciliationRequest,
+    ReconciliationResponse,
+    SupportPageQuery,
+    UserQuery,
+)
 
 type SupportRow = Mapping[str, object]
+
+
+class ReconciliationOperator(Protocol):
+    async def resume_polling(
+        self, *, actor: AuthenticatedUser, attempt_id: UUID, request: ReconciliationRequest
+    ) -> ReconciliationResponse: ...
 
 
 class SupportReader(Protocol):

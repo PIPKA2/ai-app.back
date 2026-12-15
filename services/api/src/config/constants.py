@@ -75,7 +75,7 @@ from ..errors.subscriptions import (
     SubscriptionConflict,
     SubscriptionUnavailable,
 )
-from ..errors.support_admin import SupportReadUnavailable
+from ..errors.support_admin import ManualReconciliationConflict, SupportReadUnavailable
 from ..types.dataclasses.errors import ErrorSpec
 from ..types.dataclasses.polling import PollTransition
 from ..types.enums.generation import GenerationStatus
@@ -166,6 +166,11 @@ ANALYTICS_QUERY_TIMEOUT = 15
 
 ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType(
     {
+        ManualReconciliationConflict: ErrorSpec(
+            status_code=409,
+            code="RECONCILIATION_CONFLICT",
+            message="Attempt is not eligible for verified polling recovery",
+        ),
         SupportReadUnavailable: ErrorSpec(
             status_code=503, code="SUPPORT_READ_UNAVAILABLE", message="Support read unavailable"
         ),

@@ -1689,3 +1689,64 @@ AUDIT_PROVIDER_CREDENTIAL_REVOKE = text("""
     VALUES (:id, 'user', :actor, 'provider_credential.revoke', 'provider_credential',
         :credential, :metadata)
 """).bindparams(bindparam("metadata", type_=JSONB))
+
+
+# Admin recovery of known task only. The operator supplies evidence reference,
+# not a new external task ID, terminal state, or monetary amount.
+RECONCILE_LOCK_GENERATION = text("""
+    SELECT g.id AS generation_id, g.state_version
+    FROM generation.generations g
+    JOIN generation.generation_attempts a ON a.generation_id = g.id
+    WHERE a.id = :attempt_id AND g.status = 'needs_reconciliation'
+      AND g.error_code = 'UPSTREAM_STATUS_UNKNOWN' AND g.state_version = :state_version
+    FOR UPDATE OF g
+""")
+RECONCILE_LOCK_KNOWN_ATTEMPT = text("""
+    SELECT a.id FROM generation.generation_attempts a
+    JOIN providers.providers p ON p.id = a.provider_id
+    JOIN providers.provider_accounts pa ON pa.id = a.account_id
+    JOIN security.provider_credentials c ON c.id = a.credential_id AND c.account_id = a.account_id
+    JOIN generation.account_reservations res ON res.attempt_id = a.id
+    JOIN billing.wallet_holds h ON h.generation_id = a.generation_id
+    WHERE a.id = :attempt_id AND a.generation_id = :generation_id
+      AND a.status = 'unknown' AND a.error_code = 'UPSTREAM_STATUS_UNKNOWN'
+      AND a.fence = :fence AND a.external_task_id IS NOT NULL AND a.submitted_at IS NOT NULL
+      AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
+      AND p.enabled AND pa.status IN ('active','draining') AND c.status IN ('active','retiring')
+      AND c.purpose = 'generation' AND c.auth_type = 'api_key' AND c.encryption_alg = 'AES-256-GCM'
+      AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+      AND res.status = 'held' AND h.status = 'held'
+      AND EXISTS (SELECT 1 FROM generation.poll_observations obs
+          WHERE obs.attempt_id = a.id AND obs.fence = a.fence AND obs.state = 'unknown')
+      AND NOT EXISTS (SELECT 1 FROM generation.poll_observations obs
+          JOIN generation.generation_attempts prior ON prior.id = obs.attempt_id
+          WHERE prior.generation_id = a.generation_id
+            AND obs.state IN ('succeeded','failed','cancelled'))
+      AND NOT EXISTS (SELECT 1 FROM generation.media_receipts mr
+          WHERE mr.generation_id = a.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM generation.generation_attempts other
+          WHERE other.generation_id = a.generation_id AND other.id <> a.id
+            AND other.status NOT IN ('failed','cancelled'))
+    FOR UPDATE OF a FOR SHARE OF p, pa, c, res, h
+""")
+RECONCILE_RESUME_ATTEMPT = text("""
+    UPDATE generation.generation_attempts SET status = 'processing', error_code = NULL,
+        fence = fence + 1, worker_service_id = NULL, worker_auth_version = NULL,
+        worker_instance_id = NULL, lease_expires_at = NULL, poll_claimed_at = NULL,
+        media_claimed_at = NULL, next_poll_at = clock_timestamp()
+    WHERE id = :attempt_id AND status = 'unknown' AND fence = :fence
+    RETURNING fence
+""")
+RECONCILE_RESUME_GENERATION = text("""
+    UPDATE generation.generations SET status = 'processing', error_code = NULL,
+        state_version = state_version + 1, updated_at = clock_timestamp()
+    WHERE id = :generation_id AND status = 'needs_reconciliation'
+      AND state_version = :state_version
+    RETURNING state_version
+""")
+AUDIT_MANUAL_RECONCILIATION = text("""
+    INSERT INTO security.audit_log
+        (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+    VALUES (:id, 'user', :actor, 'attempt.resume_polling', 'generation_attempt',
+        :attempt, :metadata)
+""").bindparams(bindparam("metadata", type_=JSONB))

@@ -30,3 +30,18 @@ results. This is an eventually observed runtime snapshot, not proof that a
 service identity is currently authorized or that a model/account is routable.
 No tokens, auth versions or instance credentials. No pagination of the
 bounded lease scan.
+
+
+POST /admin/v1/attempts/{attempt_id}/reconcile requires admin, action
+"resume_polling", expected_fence, expected_state_version, evidence_ref (UUID)
+and evidence_sha256 (lowercase 64 hex). It records an operator-attested evidence
+reference and reopens polling of an existing known remote task only after an
+unknown observation. The service does not fetch or independently verify
+the operator's evidence. It rejects missing external task IDs, terminal
+observations, media receipts, concurrent attempts, stale versions or absent
+holds. It increments the fence/version, clears stale claims, emits a committed
+generation.processing event and records an audit row atomically. It never
+submits new work, changes wallet balances, releases reserves or declares
+success/failure. A repeated stale request returns 409 without a second mutation.
+Ambiguous submit without known external task ID remains unresolved; use
+authorized upstream lookup before any future recovery flow.

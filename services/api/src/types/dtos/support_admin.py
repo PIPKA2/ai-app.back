@@ -109,3 +109,20 @@ class WorkerObservation(BaseModel):
 class WorkerObservations(BaseModel):
     observed_at: AwareDatetime
     items: list[WorkerObservation]
+
+
+class ReconciliationRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    action: Literal["resume_polling"]
+    expected_fence: int = Field(ge=1, le=2**63 - 3, strict=True)
+    expected_state_version: int = Field(ge=1, le=2**63 - 2, strict=True)
+    evidence_ref: UUID
+    evidence_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ReconciliationResponse(BaseModel):
+    generation_id: UUID
+    attempt_id: UUID
+    state_version: int
+    fence: int
+    status: Literal["processing"] = "processing"

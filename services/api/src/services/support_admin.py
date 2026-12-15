@@ -8,6 +8,8 @@ from ..errors.support_admin import SupportReadUnavailable
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
 from ..types.dtos.support_admin import (
     GenerationQuery,
+    ReconciliationRequest,
+    ReconciliationResponse,
     SupportCursor,
     SupportGeneration,
     SupportLedgerEntry,
@@ -21,7 +23,12 @@ from ..types.dtos.support_admin import (
     WorkerObservations,
     WorkerQuery,
 )
-from ..types.protocols.support_admin import SupportReader, SupportRow, WorkerReader
+from ..types.protocols.support_admin import (
+    ReconciliationOperator,
+    SupportReader,
+    SupportRow,
+    WorkerReader,
+)
 
 
 def page[T: BaseModel](
@@ -38,9 +45,24 @@ def page[T: BaseModel](
 
 
 class SupportService:
-    def __init__(self, *, reader: SupportReader, workers: WorkerReader | None = None) -> None:
+    def __init__(
+        self, *, reader: SupportReader, workers: WorkerReader | None = None,
+        reconciliation: ReconciliationOperator | None = None,
+    ) -> None:
         self._reader = reader
         self._workers = workers
+        self._reconciliation = reconciliation
+
+    async def reconcile(
+        self, *, actor: AuthenticatedUser, attempt_id: UUID, request: ReconciliationRequest
+    ) -> ReconciliationResponse:
+        if actor.user.role != "admin" or actor.user.status != "active":
+            raise PermissionDenied()
+        if self._reconciliation is None:
+            raise SupportReadUnavailable()
+        return await self._reconciliation.resume_polling(
+            actor=actor, attempt_id=attempt_id, request=request
+        )
 
     async def providers(
         self, *, actor: AuthenticatedUser, query: SupportPageQuery

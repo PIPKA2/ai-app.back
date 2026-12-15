@@ -4,3 +4,7 @@ class SupportAdminError(Exception):
 
 class SupportReadUnavailable(SupportAdminError):
     pass
+
+
+class ManualReconciliationConflict(SupportAdminError):
+    pass

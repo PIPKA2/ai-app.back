@@ -2,6 +2,7 @@ from typing import Annotated, cast
 
 from fastapi import Depends
 
+from ...datasources.postgresql.repositories.reconciliation_admin import ReconciliationRepository
 from ...datasources.postgresql.repositories.support_admin import SupportRepository
 from ...datasources.redis.repositories.registry import RedisInstanceRegistry
 from ...dependencies.resources import ResourcesDep
@@ -13,6 +14,7 @@ from ...types.protocols.registry import RegistryRedis
 def get_support_service(resources: ResourcesDep) -> SupportService:
     return SupportService(
         reader=SupportRepository(sessions=resources.sessions),
+        reconciliation=ReconciliationRepository(sessions=resources.sessions),
         workers=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)),
     )
 

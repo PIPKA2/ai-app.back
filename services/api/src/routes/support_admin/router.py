@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query, Response
 from .dependencies import AdminDep, SupportDep, SupportServiceDep
 from .dto import (
     GenerationQuery,
+    ReconciliationRequest,
+    ReconciliationResponse,
     SupportGeneration,
     SupportPage,
     SupportPageQuery,
@@ -63,3 +65,12 @@ async def workers(
 ) -> WorkerObservations:
     response.headers["Cache-Control"] = "no-store"
     return await service.workers(actor=actor, query=query)
+
+
+@router.post("/attempts/{attempt_id}/reconcile")
+async def reconcile(
+    attempt_id: UUID, body: ReconciliationRequest, actor: AdminDep,
+    service: SupportServiceDep, response: Response,
+) -> ReconciliationResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.reconcile(actor=actor, attempt_id=attempt_id, request=body)
