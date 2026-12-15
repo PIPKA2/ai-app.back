@@ -3,12 +3,14 @@
 import asyncio
 import json
 import os
+from dataclasses import replace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.billing import InsufficientCredits
+from ai_api.errors.generation import GenerationConflict, GenerationUnavailable
 from ai_api.services.billing import WalletService
 from ai_api.services.generation import GenerationService
 from ai_api.types.dataclasses.generation import GenerationRequest
@@ -139,8 +141,48 @@ async def test_generation_admission_replay_and_rollback():
                 user_id=user, request=request, key=key, price_rule_id=price, credits=30
             )
 
-        first, second = await asyncio.gather(submit("same-key"), submit("same-key"))
-        assert first.id == second.id
+        registry.ready.return_value = ()
+        with pytest.raises(GenerationUnavailable):
+            await submit("offline-key")
+        async with uow.open() as tx:
+            assert (await tx.wallets.get(user)).balance == WalletBalance(50, 0)
+            assert await tx.generations.by_key(user_id=user, key="offline-key") is None
+        registry.ready.return_value = (
+            InstanceLease(
+                instance_id=uuid4(),
+                service_id=identity,
+                provider=slug,
+                adapter_version="1",
+                manifest_version=1,
+                manifest_digest="a" * 64,
+                ready=True,
+            ),
+        )
+        results = await asyncio.gather(*(submit("same-key") for _ in range(100)))
+        first = results[0]
+        assert {result.id for result in results} == {first.id}
+        with pytest.raises(GenerationConflict):
+            await service.create(
+                user_id=user,
+                request=replace(request, payload={"prompt": "different fixture"}),
+                key="same-key",
+                price_rule_id=price,
+                credits=30,
+            )
+        # Committed replay is independent of provider availability.
+        registry.ready.return_value = ()
+        assert (await submit("same-key")).id == first.id
+        registry.ready.return_value = (
+            InstanceLease(
+                instance_id=uuid4(),
+                service_id=identity,
+                provider=slug,
+                adapter_version="1",
+                manifest_version=1,
+                manifest_digest="a" * 64,
+                ready=True,
+            ),
+        )
         with pytest.raises(InsufficientCredits):
             await submit("different-key")
         async with uow.open() as tx:
@@ -151,6 +193,7 @@ async def test_generation_admission_replay_and_rollback():
                 ("generation.generation_events", "generation_id"),
                 ("integration.outbox", "aggregate_id"),
                 ("billing.wallet_holds", "generation_id"),
+                ("billing.wallet_ledger", "generation_id"),
             ]:
                 # Fixed fixture identifiers only, not user-supplied SQL.
                 count = (
