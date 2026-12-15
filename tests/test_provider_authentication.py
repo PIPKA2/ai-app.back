@@ -2,30 +2,33 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from pydantic import SecretStr
-
 from ai_api.errors.security import CredentialError
 from ai_api.services.provider_authentication import ProviderAuthenticationManager
 from ai_api.types.dataclasses.provider_sessions import (
-    IssuedTokenPair, ProviderSessionScope, RefreshGrant,
+    IssuedTokenPair,
+    ProviderSessionScope,
+    RefreshGrant,
 )
 from ai_api.types.enums.providers import ProviderAuthType
+from pydantic import SecretStr
 
 
 def fixture():
-    scope = ProviderSessionScope(provider_id=uuid4(), account_id=uuid4(),
-                                 credential_version=1)
+    scope = ProviderSessionScope(provider_id=uuid4(), account_id=uuid4(), credential_version=1)
     sessions, authorizer, strategy = AsyncMock(), AsyncMock(), AsyncMock()
     authorizer.resolve.return_value = ProviderAuthType.PASSWORD
     sessions.get_access.return_value = None
     sessions.take_refresh.return_value = RefreshGrant(owner="fixture", token=SecretStr("old"))
     sessions.commit_refresh.return_value = True
     strategy.refresh.return_value = IssuedTokenPair(
-        access=SecretStr("access"), refresh=SecretStr("refresh"),
-        access_ttl=60, refresh_ttl=120,
+        access=SecretStr("access"),
+        refresh=SecretStr("refresh"),
+        access_ttl=60,
+        refresh_ttl=120,
     )
     manager = ProviderAuthenticationManager(
-        sessions=sessions, authorizer=authorizer,
+        sessions=sessions,
+        authorizer=authorizer,
         strategies={(scope.provider_id, ProviderAuthType.PASSWORD): strategy},
     )
     return scope, sessions, authorizer, strategy, manager
@@ -90,8 +93,11 @@ async def test_unconfigured_auth_type_never_reads_cache():
 @pytest.mark.asyncio
 async def test_other_provider_never_uses_strategy():
     scope, sessions, _, strategy, manager = fixture()
-    other = ProviderSessionScope(provider_id=uuid4(), account_id=scope.account_id,
-                                 credential_version=scope.credential_version)
+    other = ProviderSessionScope(
+        provider_id=uuid4(),
+        account_id=scope.account_id,
+        credential_version=scope.credential_version,
+    )
     with pytest.raises(CredentialError):
         await manager.access(scope=other)
     sessions.get_access.assert_not_awaited()

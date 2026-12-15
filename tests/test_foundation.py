@@ -4,22 +4,23 @@ from typing import cast
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-
-from ai_types.dtos.v1.messages import SubmitPayload
-from ai_http.client import BaseHTTPClient
-from ai_errors.http import ResponseError
+from ai_api.app import create_control, create_gateway
 from ai_api.dependencies.resources import gateway_info
 from ai_api.types.dataclasses.process import ProcessInfo
-from ai_api.app import create_control, create_gateway
 from ai_api.types.dataclasses.resources import Resources
+from ai_errors.http import ResponseError
+from ai_http.client import BaseHTTPClient
+from ai_types.dtos.v1.messages import SubmitPayload
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 @asynccontextmanager
 async def no_resources() -> AsyncIterator[Resources]:
     # Existing liveness and error-handler tests never access resources.
     yield cast(Resources, object())
+
+
 from ai_api.errors.billing import InsufficientCredits
 from ai_api.types.dataclasses.wallet import WalletBalance
 
@@ -37,10 +38,14 @@ def test_wallet() -> None:
 
 def test_contract_rejects_extra_secret() -> None:
     with pytest.raises(ValidationError):
-        SubmitPayload.model_validate({
-            "operation": "text-to-video", "external_model_id": "demo",
-            "payload": {"prompt": "ref"}, "access_token": "test-only",
-        })
+        SubmitPayload.model_validate(
+            {
+                "operation": "text-to-video",
+                "external_model_id": "demo",
+                "payload": {"prompt": "ref"},
+                "access_token": "test-only",
+            }
+        )
 
 
 def test_api_dependencies() -> None:
@@ -61,8 +66,9 @@ async def test_http_no_retry_and_safe_error() -> None:
         calls += 1
         return httpx.Response(503, text="test-secret", request=request)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(respond),
-                                 base_url="https://example.test") as transport:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond), base_url="https://example.test"
+    ) as transport:
         client = BaseHTTPClient(client=transport)
         with pytest.raises(ResponseError) as error:
             await client.request("POST", "/submit")

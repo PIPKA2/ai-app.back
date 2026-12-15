@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
 from ai_provider_sdk.errors import ControlUnavailable, WorkerLeaseLost
 from ai_provider_sdk.supervisor import WorkerSupervisor
 
@@ -39,9 +38,13 @@ class Runtime:
 
 
 def build(runtime, poll, media):
-    return WorkerSupervisor(runtime=runtime, polling=Mock(run_once=poll),
-                            media=Mock(run_and_stage_once=media),
-                            interval=.001, error_interval=.001)
+    return WorkerSupervisor(
+        runtime=runtime,
+        polling=Mock(run_once=poll),
+        media=Mock(run_and_stage_once=media),
+        interval=0.001,
+        error_interval=0.001,
+    )
 
 
 @pytest.mark.asyncio
@@ -101,8 +104,9 @@ async def test_transient_error_reenters_claim_boundary():
             raise ControlUnavailable()
         stop.set()
 
-    await asyncio.wait_for(build(runtime, AsyncMock(side_effect=poll), AsyncMock())
-                           .run(stop=stop), 1)
+    await asyncio.wait_for(
+        build(runtime, AsyncMock(side_effect=poll), AsyncMock()).run(stop=stop), 1
+    )
     assert calls == 2
 
 
@@ -156,8 +160,10 @@ async def test_broker_lifecycle():
         stop.set()
 
     supervisor = WorkerSupervisor(
-        runtime=runtime, polling=Mock(run_once=AsyncMock(side_effect=poll)),
-        media=Mock(run_and_stage_once=AsyncMock()), broker=Broker(runtime),
+        runtime=runtime,
+        polling=Mock(run_once=AsyncMock(side_effect=poll)),
+        media=Mock(run_and_stage_once=AsyncMock()),
+        broker=Broker(runtime),
     )
     await asyncio.wait_for(supervisor.run(stop=stop), 1)
     assert runtime.events == ["open", "broker-start", "drain", "broker-stop", "close"]
@@ -168,7 +174,8 @@ async def test_partial_broker_start_failure_cleans_up():
     runtime = Runtime()
     poll = AsyncMock()
     supervisor = WorkerSupervisor(
-        runtime=runtime, polling=Mock(run_once=poll),
+        runtime=runtime,
+        polling=Mock(run_once=poll),
         media=Mock(run_and_stage_once=AsyncMock()),
         broker=Broker(runtime, fail_start=True),
     )
@@ -187,7 +194,8 @@ async def test_broker_stop_failure_still_closes_runtime():
         stop.set()
 
     supervisor = WorkerSupervisor(
-        runtime=runtime, polling=Mock(run_once=AsyncMock(side_effect=poll)),
+        runtime=runtime,
+        polling=Mock(run_once=AsyncMock(side_effect=poll)),
         media=Mock(run_and_stage_once=AsyncMock()),
         broker=Broker(runtime, fail_stop=True),
     )

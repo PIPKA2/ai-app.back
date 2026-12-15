@@ -6,10 +6,8 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from fastapi import Request
-
-from ai_api.config.constants import API_KEY_LIMIT
-from ai_api.config.constants import ERROR_MAPPING
+from ai_api.config.constants import API_KEY_LIMIT, ERROR_MAPPING
+from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.identity import (
     APIKeyLimitReached,
     IdentityError,
@@ -18,18 +16,18 @@ from ai_api.errors.identity import (
     RateLimited,
     ResourceNotFound,
 )
-from ai_api.types.enums.identity import UserScope
 from ai_api.handlers.errors import identity_error
 from ai_api.services.api_keys import APIKeyService
 from ai_api.services.billing import BillingService
 from ai_api.services.passwords import create_password_service
 from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
 from ai_api.types.dataclasses.billing import WalletSnapshot
+from ai_api.types.dataclasses.uow import UnitOfWork
 from ai_api.types.dataclasses.user import UserAccount
 from ai_api.types.dataclasses.user_sessions import SessionIdentity
-from ai_api.types.dataclasses.uow import UnitOfWork
 from ai_api.types.dataclasses.wallet import WalletBalance
-from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
+from ai_api.types.enums.identity import UserScope
+from fastapi import Request
 
 
 @pytest.mark.asyncio
@@ -70,9 +68,17 @@ async def test_api_key_lifecycle_and_scopes() -> None:
     )
     users.get.return_value = user
     keys.count_active.return_value = 0
-    tx = UnitOfWork(api_keys=keys, users=users, wallets=wallets,
-                    subscriptions=AsyncMock(), provider_accounts=AsyncMock(), ledger=AsyncMock(), holds=AsyncMock(),
-                                 generation_charges=AsyncMock(), generations=AsyncMock())
+    tx = UnitOfWork(
+        api_keys=keys,
+        users=users,
+        wallets=wallets,
+        subscriptions=AsyncMock(),
+        provider_accounts=AsyncMock(),
+        ledger=AsyncMock(),
+        holds=AsyncMock(),
+        generation_charges=AsyncMock(),
+        generations=AsyncMock(),
+    )
 
     class FakeUow:
         @asynccontextmanager
@@ -99,7 +105,8 @@ async def test_api_key_lifecycle_and_scopes() -> None:
     keys.find.return_value = None
     with pytest.raises(InvalidSession):
         await service.authenticate(issued.secret)
-    wallets.get.return_value = WalletSnapshot(id=uuid4(), user_id=user.id, unit="CREDIT",
-                                              balance=WalletBalance(9, 3), version=1)
+    wallets.get.return_value = WalletSnapshot(
+        id=uuid4(), user_id=user.id, unit="CREDIT", balance=WalletBalance(9, 3), version=1
+    )
     assert (await BillingService(uow=uow).balance(user_id=user.id)).balance.reserved == 3
     wallets.get.assert_awaited_once_with(user.id)

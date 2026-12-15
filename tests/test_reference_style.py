@@ -2,8 +2,6 @@ from datetime import UTC
 
 import httpx
 import pytest
-from pydantic import ValidationError
-
 from ai_config.options import (
     HTTPLimitsOptions,
     HTTPOptions,
@@ -14,6 +12,7 @@ from ai_errors.http import RequestError, RequestTimeoutError
 from ai_http import BaseHTTPClient, HTTPConnection
 from ai_tools.time import now
 from ai_types.enums import HTTPMethod
+from pydantic import ValidationError
 
 
 def test_nested_options() -> None:
@@ -55,7 +54,8 @@ async def test_timeout_classification_and_response() -> None:
         return httpx.Response(200, json={"ok": True})
 
     async with httpx.AsyncClient(
-        transport=httpx.MockTransport(respond), base_url="https://example.test",
+        transport=httpx.MockTransport(respond),
+        base_url="https://example.test",
     ) as transport:
         client = BaseHTTPClient(client=transport)
         response = await client.request(HTTPMethod.GET, "/ok")

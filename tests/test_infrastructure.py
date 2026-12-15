@@ -4,13 +4,14 @@ from typing import cast
 
 import pytest
 from ai_api.app import create_control, create_gateway
-from ai_api.config.resources import ResourceConfig
 from ai_api.config.lifespan import DependencyReadiness
+from ai_api.config.resources import ResourceConfig
 from ai_api.types.dataclasses.resources import Resources
-from libs.datasources.postgresql.connection import PostgreSQLOptions
 from ai_redis.lease import RedisLease
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+
+from libs.datasources.postgresql.connection import PostgreSQLOptions
 
 
 class FakeRedis:
@@ -54,8 +55,9 @@ def test_lease_rejects_invalid_ttl() -> None:
 
 
 def test_connection_options_hide_password() -> None:
-    options = PostgreSQLOptions(host="postgres", database="test", username="test",
-                                password="secret-fixture")
+    options = PostgreSQLOptions(
+        host="postgres", database="test", username="test", password="secret-fixture"
+    )
     assert "secret-fixture" not in repr(options)
 
 
@@ -74,8 +76,10 @@ def test_readiness_and_lifecycle(create) -> None:
     @asynccontextmanager
     async def factory() -> AsyncIterator[Resources]:
         nonlocal closed
+
         class FakeResources:
             readiness = checker
+
         try:
             yield cast(Resources, FakeResources())
         finally:
@@ -87,7 +91,9 @@ def test_readiness_and_lifecycle(create) -> None:
         response = client.get("/health/ready")
         assert response.status_code == 503
         assert response.json()["checks"] == {
-            "postgres": True, "redis_auth": False, "redis_runtime": True,
+            "postgres": True,
+            "redis_auth": False,
+            "redis_runtime": True,
         }
         assert "secret-driver-error" not in response.text
         assert not closed

@@ -5,29 +5,37 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from pydantic import SecretStr
-
 from ai_api.clients.mock_health import MockAccountProbe
 from ai_api.datasources.postgresql import queries
 from ai_api.services.account_health import AccountHealthService
 from ai_api.types.dataclasses.account_health import HealthObservation
+from pydantic import SecretStr
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status,retry,expected", [
-    (401, "", 300), (403, "", 300), (429, "", 60),
-    (429, "1", 30), (429, "120", 120), (429, "999999", 300),
-])
+@pytest.mark.parametrize(
+    "status,retry,expected",
+    [
+        (401, "", 300),
+        (403, "", 300),
+        (429, "", 60),
+        (429, "1", 30),
+        (429, "120", 120),
+        (429, "999999", 300),
+    ],
+)
 async def test_http_cooldown(status, retry, expected):
     def handler(request):
         assert request.url.path == "/v1/account"
         return httpx.Response(status, headers={"Retry-After": retry})
 
     async with httpx.AsyncClient(
-        base_url="http://mock.test", transport=httpx.MockTransport(handler),
+        base_url="http://mock.test",
+        transport=httpx.MockTransport(handler),
     ) as client:
         result = await MockAccountProbe(client=client).check(
-            account_id=uuid4(), api_key=SecretStr("fixture"),
+            account_id=uuid4(),
+            api_key=SecretStr("fixture"),
         )
     assert not result.available
     assert result.cooldown_seconds == expected
@@ -37,12 +45,16 @@ async def test_http_cooldown(status, retry, expected):
 async def test_successful_observation():
     async with httpx.AsyncClient(
         base_url="http://mock.test",
-        transport=httpx.MockTransport(lambda _: httpx.Response(
-            200, json={"available": True, "balance": 100, "unit": "MOCK_CREDIT"},
-        )),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                json={"available": True, "balance": 100, "unit": "MOCK_CREDIT"},
+            )
+        ),
     ) as client:
         result = await MockAccountProbe(client=client).check(
-            account_id=uuid4(), api_key=SecretStr("fixture"),
+            account_id=uuid4(),
+            api_key=SecretStr("fixture"),
         )
     assert result == HealthObservation(available=True, balance=100)
 
@@ -63,8 +75,10 @@ async def test_failed_probe_records_unavailable_without_claiming_success():
     service = AccountHealthService(repository=repository, probe=probe, cipher=cipher)
     assert await service.run_once() == 0
     repository.record.assert_awaited_once_with(
-        candidate=candidate, observation=HealthObservation(
-            available=False, cooldown_seconds=30,
+        candidate=candidate,
+        observation=HealthObservation(
+            available=False,
+            cooldown_seconds=30,
         ),
     )
 

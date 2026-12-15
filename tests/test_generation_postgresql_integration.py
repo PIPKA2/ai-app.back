@@ -1,4 +1,5 @@
 """Opt-in, disposable PostgreSQL migrated to head. Fake registry, real admission transaction."""
+
 import asyncio
 import json
 import os
@@ -6,9 +7,6 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
 from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.billing import InsufficientCredits
 from ai_api.services.billing import WalletService
@@ -16,24 +14,62 @@ from ai_api.services.generation import GenerationService
 from ai_api.types.dataclasses.generation import GenerationRequest
 from ai_api.types.dataclasses.wallet import WalletBalance
 from ai_types.dtos.v1.registry import InstanceLease
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
 
 @pytest.mark.asyncio
-@pytest.mark.skipif(not os.getenv('TEST_BILLING_DATABASE_URL'), reason='disposable PG not configured')
+@pytest.mark.skipif(
+    not os.getenv("TEST_BILLING_DATABASE_URL"), reason="disposable PG not configured"
+)
 async def test_generation_admission_replay_and_rollback():
-    engine = create_async_engine(os.environ['TEST_BILLING_DATABASE_URL'])
+    engine = create_async_engine(os.environ["TEST_BILLING_DATABASE_URL"])
     uow = UnitOfWorkFactory(sessions=PostgreSQLSessionFactory(engine=engine))
-    user, wallet, model, price, provider, route, account, credential, identity = (uuid4() for _ in range(9))
-    slug = f'test-{provider.hex}'
-    model_slug = f'test-{model.hex}'
-    schema = {'type': 'object', 'additionalProperties': False, 'properties': {'prompt': {'type': 'string'}}, 'required': ['prompt']}
-    manifest = {'provider': slug, 'protocol_version': 1, 'manifest_version': 1,
-                'models': [{'external_model_id': 'fixture', 'operation': 'text-to-video', 'input_schema': schema, 'output_schema': {}}]}
-    params = dict(user=user, wallet=wallet, model=model, price=price, provider=provider, route=route,
-                  account=account, credential=credential, identity=identity, slug=slug, model_slug=model_slug,
-                  email=f'{user}@example.test', schema=json.dumps(schema), manifest=json.dumps(manifest), digest='a'*64,
-                  nonce=b'\x00'*12, ciphertext=b'test-fixture-not-a-secret')
+    user, wallet, model, price, provider, route, account, credential, identity = (
+        uuid4() for _ in range(9)
+    )
+    slug = f"test-{provider.hex}"
+    model_slug = f"test-{model.hex}"
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"prompt": {"type": "string"}},
+        "required": ["prompt"],
+    }
+    manifest = {
+        "provider": slug,
+        "protocol_version": 1,
+        "manifest_version": 1,
+        "models": [
+            {
+                "external_model_id": "fixture",
+                "operation": "text-to-video",
+                "input_schema": schema,
+                "output_schema": {},
+            }
+        ],
+    }
+    params = dict(
+        user=user,
+        wallet=wallet,
+        model=model,
+        price=price,
+        provider=provider,
+        route=route,
+        account=account,
+        credential=credential,
+        identity=identity,
+        slug=slug,
+        model_slug=model_slug,
+        email=f"{user}@example.test",
+        schema=json.dumps(schema),
+        manifest=json.dumps(manifest),
+        digest="a" * 64,
+        nonce=b"\x00" * 12,
+        ciphertext=b"test-fixture-not-a-secret",
+    )
     try:
         async with engine.begin() as conn:
             statements = (
@@ -52,28 +88,56 @@ async def test_generation_admission_replay_and_rollback():
             for statement in statements:
                 await conn.execute(text(statement), params)
         async with uow.open() as tx:
-            await WalletService(transaction=tx).adjust(actor_id=user, user_id=user, amount=50, reason='test credit', key=str(uuid4()))
+            await WalletService(transaction=tx).adjust(
+                actor_id=user, user_id=user, amount=50, reason="test credit", key=str(uuid4())
+            )
         registry, catalog = AsyncMock(), AsyncMock()
-        registry.ready.return_value = (InstanceLease(instance_id=uuid4(), service_id=identity, provider=slug,
-            adapter_version='1', manifest_version=1, manifest_digest='a'*64, ready=True),)
+        registry.ready.return_value = (
+            InstanceLease(
+                instance_id=uuid4(),
+                service_id=identity,
+                provider=slug,
+                adapter_version="1",
+                manifest_version=1,
+                manifest_digest="a" * 64,
+                ready=True,
+            ),
+        )
         catalog.authorize.return_value = True
         service = GenerationService(uow=uow, registry=registry, registry_catalog=catalog)
-        request = GenerationRequest(model=model_slug, operation='text-to-video', provider=slug, payload={'prompt': 'fixture'})
+        request = GenerationRequest(
+            model=model_slug,
+            operation="text-to-video",
+            provider=slug,
+            payload={"prompt": "fixture"},
+        )
         quote = await service.quote(request)
         assert quote.credits == 30
+
         async def submit(key):
-            return await service.create(user_id=user, request=request, key=key, price_rule_id=price, credits=30)
-        first, second = await asyncio.gather(submit('same-key'), submit('same-key'))
+            return await service.create(
+                user_id=user, request=request, key=key, price_rule_id=price, credits=30
+            )
+
+        first, second = await asyncio.gather(submit("same-key"), submit("same-key"))
         assert first.id == second.id
         with pytest.raises(InsufficientCredits):
-            await submit('different-key')
+            await submit("different-key")
         async with uow.open() as tx:
             assert (await tx.wallets.get(user)).balance == WalletBalance(20, 30)
-            assert await tx.generations.by_key(user_id=user, key='different-key') is None
+            assert await tx.generations.by_key(user_id=user, key="different-key") is None
         async with engine.connect() as conn:
-            for table, column in [('generation.generation_events', 'generation_id'), ('integration.outbox', 'aggregate_id'), ('billing.wallet_holds', 'generation_id')]:
+            for table, column in [
+                ("generation.generation_events", "generation_id"),
+                ("integration.outbox", "aggregate_id"),
+                ("billing.wallet_holds", "generation_id"),
+            ]:
                 # Fixed fixture identifiers only, not user-supplied SQL.
-                count = (await conn.execute(text(f'SELECT count(*) FROM {table} WHERE {column} = :id'), {'id': first.id})).scalar_one()
+                count = (
+                    await conn.execute(
+                        text(f"SELECT count(*) FROM {table} WHERE {column} = :id"), {"id": first.id}
+                    )
+                ).scalar_one()
                 assert count == 1
     finally:
         await engine.dispose()

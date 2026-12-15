@@ -7,18 +7,17 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from ai_api.datasources.postgresql.models import UserAccountModel, WalletModel
+from ai_api.datasources.postgresql.repositories import UserRepository, WalletRepository
+from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.datasources.postgresql.models import UserAccountModel, WalletModel
-from ai_api.datasources.postgresql.repositories import UserRepository, WalletRepository
-from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from libs.datasources.postgresql.base import Base
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,14 +37,31 @@ def test_migrations_offline() -> None:
     assert "access_token" not in sql
     assert len(Base.metadata.tables) == 16  # ORM coverage remains partial.
     for table in (
-        "catalog.models", "catalog.provider_models", "catalog.provider_manifests", "providers.provider_accounts",
-        "catalog.route_dispatch_costs", "providers.dispatch_limits",
-        "security.provider_credentials", "security.service_identities", "security.provider_session_revocations",
-        "generation.generations", "generation.generation_attempts",
-        "generation.account_reservations", "generation.assets", "generation.poll_observations", "generation.media_receipts", "billing.wallet_holds",
-        "billing.wallet_ledger", "billing.payment_orders", "integration.outbox",
-        "integration.inbox", "security.audit_log", "billing.provider_cost_events",
-        "subscriptions.plans", "subscriptions.user_subscriptions", "subscriptions.events",
+        "catalog.models",
+        "catalog.provider_models",
+        "catalog.provider_manifests",
+        "providers.provider_accounts",
+        "catalog.route_dispatch_costs",
+        "providers.dispatch_limits",
+        "security.provider_credentials",
+        "security.service_identities",
+        "security.provider_session_revocations",
+        "generation.generations",
+        "generation.generation_attempts",
+        "generation.account_reservations",
+        "generation.assets",
+        "generation.poll_observations",
+        "generation.media_receipts",
+        "billing.wallet_holds",
+        "billing.wallet_ledger",
+        "billing.payment_orders",
+        "integration.outbox",
+        "integration.inbox",
+        "security.audit_log",
+        "billing.provider_cost_events",
+        "subscriptions.plans",
+        "subscriptions.user_subscriptions",
+        "subscriptions.events",
     ):
         assert f"CREATE TABLE {table}" in sql
     assert "FOREIGN KEY (provider_model_id, provider_id, model_id, operation)" in sql
@@ -66,7 +82,9 @@ def test_migrations_downgrade_offline() -> None:
     config = Config(str(ROOT / "services/api/alembic.ini"), output_buffer=buffer)
     command.downgrade(config, "0023:base", sql=True)
     sql = buffer.getvalue()
-    assert sql.index("DROP TABLE billing.wallet_holds") < sql.index("DROP TABLE generation.generations")
+    assert sql.index("DROP TABLE billing.wallet_holds") < sql.index(
+        "DROP TABLE generation.generations"
+    )
     assert "DROP TABLE identity.user_accounts" in sql
 
 
@@ -74,8 +92,12 @@ def test_migrations_downgrade_offline() -> None:
 async def test_repository_mapping_and_row_lock() -> None:
     user_id = uuid4()
     account = UserAccountModel(
-        id=user_id, email="fixture@example.test", role="user", status="active",
-        password_hash="fixture-hash", auth_version=0,
+        id=user_id,
+        email="fixture@example.test",
+        role="user",
+        status="active",
+        password_hash="fixture-hash",
+        auth_version=0,
     )
     session = MagicMock(spec=AsyncSession)
     session.execute = AsyncMock(return_value=MagicMock())
@@ -87,8 +109,12 @@ async def test_repository_mapping_and_row_lock() -> None:
     stmt = session.execute.call_args.args[0]
     assert "FOR UPDATE" in str(stmt.compile(dialect=postgresql.dialect()))
     session.execute.return_value.scalar_one_or_none.return_value = WalletModel(
-        id=uuid4(), user_id=user_id, unit="CREDIT", available_balance=70,
-        reserved_balance=30, version=1,
+        id=uuid4(),
+        user_id=user_id,
+        unit="CREDIT",
+        available_balance=70,
+        reserved_balance=30,
+        version=1,
     )
     wallet = await WalletRepository(session=session).get(user_id, for_update=True)
     assert wallet is not None and wallet.balance.available == 70

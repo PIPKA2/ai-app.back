@@ -2,7 +2,6 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-
 from ai_api.services.control_runtime import ControlRuntime, RuntimeJob
 
 
@@ -23,10 +22,12 @@ async def test_jobs_run_independently_and_finish_on_stop():
         stop.set()
         release.set()
 
-    runtime = ControlRuntime(jobs=(
-        RuntimeJob("slow", slow, 3600),
-        RuntimeJob("fast", fast, 3600),
-    ))
+    runtime = ControlRuntime(
+        jobs=(
+            RuntimeJob("slow", slow, 3600),
+            RuntimeJob("fast", fast, 3600),
+        )
+    )
     await asyncio.wait_for(runtime.run(stop=stop), 1)
     assert completed.is_set()
 
@@ -47,10 +48,12 @@ async def test_failure_cancels_other_jobs():
         await entered.wait()
         raise RuntimeError("invariant")
 
-    runtime = ControlRuntime(jobs=(
-        RuntimeJob("slow", slow, 1),
-        RuntimeJob("fail", fail, 1),
-    ))
+    runtime = ControlRuntime(
+        jobs=(
+            RuntimeJob("slow", slow, 1),
+            RuntimeJob("fail", fail, 1),
+        )
+    )
     with pytest.raises(ExceptionGroup) as error:
         await asyncio.wait_for(runtime.run(stop=asyncio.Event()), 1)
     assert isinstance(error.value.exceptions[0], RuntimeError)
@@ -74,9 +77,9 @@ async def test_stop_interrupts_idle_interval():
     async def operation():
         entered.set()
 
-    task = asyncio.create_task(ControlRuntime(jobs=(
-        RuntimeJob("job", operation, 3600),
-    )).run(stop=stop))
+    task = asyncio.create_task(
+        ControlRuntime(jobs=(RuntimeJob("job", operation, 3600),)).run(stop=stop)
+    )
     await asyncio.wait_for(entered.wait(), 1)
     stop.set()
     await asyncio.wait_for(task, 1)

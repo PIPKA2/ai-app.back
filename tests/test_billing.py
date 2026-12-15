@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-
+from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 from ai_api.errors.billing import BillingConflict, InsufficientCredits, InvalidBillingOperation
 from ai_api.errors.identity import PermissionDenied
 from ai_api.services.billing import BillingService, WalletService
@@ -19,18 +19,27 @@ from ai_api.types.dataclasses.user_sessions import SessionIdentity
 from ai_api.types.dataclasses.wallet import WalletBalance
 from ai_api.types.enums.billing import HoldStatus, LedgerEntryType
 from ai_api.types.enums.generation import GenerationStatus
-from ai_api.datasources.postgresql.uow import UnitOfWorkFactory
 
 
 @pytest.fixture
 def wallet_context():
-    wallet = WalletSnapshot(id=uuid4(), user_id=uuid4(), unit="CREDIT",
-                            balance=WalletBalance(100), version=0)
-    charge = GenerationCharge(id=uuid4(), user_id=wallet.user_id, quoted_price=30,
-                              status=GenerationStatus.QUEUED)
-    tx = UnitOfWork(api_keys=AsyncMock(), users=AsyncMock(), wallets=AsyncMock(),
-                    subscriptions=AsyncMock(), provider_accounts=AsyncMock(), ledger=AsyncMock(),
-                    holds=AsyncMock(), generation_charges=AsyncMock(), generations=AsyncMock())
+    wallet = WalletSnapshot(
+        id=uuid4(), user_id=uuid4(), unit="CREDIT", balance=WalletBalance(100), version=0
+    )
+    charge = GenerationCharge(
+        id=uuid4(), user_id=wallet.user_id, quoted_price=30, status=GenerationStatus.QUEUED
+    )
+    tx = UnitOfWork(
+        api_keys=AsyncMock(),
+        users=AsyncMock(),
+        wallets=AsyncMock(),
+        subscriptions=AsyncMock(),
+        provider_accounts=AsyncMock(),
+        ledger=AsyncMock(),
+        holds=AsyncMock(),
+        generation_charges=AsyncMock(),
+        generations=AsyncMock(),
+    )
     tx.wallets.get.return_value = wallet
     tx.generation_charges.lock.return_value = charge
     tx.ledger.find.return_value = None
@@ -77,7 +86,8 @@ async def test_settlement_once_and_opposite_conflicts(wallet_context, capture):
     tx.holds.get.return_value = hold
     tx.wallets.get.return_value = replace(wallet, balance=WalletBalance(70, 30), version=1)
     tx.generation_charges.lock.return_value = replace(
-        charge, status=GenerationStatus.COMPLETED if capture else GenerationStatus.FAILED,
+        charge,
+        status=GenerationStatus.COMPLETED if capture else GenerationStatus.FAILED,
     )
     tx.generation_charges.has_ready_output.return_value = capture
     settle = service.capture if capture else service.release
@@ -142,7 +152,11 @@ async def test_adjustment_audit_and_payload_conflict(wallet_context):
 async def test_history_cursor_and_admin_revalidation(wallet_context):
     tx, wallet, _ = wallet_context
     entry = await WalletService(transaction=tx).adjust(
-        actor_id=uuid4(), user_id=wallet.user_id, amount=10, reason="test", key="key",
+        actor_id=uuid4(),
+        user_id=wallet.user_id,
+        amount=10,
+        reason="test",
+        key="key",
     )
     tx.ledger.history.return_value = (entry, replace(entry, id=uuid4()))
 
@@ -157,11 +171,15 @@ async def test_history_cursor_and_admin_revalidation(wallet_context):
     assert page.next_cursor == LedgerCursor(id=entry.id, created_at=entry.created_at)
     tx.ledger.history.assert_awaited_once_with(wallet_id=wallet.id, cursor=None, limit=2)
     with pytest.raises(InvalidBillingOperation):
-        await service.history(user_id=wallet.user_id, cursor=LedgerCursor(
-            id=uuid4(), created_at=datetime.now(UTC).replace(tzinfo=None)), limit=1)
+        await service.history(
+            user_id=wallet.user_id,
+            cursor=LedgerCursor(id=uuid4(), created_at=datetime.now(UTC).replace(tzinfo=None)),
+            limit=1,
+        )
     user = UserAccount(id=uuid4(), email="admin@example.test", role="admin", status="active")
-    actor = AuthenticatedUser(user=user, session=SessionIdentity(
-        user_id=user.id, session_id=uuid4(), auth_version=0))
+    actor = AuthenticatedUser(
+        user=user, session=SessionIdentity(user_id=user.id, session_id=uuid4(), auth_version=0)
+    )
     tx.users.get.return_value = replace(user, role="user")
     with pytest.raises(PermissionDenied):
         await service.adjust(actor=actor, user_id=wallet.user_id, amount=10, reason="test", key="a")

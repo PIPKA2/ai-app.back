@@ -2,7 +2,6 @@ import ast
 import tomllib
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -30,13 +29,29 @@ def test_libs_do_not_depend_on_services() -> None:
 
 def test_api_layout_and_framework_free_values() -> None:
     api = ROOT / "services/api/src"
-    for old in ("domain", "constants", "datasources/models", "datasources/repositories",
-                "routes/dependencies.py", "dependencies.py", "lifespan.py", "uow.py"):
+    for old in (
+        "domain",
+        "constants",
+        "datasources/models",
+        "datasources/repositories",
+        "routes/dependencies.py",
+        "dependencies.py",
+        "lifespan.py",
+        "uow.py",
+    ):
         assert not (api / old).exists(), old
-    for new in ("dependencies/resources.py", "dependencies/database.py", "dependencies/security.py",
-                "config/lifespan.py", "datasources/postgresql/uow.py", "config/constants.py", "datasources/postgresql/models",
-                "datasources/postgresql/repositories", "datasources/redis/repositories",
-                "datasources/redis/scripts.py"):
+    for new in (
+        "dependencies/resources.py",
+        "dependencies/database.py",
+        "dependencies/security.py",
+        "config/lifespan.py",
+        "datasources/postgresql/uow.py",
+        "config/constants.py",
+        "datasources/postgresql/models",
+        "datasources/postgresql/repositories",
+        "datasources/redis/repositories",
+        "datasources/redis/scripts.py",
+    ):
         assert (api / new).exists(), new
     forbidden = {"fastapi", "sqlalchemy", "redis", "aio_pika", "httpx", "pydantic"}
     for directory in (api / "types/dataclasses", api / "types/enums"):
@@ -66,14 +81,24 @@ def test_production_dataclasses_protocols_and_state_locations() -> None:
                 continue
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.ClassDef):
-                    if any((isinstance(d, ast.Call) and isinstance(d.func, ast.Name)
-                            and d.func.id == "dataclass") or
-                           (isinstance(d, ast.Name) and d.id == "dataclass")
-                           for d in node.decorator_list):
+                    if any(
+                        (
+                            isinstance(d, ast.Call)
+                            and isinstance(d.func, ast.Name)
+                            and d.func.id == "dataclass"
+                        )
+                        or (isinstance(d, ast.Name) and d.id == "dataclass")
+                        for d in node.decorator_list
+                    ):
                         assert "types" in path.parts and "dataclasses" in path.parts, path
-                    if any(isinstance(b, ast.Name) and b.id == "Protocol" or
-                           isinstance(b, ast.Subscript) and isinstance(b.value, ast.Name)
-                           and b.value.id == "Protocol" for b in node.bases):
+                    if any(
+                        isinstance(b, ast.Name)
+                        and b.id == "Protocol"
+                        or isinstance(b, ast.Subscript)
+                        and isinstance(b.value, ast.Name)
+                        and b.value.id == "Protocol"
+                        for b in node.bases
+                    ):
                         assert "types" in path.parts and (
                             "protocols" in path.parts or path.stem == "protocols"
                         ), path
@@ -88,8 +113,10 @@ def test_api_types_errors_and_route_layout() -> None:
     api = ROOT / "services/api/src"
     for path in api.rglob("*.py"):
         if path.name == "__init__.py":
-            assert not any(isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-                           for n in ast.parse(path.read_text()).body), path
+            assert not any(
+                isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                for n in ast.parse(path.read_text()).body
+            ), path
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, ast.ClassDef):
                 continue
@@ -100,4 +127,6 @@ def test_api_types_errors_and_route_layout() -> None:
                 assert "errors" in path.parts, path
     for path in (api / "routes").iterdir():
         if path.is_dir() and not path.name.startswith("_"):
-            assert all((path / f).is_file() for f in ("router.py", "dto.py", "dependencies.py")), path
+            assert all((path / f).is_file() for f in ("router.py", "dto.py", "dependencies.py")), (
+                path
+            )

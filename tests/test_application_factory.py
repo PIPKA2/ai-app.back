@@ -2,11 +2,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends
-from fastapi.testclient import TestClient
-from starlette.middleware import Middleware
-from starlette.middleware.base import BaseHTTPMiddleware
-
 from ai_api.config.application import ApplicationFactory
 from ai_api.dependencies.resources import get_resources
 from ai_api.errors.identity import IdentityError, InvalidSession
@@ -14,6 +9,10 @@ from ai_api.handlers.errors import identity_error
 from ai_api.middleware.request_id import request_id_middleware
 from ai_api.types.dataclasses.application import ApplicationConfig
 from ai_api.types.dataclasses.resources import Resources
+from fastapi import APIRouter, Depends
+from fastapi.testclient import TestClient
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 
 def test_factory_isolates_routes_dependencies_and_lifespan() -> None:
@@ -27,6 +26,7 @@ def test_factory_isolates_routes_dependencies_and_lifespan() -> None:
                 yield cast(Resources, name)
             finally:
                 events.append(f"close:{name}")
+
         return open_resources
 
     gateway = APIRouter()
@@ -48,10 +48,14 @@ def test_factory_isolates_routes_dependencies_and_lifespan() -> None:
         middleware=(Middleware(BaseHTTPMiddleware, dispatch=request_id_middleware),),
         exception_handlers={IdentityError: identity_error},
     )
-    first = factory.create(config=ApplicationConfig(title="Gateway", routers=(gateway,)),
-                           resource_factory=resources("one"))
-    second = factory.create(config=ApplicationConfig(title="Control", routers=(control,)),
-                            resource_factory=resources("two"))
+    first = factory.create(
+        config=ApplicationConfig(title="Gateway", routers=(gateway,)),
+        resource_factory=resources("one"),
+    )
+    second = factory.create(
+        config=ApplicationConfig(title="Control", routers=(control,)),
+        resource_factory=resources("two"),
+    )
     with TestClient(first) as one, TestClient(second) as two:
         assert one.get("/gateway").json() == "one"
         assert two.get("/control").json() == "two"

@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -38,10 +37,16 @@ def test_local_tls_certificate(launcher, tmp_path):
     assert not (tmp_path / "ca.key").exists()
     assert (tmp_path / "server.key").stat().st_mode & 0o777 == 0o600
     args = ["openssl", "verify", "-purpose", "sslserver", "-CAfile", str(tmp_path / "ca.crt")]
-    subprocess.run(args + ["-verify_ip", "127.0.0.1", str(tmp_path / "server.crt")],
-                   check=True, capture_output=True)
-    wrong_host = subprocess.run(args + ["-verify_ip", "127.0.0.2", str(tmp_path / "server.crt")],
-                                check=False, capture_output=True)
+    subprocess.run(
+        args + ["-verify_ip", "127.0.0.1", str(tmp_path / "server.crt")],
+        check=True,
+        capture_output=True,
+    )
+    wrong_host = subprocess.run(
+        args + ["-verify_ip", "127.0.0.2", str(tmp_path / "server.crt")],
+        check=False,
+        capture_output=True,
+    )
     assert wrong_host.returncode != 0
     context = ssl.create_default_context(cafile=str(tmp_path / "ca.crt"))
     assert context.check_hostname
@@ -49,8 +54,10 @@ def test_local_tls_certificate(launcher, tmp_path):
 
 
 def test_storage_policies_scope_to_user_objects():
-    for name, actions in (("staging", {"s3:PutObject", "s3:GetObject"}),
-                          ("download", {"s3:GetObject"})):
+    for name, actions in (
+        ("staging", {"s3:PutObject", "s3:GetObject"}),
+        ("download", {"s3:GetObject"}),
+    ):
         path = ROOT / "services" / "infra" / "minio" / f"{name}-policy.json"
         policy = json.loads(path.read_text())
         assert len(policy["Statement"]) == 1
