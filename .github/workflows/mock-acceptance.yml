@@ -9,6 +9,10 @@ on:
       - 'docker-compose.acceptance.yaml'
       - 'scripts/e2e_mock.py'
       - 'scripts/mock_acceptance.py'
+      - 'scripts/bootstrap_mock.py'
+      - 'services/api/src/datasources/postgresql/**'
+      - 'services/providers/common/**'
+      - 'services/providers/mock-upstream/src/**'
   workflow_dispatch:
     inputs:
       minio_image:

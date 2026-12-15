@@ -334,6 +334,17 @@ def run():
                         timeout=15,
                         check=False,
                     )
+                    diagnostic_sql = """
+                    SELECT status, count(*) FROM generation.generations GROUP BY status;
+                    SELECT status, count(*) FROM generation.generation_attempts GROUP BY status;
+                    SELECT exchange_name, count(*) FROM integration.outbox
+                    WHERE published_at IS NULL GROUP BY exchange_name;
+                    """
+                    subprocess.run(
+                        COMPOSE + ["exec", "-T", "postgres", "psql", "-U",
+                                   "bootstrap_admin", "-d", "ai_app", "-c", diagnostic_sql],
+                        env=env, timeout=15, check=False,
+                    )
                     for service in ("mock-worker", "control-runtime", "mock-health"):
                         result = subprocess.run(
                             COMPOSE + ["logs", "--no-color", "--tail", "80", service],
@@ -346,6 +357,9 @@ def run():
                                 "Control runtime job failed:",
                                 "Control runtime stopped;",
                                 "Worker operation deferred:",
+                                "Outbox publication deferred:",
+                                "Claimed execution unconfirmed:",
+                                "Command handoff unconfirmed:",
                                 "Mock health scheduler stopped",
                             )):
                                 print(line, flush=True)

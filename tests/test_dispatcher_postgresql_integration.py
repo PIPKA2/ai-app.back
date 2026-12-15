@@ -511,6 +511,17 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                             {"id": result.attempt_id},
                         )
                     ).one() == (attempt_status, None)
+                    if known_failure:
+                        assert (
+                            await conn.execute(
+                                text(
+                                    "SELECT worker_service_id, worker_auth_version, "
+                                    "worker_instance_id, lease_expires_at "
+                                    "FROM generation.generation_attempts WHERE id=:id"
+                                ),
+                                {"id": result.attempt_id},
+                            )
+                        ).one() == (None, None, None, None)
                     assert (
                         await conn.execute(
                             text("SELECT status FROM billing.wallet_holds WHERE generation_id=:id"),
@@ -735,6 +746,15 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                         {"id": result.attempt_id},
                     )
                 ).one() == ("succeeded", None)
+                assert (
+                    await conn.execute(
+                        text(
+                            "SELECT worker_service_id, worker_auth_version, worker_instance_id, "
+                            "lease_expires_at FROM generation.generation_attempts WHERE id=:id"
+                        ),
+                        {"id": result.attempt_id},
+                    )
+                ).one() == (None, None, None, None)
                 assert (
                     await conn.execute(
                         text(
