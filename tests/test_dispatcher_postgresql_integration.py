@@ -107,7 +107,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
     try:
         async with engine.begin() as conn:
             for stmt in (
-                "INSERT INTO identity.user_accounts(id,email,role) VALUES (:user,:email,\u0027admin\u0027)",
+                "INSERT INTO identity.user_accounts(id,email,role) VALUES "
+                "(:user,:email,'admin')",
                 "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES "
                 "(:wallet,:user,:reserved)",
                 "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES "
