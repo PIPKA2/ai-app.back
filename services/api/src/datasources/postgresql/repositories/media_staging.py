@@ -18,7 +18,7 @@ class PostgreSQLMediaStaging:
 
     @staticmethod
     def _binding(*, identity: ServiceIdentity, lease: InstanceLease,
-                 request: SubmitIntentRequest) -> dict:
+                 request: SubmitIntentRequest) -> dict[str, object]:
         return {'provider_id': identity.provider_id, 'provider': identity.provider,
                 'service_id': identity.id, 'auth_version': identity.auth_version,
                 'instance_id': str(request.instance_id), 'manifest_version': lease.manifest_version,
@@ -26,7 +26,7 @@ class PostgreSQLMediaStaging:
                 'attempt_id': request.attempt_id, 'fence': request.fence}
 
     @staticmethod
-    async def _lock(session: AsyncSession, params: dict) -> MediaTarget:
+    async def _lock(session: AsyncSession, params: dict[str, object]) -> MediaTarget:
         if (await session.execute(queries.MEDIA_STAGE_LOCK_GENERATION, params)).scalar_one_or_none() is None:
             raise MediaClaimDenied()
         row = (await session.execute(queries.MEDIA_STAGE_BINDING, params)).mappings().one_or_none()

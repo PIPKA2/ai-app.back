@@ -3,7 +3,9 @@ import asyncio
 from os import environ
 from pathlib import Path
 
-from ai_clickhouse.connection import ClickHouseConnection, ClickHouseOptions
+from ai_clickhouse.connection import ClickHouseConnection
+from ai_config.options import ClickHouseOptions
+from pydantic import SecretStr
 
 
 async def run() -> None:
@@ -13,7 +15,7 @@ async def run() -> None:
         raise RuntimeError("No ClickHouse migrations found")
     async with ClickHouseConnection(options=ClickHouseOptions(
         host=environ["CLICKHOUSE_HOST"], database="analytics",
-        username=environ["CLICKHOUSE_USER"], password=environ["CLICKHOUSE_PASSWORD"],
+        username=environ["CLICKHOUSE_USER"], password=SecretStr(environ["CLICKHOUSE_PASSWORD"]),
     )).open() as client:
         for path in paths:
             await client.command(path.read_text().strip().removesuffix(";"))

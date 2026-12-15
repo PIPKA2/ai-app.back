@@ -3,12 +3,14 @@ from collections.abc import Awaitable, Callable
 from os import environ
 from uuid import uuid4
 
-from ai_clickhouse.connection import ClickHouseConnection, ClickHouseOptions
-from libs.datasources.postgresql.connection import PostgreSQLConnection, PostgreSQLOptions, ping
-from ai_rabbitmq.connection import RabbitMQConnection, RabbitMQOptions
+from ai_clickhouse.connection import ClickHouseConnection
+from ai_config.options import ClickHouseOptions, PostgreSQLOptions, RabbitMQOptions, RedisOptions, S3Options
+from pydantic import HttpUrl, SecretStr
+from libs.datasources.postgresql.connection import PostgreSQLConnection, ping
+from ai_rabbitmq.connection import RabbitMQConnection
 from ai_rabbitmq.publisher import RabbitMQPublisher
-from ai_redis.connection import RedisConnection, RedisOptions
-from ai_storage.connection import S3Connection, S3Options
+from ai_redis.connection import RedisConnection
+from ai_storage.connection import S3Connection
 
 from .queries import CLICKHOUSE_HEALTH_CHECK
 
@@ -16,14 +18,14 @@ from .queries import CLICKHOUSE_HEALTH_CHECK
 async def postgres() -> None:
     async with PostgreSQLConnection(options=PostgreSQLOptions(
         host=environ["POSTGRES_HOST"], database=environ["POSTGRES_DB"],
-        username=environ["POSTGRES_CORE_USER"], password=environ["POSTGRES_CORE_PASSWORD"],
+        username=environ["POSTGRES_CORE_USER"], password=SecretStr(environ["POSTGRES_CORE_PASSWORD"]),
     )).open() as engine:
         await ping(engine)
 
 
 async def redis(prefix: str) -> None:
     async with RedisConnection(options=RedisOptions(
-        host=environ[f"{prefix}_HOST"], password=environ[f"{prefix}_PASSWORD"],
+        host=environ[f"{prefix}_HOST"], password=SecretStr(environ[f"{prefix}_PASSWORD"]),
     )).open() as client:
         if not await client.ping():
             raise RuntimeError("Redis ping failed")
@@ -39,7 +41,7 @@ async def redis(prefix: str) -> None:
 async def rabbitmq() -> None:
     async with RabbitMQConnection(options=RabbitMQOptions(
         host=environ["RABBITMQ_HOST"], username=environ["RABBITMQ_USER"],
-        password=environ["RABBITMQ_PASSWORD"],
+        password=SecretStr(environ["RABBITMQ_PASSWORD"]),
     )).open() as connection:
         async with connection.channel(publisher_confirms=True, on_return_raises=True) as channel:
             queue = await channel.declare_queue(exclusive=True, auto_delete=True)
@@ -57,7 +59,7 @@ async def rabbitmq() -> None:
 async def clickhouse() -> None:
     async with ClickHouseConnection(options=ClickHouseOptions(
         host=environ["CLICKHOUSE_HOST"], database="analytics",
-        username=environ["CLICKHOUSE_USER"], password=environ["CLICKHOUSE_PASSWORD"],
+        username=environ["CLICKHOUSE_USER"], password=SecretStr(environ["CLICKHOUSE_PASSWORD"]),
     )).open() as client:
         result = await client.query(CLICKHOUSE_HEALTH_CHECK)
         if result.result_rows[0][0] != 1:
@@ -66,8 +68,8 @@ async def clickhouse() -> None:
 
 async def storage() -> None:
     async with S3Connection(options=S3Options(
-        endpoint_url=environ["S3_ENDPOINT"], access_key=environ["S3_ACCESS_KEY"],
-        secret_key=environ["S3_SECRET_KEY"],
+        endpoint_url=HttpUrl(environ["S3_ENDPOINT"]), access_key=SecretStr(environ["S3_ACCESS_KEY"]),
+        secret_key=SecretStr(environ["S3_SECRET_KEY"]),
     )).open() as client:
         # Disposable private bucket on local development storage only.
         bucket = f"smoke-{uuid4().hex}"

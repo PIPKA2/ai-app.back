@@ -1,9 +1,10 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pydantic import SecretStr
 
 from .constants import COMMAND_GRACEFUL_TIMEOUT, COMMAND_PREFETCH
 from .consumer import CommandConsumer
+from .types.protocols import CommandDelivery
 
 if TYPE_CHECKING:
     from faststream.rabbit import RabbitBroker
@@ -39,6 +40,6 @@ def create_command_broker(*, url: SecretStr, consumer: CommandConsumer) -> 'Rabb
         no_reply=True,
     )
     async def on_command(message: RabbitMessage) -> None:
-        await consumer.consume(message.raw_message)
+        await consumer.consume(cast(CommandDelivery, message.raw_message))
 
     return broker

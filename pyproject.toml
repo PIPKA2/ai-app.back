@@ -48,3 +48,8 @@ asyncio_mode = "strict"
 [[tool.mypy.overrides]]
 module = ["boto3", "botocore.*"]
 ignore_missing_imports = true
+
+# These third-party libraries do not publish complete typing metadata.
+[[tool.mypy.overrides]]
+module = ["clickhouse_connect", "clickhouse_connect.*", "jsonschema", "jsonschema.*", "pamqp", "pamqp.*"]
+ignore_missing_imports = true

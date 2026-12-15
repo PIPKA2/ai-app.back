@@ -3,7 +3,9 @@ import asyncio
 from os import environ
 from typing import Any
 
-from ai_storage.connection import S3Connection, S3Options
+from ai_config.options import S3Options
+from ai_storage.connection import S3Connection
+from pydantic import HttpUrl, SecretStr
 from botocore.exceptions import ClientError
 
 
@@ -30,9 +32,9 @@ def ensure_private_bucket(*, client: Any, bucket: str) -> None:
 
 async def run() -> None:
     async with S3Connection(options=S3Options(
-        endpoint_url=environ["S3_ENDPOINT"],
-        access_key=environ["S3_ACCESS_KEY"],
-        secret_key=environ["S3_SECRET_KEY"],
+        endpoint_url=HttpUrl(environ["S3_ENDPOINT"]),
+        access_key=SecretStr(environ["S3_ACCESS_KEY"]),
+        secret_key=SecretStr(environ["S3_SECRET_KEY"]),
     )).open() as client:
         await asyncio.to_thread(ensure_private_bucket, client=client,
                                 bucket=environ.get("S3_MEDIA_BUCKET", "user-generations"))

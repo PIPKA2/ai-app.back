@@ -16,7 +16,7 @@ class PostgreSQLPolling:
         self._sessions = sessions
 
     @staticmethod
-    def _binding(*, identity: ServiceIdentity, lease: InstanceLease) -> dict:
+    def _binding(*, identity: ServiceIdentity, lease: InstanceLease) -> dict[str, object]:
         return {'provider_id': identity.provider_id, 'provider': identity.provider,
                 'service_id': identity.id, 'auth_version': identity.auth_version,
                 'instance_id': str(lease.instance_id), 'manifest_version': lease.manifest_version,

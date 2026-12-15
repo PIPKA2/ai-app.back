@@ -17,7 +17,7 @@ class RabbitMQPublisher:
 
     async def publish(self, *, message_id: UUID, routing_key: str, body: bytes) -> None:
         from aio_pika import DeliveryMode, Message
-        from aiormq.spec import Basic
+        from pamqp.commands import Basic
 
         result = await self._exchange.publish(
             Message(body=body, message_id=str(message_id), content_type="application/json",

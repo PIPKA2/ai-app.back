@@ -21,7 +21,9 @@ class ApplicationFactory:
         ],
     ) -> None:
         self._middleware = tuple(middleware)
-        self._exception_handlers = dict(exception_handlers)
+        self._exception_handlers: dict[int | type[Exception], Callable[[Request, Any], Coroutine[Any, Any, Response]]] = {
+            key: handler for key, handler in exception_handlers.items()
+        }
 
     def create(
         self,
