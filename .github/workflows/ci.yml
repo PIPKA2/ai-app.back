@@ -11,6 +11,17 @@ jobs:
         with:
           version: "0.10.0"
       - run: uv python install 3.12
+      - name: Resolve missing lock candidate
+        if: ${{ hashFiles('uv.lock') == '' }}
+        run: uv lock --python 3.12
+      - name: Upload dependency lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: uv-lock-candidate
+          path: uv.lock
+          retention-days: 7
+      - name: Validate resolved lock
+        run: uv lock --check
       - run: uv sync --locked --all-packages --no-editable
       - run: uv run --locked ruff check .
       - run: uv run --locked mypy -p ai_config -p ai_api -p mock_upstream -p ai_types -p ai_tools -p ai_errors -p ai_http -p ai_provider_sdk -p libs.datasources.postgresql -p ai_redis -p ai_clickhouse -p ai_rabbitmq -p ai_storage -p ai_infra
