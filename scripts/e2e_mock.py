@@ -2,6 +2,7 @@
 import hashlib
 import os
 import secrets
+import ssl
 import time
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -93,7 +94,9 @@ def run():
                 (storage.scheme, storage.hostname, storage.port)
                 and not parsed.username and not parsed.password and not parsed.fragment,
                 "Untrusted signed download origin")
-        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as media:
+        ca_file = os.environ.get("E2E_STORAGE_CA_FILE")
+        verify = ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
+        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False, verify=verify) as media:
             with media.stream("GET", url) as response:
                 require(response.status_code == 200, "Asset download failed")
                 digest = hashlib.sha256()
