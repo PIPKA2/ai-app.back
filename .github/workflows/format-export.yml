@@ -1,0 +1,45 @@
+name: Format candidate export
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/format-export.yml']
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [libs, services/api/src, services/api/migrations, services/infra, services/providers, scripts, tests]
+    env:
+      SCOPE: ${{ matrix.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.0"
+      - run: uv python install 3.12
+      - run: uv sync --locked --only-dev
+      - name: Safe automated formatting candidate
+        run: |
+          uv run --locked --only-dev ruff check --fix --exit-zero "$SCOPE"
+          uv run --locked --only-dev ruff format "$SCOPE"
+          uv run --locked --only-dev ruff check --output-format concise "$SCOPE" || true
+      - name: Export formatted tracked source
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          paths = subprocess.check_output(["git", "diff", "--name-only", "-z"]).decode().split("\0")
+          count = 0
+          for name in filter(None, paths):
+              assert name.endswith(".py"), name
+              raw = pathlib.Path(name).read_bytes()
+              print("FORMAT_FILE:" + json.dumps([name, hashlib.sha256(raw).hexdigest(), len(raw)]))
+              for i in range(0, len(raw.decode()), 4096):
+                  print("FORMAT_CHUNK:" + json.dumps([name, i, raw.decode()[i:i+4096]], ensure_ascii=True))
+              count += 1
+          print("FORMAT_COUNT:" + str(count))
+          PY
