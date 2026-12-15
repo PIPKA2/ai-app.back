@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Generic, Literal, Self, TypeVar
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
@@ -62,10 +62,7 @@ class ProviderHealth(BaseModel):
         return value
 
 
-T = TypeVar("T", bound=BaseModel)
-
-
-class AnalyticsReport(BaseModel, Generic[T]):
+class AnalyticsReport[T: BaseModel](BaseModel):
     start: AwareDatetime
     end: AwareDatetime
     items: list[T]

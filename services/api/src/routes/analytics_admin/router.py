@@ -2,7 +2,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
-from ...types.dtos.analytics import (
+from ...types.enums.analytics import ReportKind
+from .dependencies import AdminDep, AnalyticsDep
+from .dto import (
     AnalyticsReport,
     BillingTotal,
     GenerationCount,
@@ -10,8 +12,6 @@ from ...types.dtos.analytics import (
     ProviderHealth,
     ReportWindow,
 )
-from ...types.enums.analytics import ReportKind
-from .dependencies import AdminDep, AnalyticsDep
 
 router = APIRouter(prefix="/admin/v1/analytics", tags=["Admin analytics"])
 WindowDep = Annotated[ReportWindow, Query()]
