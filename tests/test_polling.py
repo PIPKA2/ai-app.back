@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -168,6 +169,7 @@ async def test_receipt_transitions_preserve_reserves(
                 payload=data["payload"],
                 lease_token=uuid4(),
                 publish_attempts=1,
+                created_at=datetime.now(UTC),
             )
         )
         assert "external_task_id" not in data["payload"]

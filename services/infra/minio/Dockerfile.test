@@ -1,6 +1,6 @@
 # Source-pinned, disposable acceptance images only, never production.
 FROM golang:1.24.8-bookworm AS build
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org
 RUN go install github.com/minio/minio@9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
 RUN go install github.com/minio/mc@7394ce0dd2a80935aded936b09fa12cbb3cb8096
 

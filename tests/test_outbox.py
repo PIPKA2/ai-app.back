@@ -10,7 +10,7 @@ import pytest
 from ai_api.clients.outbox import ConfirmedOutboxPublisher
 from ai_api.datasources.postgresql import queries
 from ai_api.datasources.postgresql.repositories.outbox import OutboxRepository
-from ai_api.errors.outbox import OutboxPublishFailed, OutboxUnavailable
+from ai_api.errors.outbox import InvalidOutboxMessage, OutboxPublishFailed, OutboxUnavailable
 from ai_api.services.outbox import OutboxRelay
 from ai_api.types.dataclasses.outbox import OutboxLease, RelayResult
 from ai_types.dtos.v1.messages import SubmitCommand, SubmitPayload
@@ -261,3 +261,30 @@ def test_relay_config_uses_no_redis_and_hides_password():
     assert config.postgres.username == "core"
     assert config.rabbitmq.username == "relay" and config.rabbitmq.ssl
     assert "fixture-pg" not in repr(config) and "fixture-mq" not in repr(config)
+
+
+def test_analytics_replay_uses_persisted_timestamp_and_allowlist(lease):
+    event = replace(
+        lease,
+        event_type="generation.created",
+        exchange_name="generation.events.v1",
+        routing_key="generation.created",
+        payload={
+            "event_id": str(lease.id),
+            "generation_id": str(lease.aggregate_id),
+            "schema_version": 1,
+            "model_id": str(uuid4()),
+            "operation": "text-to-video",
+            "status": "queued",
+            "state_version": 0,
+        },
+    )
+    body = OutboxRelay._body(event)
+    assert body == OutboxRelay._body(replace(event, lease_token=uuid4(), publish_attempts=3))
+    decoded = json.loads(body)
+    assert datetime.fromisoformat(decoded["occurred_at"]) == lease.created_at
+    assert decoded["event_type"] == event.event_type
+    with pytest.raises(InvalidOutboxMessage):
+        OutboxRelay._body(replace(event, created_at=None))
+    with pytest.raises(InvalidOutboxMessage):
+        OutboxRelay._body(replace(event, payload={**event.payload, "prompt": "private"}))

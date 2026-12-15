@@ -121,6 +121,7 @@ async def test_intent_atomic_transition_and_event(binding):
             payload=data["payload"],
             lease_token=uuid4(),
             publish_attempts=1,
+            created_at=datetime.now(UTC),
         )
     )
 

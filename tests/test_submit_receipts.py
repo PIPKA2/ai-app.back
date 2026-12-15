@@ -125,6 +125,7 @@ async def test_receipt_records_task_and_event_atomically(binding):
             payload=data["payload"],
             lease_token=uuid4(),
             publish_attempts=1,
+            created_at=datetime.now(UTC),
         )
     )
 
