@@ -31,15 +31,15 @@ jobs:
       - name: Export formatted tracked source
         run: |
           python - <<'PY'
-          import hashlib, json, pathlib, subprocess
+          import base64, hashlib, json, pathlib, subprocess
           paths = subprocess.check_output(["git", "diff", "--name-only", "-z"]).decode().split("\0")
           count = 0
           for name in filter(None, paths):
               assert name.endswith(".py"), name
               raw = pathlib.Path(name).read_bytes()
               print("FORMAT_FILE:" + json.dumps([name, hashlib.sha256(raw).hexdigest(), len(raw)]))
-              for i in range(0, len(raw.decode()), 4096):
-                  print("FORMAT_CHUNK:" + json.dumps([name, i, raw.decode()[i:i+4096]], ensure_ascii=True))
+              for i in range(0, len(raw), 768):
+                  print("FORMAT_CHUNK:" + json.dumps([name, i, base64.b64encode(raw[i:i+768]).decode()]))
               count += 1
           print("FORMAT_COUNT:" + str(count))
           PY
