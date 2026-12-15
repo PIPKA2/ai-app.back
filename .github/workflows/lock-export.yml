@@ -1,0 +1,46 @@
+# One-time lock transfer with read-only repository permission.
+name: Lock candidate export
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/lock-export.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.0"
+      - run: uv python install 3.12
+      - run: uv lock --python 3.12
+      - run: uv lock --check
+      - name: Export public dependency metadata
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, tomllib
+          raw = pathlib.Path("uv.lock").read_bytes()
+          lock = tomllib.loads(raw.decode())
+          for package in lock["package"]:
+              source = package["source"]
+              if "registry" in source:
+                  assert source["registry"] == "https://pypi.org/simple"
+              else:
+                  assert set(source) <= {"editable", "virtual"}
+              for distribution in [package.get("sdist", {}), *package.get("wheels", [])]:
+                  if "url" in distribution:
+                      assert distribution["url"].startswith("https://files.pythonhosted.org/")
+          print("LOCK_SHA256:" + hashlib.sha256(raw).hexdigest())
+          for i, line in enumerate(raw.decode().splitlines(keepends=True)):
+              print("LOCK_LINE:" + json.dumps([i, line], ensure_ascii=True))
+          print("LOCK_COUNT:" + str(len(raw.decode().splitlines(keepends=True))))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uv-lock-export
+          path: uv.lock
+          retention-days: 7
