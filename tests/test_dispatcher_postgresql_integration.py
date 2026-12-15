@@ -184,6 +184,48 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 ),
                 params,
             )
+        # An active cooldown must override otherwise fresh healthy account data.
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE providers.provider_accounts SET "
+                    "cooldown_until=now()+interval '5 minutes' WHERE id=:account"
+                ),
+                params,
+            )
+        blocked = await asyncio.gather(
+            *(repository.reserve(generation_id=i, route=candidate) for i in ids[:10])
+        )
+        assert all(result is None for result in blocked)
+        async with engine.begin() as conn:
+            assert (
+                await conn.execute(
+                    text(
+                        "SELECT active_tasks,reserved_balance FROM "
+                        "providers.provider_accounts WHERE id=:account"
+                    ),
+                    params,
+                )
+            ).one() == (0, Decimal("0"))
+            assert (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM generation.generation_attempts "
+                        "WHERE account_id=:account"
+                    ),
+                    params,
+                )
+            ).scalar_one() == 0
+            # Expire the cooldown without sleeping. The same jobs must now
+            # be eligible again; existing capacity checks below prove it.
+            await conn.execute(
+                text(
+                    "UPDATE providers.provider_accounts SET "
+                    "cooldown_until=now()-interval '1 second', "
+                    "balance_checked_at=now(),last_health_at=now() WHERE id=:account"
+                ),
+                params,
+            )
         if stress:
             replicas = [
                 DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
