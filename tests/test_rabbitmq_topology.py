@@ -3,7 +3,7 @@ import re
 import httpx
 import pytest
 
-from ai_infra.rabbitmq_topology import provision, topology
+from ai_infra.rabbitmq_topology import create_missing_runtime_users, provision, topology
 
 
 def test_provider_queue_and_dead_letter_binding():
@@ -71,3 +71,33 @@ def test_conflicting_topology_stops_without_delete():
             provision(client, provider="mock", vhost="/", publisher="relay",
                       worker="worker", administrator="admin")
     assert calls == ["GET", "GET", "PUT"]
+
+
+def test_create_fresh_runtime_users():
+    import json
+    calls = []
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.method == "GET":
+            return httpx.Response(404)
+        payload = json.loads(request.content)
+        assert payload["tags"] == ""
+        assert len(payload["password"]) >= 32
+        return httpx.Response(201)
+    with httpx.Client(transport=httpx.MockTransport(handler), base_url="http://rabbitmq") as client:
+        create_missing_runtime_users(client, administrator="admin", publisher="relay",
+                                     worker="worker", publisher_password="a"*32,
+                                     worker_password="b"*32)
+    assert calls == [("GET", "/api/users/relay"), ("PUT", "/api/users/relay"),
+                     ("GET", "/api/users/worker"), ("PUT", "/api/users/worker")]
+
+
+def test_existing_runtime_user_is_not_overwritten():
+    def handler(request):
+        assert request.method == "GET"
+        return httpx.Response(200, json={"tags": []})
+    with httpx.Client(transport=httpx.MockTransport(handler), base_url="http://rabbitmq") as client:
+        with pytest.raises(ValueError):
+            create_missing_runtime_users(client, administrator="admin", publisher="relay",
+                                         worker="worker", publisher_password="a"*32,
+                                         worker_password="b"*32)
