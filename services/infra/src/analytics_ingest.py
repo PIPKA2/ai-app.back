@@ -11,7 +11,12 @@ from ai_clickhouse.connection import ClickHouseConnection
 from ai_config.base import BSettings
 from ai_config.options import ClickHouseOptions, RabbitMQOptions
 from ai_rabbitmq.connection import RabbitMQConnection
-from ai_types.dtos.v1.analytics import GenerationEvent
+from ai_types.dtos.v1.analytics import (
+    AnalyticsEvent,
+    BillingEvent,
+    GenerationEvent,
+    validate_analytics_event,
+)
 from pydantic import Field, SecretStr
 
 if TYPE_CHECKING:
@@ -33,6 +38,22 @@ COLUMNS = (
     "operation",
     "status",
     "state_version",
+)
+BILLING_TABLE = "analytics.billing_events"
+BILLING_COLUMNS = (
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "wallet_id",
+    "user_ref",
+    "generation_id",
+    "entry_type",
+    "unit",
+    "delta_available",
+    "delta_reserved",
+    "available_after",
+    "reserved_after",
 )
 MAX_BODY_BYTES = 8192
 BATCH_SIZE = 500
@@ -80,7 +101,7 @@ class AnalyticsConfig(BSettings):
         )
 
 
-def decode(message: "AbstractIncomingMessage") -> GenerationEvent:
+def decode(message: "AbstractIncomingMessage") -> AnalyticsEvent:
     if (
         len(message.body) > MAX_BODY_BYTES
         or message.content_type != "application/json"
@@ -94,7 +115,7 @@ def decode(message: "AbstractIncomingMessage") -> GenerationEvent:
         or not isinstance(payload.get("occurred_at"), str)
     ):
         raise ValueError("Invalid analytics schema")
-    event = GenerationEvent.model_validate(payload)
+    event = validate_analytics_event(payload)
     if message.message_id != str(event.event_id) or message.routing_key != event.event_type:
         raise ValueError("Invalid analytics identity")
     return event
@@ -115,20 +136,47 @@ def row(event: GenerationEvent) -> list[object]:
     ]
 
 
+def billing_row(event: BillingEvent) -> list[object]:
+    return [
+        event.event_id,
+        event.event_type,
+        event.schema_version,
+        event.occurred_at.astimezone(UTC),
+        event.wallet_id,
+        event.user_ref,
+        event.generation_id,
+        event.entry_type,
+        event.unit,
+        event.delta_available,
+        event.delta_reserved,
+        event.available_after,
+        event.reserved_after,
+    ]
+
+
 class AnalyticsWriter:
     def __init__(self, *, connection: ClickHouseConnection) -> None:
         self._connection = connection
 
-    async def insert(self, events: list[GenerationEvent]) -> None:
+    async def insert(self, events: list[AnalyticsEvent]) -> None:
         # A fresh connection after failure allows recovery from server restarts.
         # No asynchronous insert: ACK depends on a synchronous insert response.
         async with self._connection.open() as client:
-            await client.insert(
-                TABLE,
-                [row(event) for event in events],
-                column_names=list(COLUMNS),
-                settings={"async_insert": 0},
-            )
+            generations = [row(event) for event in events if isinstance(event, GenerationEvent)]
+            billing = [billing_row(event) for event in events if isinstance(event, BillingEvent)]
+            # A partial multi-table insert is safe to replay: each table uses
+            # stable event IDs and exact report queries.
+            if generations:
+                await client.insert(
+                    TABLE, generations, column_names=list(COLUMNS), settings={"async_insert": 0}
+                )
+            if billing:
+                await client.insert(
+                    BILLING_TABLE,
+                    billing,
+                    column_names=list(BILLING_COLUMNS),
+                    settings={"async_insert": 0},
+                )
 
 
 class AnalyticsConsumer:
@@ -137,8 +185,8 @@ class AnalyticsConsumer:
 
     async def collect(
         self, queue: "AbstractQueue", stop: asyncio.Event
-    ) -> list[tuple["AbstractIncomingMessage", GenerationEvent]]:
-        batch: list[tuple[AbstractIncomingMessage, GenerationEvent]] = []
+    ) -> list[tuple["AbstractIncomingMessage", AnalyticsEvent]]:
+        batch: list[tuple[AbstractIncomingMessage, AnalyticsEvent]] = []
         deadline = asyncio.get_running_loop().time() + FLUSH_SECONDS
         for _ in range(BATCH_SIZE):
             if stop.is_set() or asyncio.get_running_loop().time() >= deadline:
@@ -159,7 +207,7 @@ class AnalyticsConsumer:
 
     async def flush(
         self,
-        batch: list[tuple["AbstractIncomingMessage", GenerationEvent]],
+        batch: list[tuple["AbstractIncomingMessage", AnalyticsEvent]],
         stop: asyncio.Event,
     ) -> None:
         if not batch:

@@ -432,6 +432,7 @@ OUTBOX_COMMAND_EXCHANGE = "generation.commands.v1"
 OUTBOX_EVENT_EXCHANGE = "generation.events.v1"
 OUTBOX_EVENT_TYPES = frozenset(
     {
+        "billing.ledger.recorded",
         "generation.created",
         "generation.dispatched",
         "generation.submitting",

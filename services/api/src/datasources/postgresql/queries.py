@@ -1514,6 +1514,7 @@ UPSERT_ROUTE_DISPATCH_COST = text("""
 
 
 # Operator replay never claims or modifies outbox rows.
+ANALYTICS_REPLAY_READ_ONLY = text("SET TRANSACTION READ ONLY")
 ANALYTICS_REPLAY_PAGE = text("""
     SELECT id, aggregate_id, event_type, exchange_name, routing_key, payload, created_at
     FROM integration.published_analytics_events
@@ -1522,4 +1523,24 @@ ANALYTICS_REPLAY_PAGE = text("""
            OR (created_at, id) > (CAST(:after_at AS timestamptz), CAST(:after_id AS uuid)))
     ORDER BY created_at, id
     LIMIT :limit
+""")
+
+
+# Write the sanitized financial fact in the same transaction as the ledger entry.
+LEDGER_ANALYTICS_OUTBOX = text("""
+    INSERT INTO integration.outbox
+        (id, event_type, aggregate_id, exchange_name, routing_key, payload, created_at)
+    SELECT l.id, 'billing.ledger.recorded', l.wallet_id, 'generation.events.v1',
+        'billing.ledger.recorded',
+        jsonb_strip_nulls(jsonb_build_object(
+            'event_id', l.id, 'schema_version', 1, 'wallet_id', l.wallet_id,
+            'user_ref', l.user_id, 'generation_id', l.generation_id,
+            'entry_type', l.entry_type, 'unit', w.unit,
+            'delta_available', l.delta_available, 'delta_reserved', l.delta_reserved,
+            'available_after', l.available_after, 'reserved_after', l.reserved_after)),
+        l.created_at
+    FROM billing.wallet_ledger l
+    JOIN billing.user_wallets w ON w.id = l.wallet_id AND w.user_id = l.user_id
+    WHERE l.id = :ledger_id
+    RETURNING id
 """)

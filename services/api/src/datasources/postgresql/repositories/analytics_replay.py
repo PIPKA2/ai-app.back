@@ -1,6 +1,5 @@
 from datetime import datetime
 
-from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
@@ -22,7 +21,7 @@ class AnalyticsReplayRepository:
             raise ValueError("Invalid replay page size")
         try:
             async with self._sessions.transaction() as session:
-                await session.execute(text("SET TRANSACTION READ ONLY"))
+                await session.execute(queries.ANALYTICS_REPLAY_READ_ONLY)
                 rows = (
                     (
                         await session.execute(

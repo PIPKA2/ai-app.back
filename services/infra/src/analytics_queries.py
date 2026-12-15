@@ -20,3 +20,17 @@ FROM analytics.domain_events FINAL
 WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
   AND occurred_at < {end:DateTime64(6, 'UTC')}
 """
+
+
+# Group by actual unit. Holds and releases change the split, not net credits.
+# Int128 prevents aggregate overflow when a window contains many wallets.
+BILLING_TOTALS = """
+SELECT unit, entry_type, count() AS entries,
+       sum(toInt128(delta_available)) AS available_delta,
+       sum(toInt128(delta_reserved)) AS reserved_delta
+FROM analytics.billing_events FINAL
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+GROUP BY unit, entry_type
+ORDER BY unit, entry_type
+"""

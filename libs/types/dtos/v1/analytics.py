@@ -1,4 +1,4 @@
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from ai_types._types.operation import OperationName
@@ -61,3 +61,36 @@ class GenerationEvent(Contract):
         ):
             raise ValueError("Invalid attempt transition")
         return self
+
+
+SignedCredits = Annotated[int, Field(ge=-(2**63), le=2**63 - 1, strict=True)]
+CreditBalance = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
+
+
+class BillingEvent(Contract):
+    """Immutable ledger fact, in credits rather than cash revenue."""
+
+    schema_version: Literal[1]
+    event_id: UUID
+    event_type: Literal["billing.ledger.recorded"]
+    occurred_at: AwareDatetime
+    wallet_id: UUID
+    user_ref: UUID
+    generation_id: UUID | None = None
+    entry_type: Literal["topup", "hold", "capture", "release", "refund", "adjustment"]
+    unit: str = Field(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")
+    delta_available: SignedCredits
+    delta_reserved: SignedCredits
+    available_after: CreditBalance
+    reserved_after: CreditBalance
+
+
+type AnalyticsEvent = GenerationEvent | BillingEvent
+
+
+def validate_analytics_event(payload: dict[str, object]) -> AnalyticsEvent:
+    if type(payload.get("schema_version")) is not int:
+        raise ValueError("Invalid analytics version")
+    if payload.get("event_type") == "billing.ledger.recorded":
+        return BillingEvent.model_validate(payload)
+    return GenerationEvent.model_validate(payload)

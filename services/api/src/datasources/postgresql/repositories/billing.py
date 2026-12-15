@@ -97,6 +97,10 @@ class LedgerRepository:
             )
         )
         await self._session.flush()
+        if (
+            await self._session.execute(queries.LEDGER_ANALYTICS_OUTBOX, {"ledger_id": entry.id})
+        ).scalar_one_or_none() != entry.id:
+            raise BillingConflict()
 
     async def history(
         self,

@@ -73,7 +73,7 @@ async def test_live_analytics_dedup_and_quarantine():
         await apply(client, migrations)
         assert (await client.query("SELECT count() FROM analytics.schema_migrations")).result_rows[
             0
-        ][0] == 3
+        ][0] == 4
         await client.command("SYSTEM STOP MERGES analytics.domain_events")
         # Test-only user and password, created by the isolated workflow.
         await client.command("GRANT INSERT ON analytics.domain_events TO fixture_writer")

@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 
-from ai_types.dtos.v1.analytics import GenerationEvent
+from ai_types.dtos.v1.analytics import validate_analytics_event
 from ai_types.dtos.v1.messages import SubmitCommand
 
 from ..config.constants import (
@@ -51,7 +51,11 @@ class OutboxRelay:
                     lease.event_type not in OUTBOX_EVENT_TYPES
                     or lease.routing_key != lease.event_type
                     or lease.payload.get("event_id") != str(lease.id)
-                    or lease.payload.get("generation_id") != str(lease.aggregate_id)
+                    or lease.payload.get(
+                        "wallet_id"
+                        if lease.event_type == "billing.ledger.recorded"
+                        else "generation_id"
+                    ) != str(lease.aggregate_id)
                     or type(lease.payload.get("schema_version")) is not int
                     or lease.payload["schema_version"] != 1
                     or lease.created_at is None
@@ -59,7 +63,7 @@ class OutboxRelay:
                     or "event_type" in lease.payload
                 ):
                     raise InvalidOutboxMessage()
-                event = GenerationEvent.model_validate(
+                event = validate_analytics_event(
                     {
                         **lease.payload,
                         "occurred_at": lease.created_at,

@@ -5,7 +5,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from .rabbitmq_topology import ANALYTICS, DEAD, DENY, exact
+from .rabbitmq_topology import ANALYTICS, DEAD, DENY, EVENTS, exact
 
 QUARANTINE = ANALYTICS + ".dead"
 POLICY = "ai-analytics-quarantine-v1"
@@ -33,6 +33,10 @@ def provision(
     client.post(
         f"/api/bindings/{v}/e/{DEAD}/q/{QUARANTINE}",
         json={"routing_key": ANALYTICS, "arguments": {}},
+    ).raise_for_status()
+    client.post(
+        f"/api/bindings/{v}/e/{EVENTS}/q/{ANALYTICS}",
+        json={"routing_key": "billing.#", "arguments": {}},
     ).raise_for_status()
     policy = {
         "pattern": exact(ANALYTICS),
