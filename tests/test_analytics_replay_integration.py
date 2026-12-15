@@ -9,6 +9,7 @@ import pytest
 from ai_api.clients.outbox import ConfirmedOutboxPublisher
 from ai_api.datasources.postgresql.repositories.analytics_replay import AnalyticsReplayRepository
 from ai_api.services.analytics_replay import AnalyticsReplay
+from ai_infra.analytics_queries import PUBLISHED_RECONCILIATION_SOURCE
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -67,6 +68,24 @@ async def test_published_history_replays_without_mutating_outbox():
             ).all()
         repository = AnalyticsReplayRepository(sessions=PostgreSQLSessionFactory(engine=engine))
         bounds = dict(start=at - timedelta(minutes=1), end=at + timedelta(minutes=1), limit=10)
+        async with engine.begin() as conn:
+            await conn.execute(text("SET TRANSACTION READ ONLY"))
+            source_params = {**bounds, "event_pattern": "generation.%"}
+            rows = (
+                await conn.execute(text(PUBLISHED_RECONCILIATION_SOURCE), source_params)
+            ).mappings().all()
+            assert len(rows) == 1
+            assert rows[0]["id"] == event_id
+            assert rows[0]["event_type"] == "generation.created"
+            assert rows[0]["payload"] == payload
+            for pattern in ("provider.cost.recorded", "provider.health.observed"):
+                empty = (
+                    await conn.execute(
+                        text(PUBLISHED_RECONCILIATION_SOURCE),
+                        {**source_params, "event_pattern": pattern},
+                    )
+                ).mappings().all()
+                assert empty == []
         dry_run = await AnalyticsReplay(repository=repository, publisher=None).run(**bounds)
         assert (dry_run.inspected, dry_run.confirmed, dry_run.truncated) == (1, 0, False)
         connection = await aio_pika.connect(os.environ["TEST_OUTBOX_AMQP_URL"], timeout=5)
