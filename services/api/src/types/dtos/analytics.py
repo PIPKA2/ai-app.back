@@ -82,3 +82,25 @@ class AnalyticsReport[T: BaseModel](BaseModel):
     start: AwareDatetime
     end: AwareDatetime
     items: list[T]
+
+
+class TerminalPerformance(BaseModel):
+    model_id: UUID
+    provider_id: UUID
+    operation: str
+    terminal: int = Field(ge=1)
+    completed: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    cancelled: int = Field(ge=0)
+    success_rate: float = Field(ge=0, le=1)
+    quoted_credits: str = Field(pattern=r"^[0-9]+$")
+    captured_credits: str = Field(pattern=r"^[0-9]+$")
+    queue_p50_ms: int | None
+    queue_p95_ms: int | None
+    queue_p99_ms: int | None
+    duration_p50_ms: int | None
+    duration_p95_ms: int | None
+    duration_p99_ms: int | None
+    attempt_p50_ms: int | None
+    attempt_p95_ms: int | None
+    attempt_p99_ms: int | None

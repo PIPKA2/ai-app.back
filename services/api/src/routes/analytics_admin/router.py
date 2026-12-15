@@ -12,6 +12,7 @@ from .dto import (
     ProviderCostTotal,
     ProviderHealth,
     ReportWindow,
+    TerminalPerformance,
 )
 
 router = APIRouter(prefix="/admin/v1/analytics", tags=["Admin analytics"])
@@ -65,4 +66,15 @@ async def freshness(
     response.headers["Cache-Control"] = "no-store"
     return await service.report(
         actor=actor, kind=ReportKind.FRESHNESS, window=window, row=IngestionFreshness
+    )
+
+
+@router.get("/terminal-performance")
+async def terminal_performance(
+    actor: AdminDep, service: AnalyticsDep, window: WindowDep, response: Response
+) -> AnalyticsReport[TerminalPerformance]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.report(
+        actor=actor, kind=ReportKind.TERMINAL_PERFORMANCE, window=window,
+        row=TerminalPerformance,
     )

@@ -101,6 +101,7 @@ def test_analytics_routes_only_on_gateway():
     paths = create_gateway().openapi()["paths"]
     assert "/admin/v1/analytics/generations" in paths
     assert "/admin/v1/analytics/provider-health" in paths
+    assert "/admin/v1/analytics/terminal-performance" in paths
     assert not any(
         path.startswith("/admin/v1/analytics") for path in create_control().openapi()["paths"]
     )

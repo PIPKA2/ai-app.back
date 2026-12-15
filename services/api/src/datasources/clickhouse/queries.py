@@ -28,6 +28,31 @@ FRESHNESS_QUERY = " UNION ALL ".join(
 )
 
 REPORT_QUERIES = {
+    ReportKind.TERMINAL_PERFORMANCE: f"""
+        SELECT terminal_model_id AS model_id, terminal_provider_id AS provider_id,
+               terminal_operation AS operation, count() AS terminal,
+               countIf(status = 'completed') AS completed,
+               countIf(status = 'failed') AS failed,
+               countIf(status = 'cancelled') AS cancelled,
+               completed / terminal AS success_rate,
+               toString(sum(toUInt128(quoted_credits))) AS quoted_credits,
+               toString(sum(toUInt128(captured_credits))) AS captured_credits,
+               quantileExactOrNull(0.5)(queue_latency_ms) AS queue_p50_ms,
+               quantileExactOrNull(0.95)(queue_latency_ms) AS queue_p95_ms,
+               quantileExactOrNull(0.99)(queue_latency_ms) AS queue_p99_ms,
+               quantileExactOrNull(0.5)(duration_ms) AS duration_p50_ms,
+               quantileExactOrNull(0.95)(duration_ms) AS duration_p95_ms,
+               quantileExactOrNull(0.99)(duration_ms) AS duration_p99_ms,
+               quantileExactOrNull(0.5)(attempt_duration_ms) AS attempt_p50_ms,
+               quantileExactOrNull(0.95)(attempt_duration_ms) AS attempt_p95_ms,
+               quantileExactOrNull(0.99)(attempt_duration_ms) AS attempt_p99_ms
+        FROM analytics.domain_events FINAL
+        {WINDOW}
+          AND schema_version = 2
+          AND event_type IN ('generation.completed', 'generation.failed', 'generation.cancelled')
+        GROUP BY model_id, provider_id, operation
+        ORDER BY model_id, provider_id, operation {LIMIT}
+    """,
     ReportKind.FRESHNESS: f"SELECT * FROM ({FRESHNESS_QUERY}) ORDER BY family {LIMIT}",
     ReportKind.GENERATIONS: f"""
         SELECT status, uniqExact(generation_id) AS generations

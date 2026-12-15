@@ -7,3 +7,4 @@ class ReportKind(StrEnum):
     PROVIDER_COSTS = "provider-costs"
     PROVIDER_HEALTH = "provider-health"
     FRESHNESS = "freshness"
+    TERMINAL_PERFORMANCE = "terminal-performance"

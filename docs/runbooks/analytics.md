@@ -357,3 +357,25 @@ all four reports must return HTTP 200 without a Gateway restart (empty projectio
 as no consumer runs in this stack). It does not test
 projection catch-up, which is covered separately by the analytics workflow.
 Record a successful disposable mock acceptance run before closing this gate.
+
+
+## Terminal performance, event schema v2
+
+Deploy ClickHouse migration 0007 and the upgraded analytics consumer before
+upgrading producers and relay. Terminal generation events from settlement use
+schema version 2 on the existing generation.events.v1 exchange. Version 1
+remains readable and replayable; its new columns remain NULL. Never synthesize
+missing historical facts. The snapshot is committed with settlement and includes
+quoted/captured credits, model/provider/account/user references, operation,
+normalized terminal error and nullable millisecond timings. No actual vendor
+charge or monetary margin is inferred. Queue latency is time from generation
+creation to terminal attempt creation (not first dispatch after retries).
+
+GET /admin/v1/analytics/terminal-performance uses the existing bounded start,
+end and limit query contract, admin-only access and no-store. It groups v2
+terminal events by model/provider/operation after FINAL deduplication, reports
+status counts, completed / terminal success rate, exact credit totals as
+strings, and p50/p95/p99 for queue, total and attempt durations. Missing timings
+are NULL; v1 history is excluded from this endpoint, not counted as zero.
+The generation count report continues to include both versions. Retention and
+capacity history are separate release requirements.

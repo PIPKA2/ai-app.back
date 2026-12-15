@@ -9,12 +9,14 @@ from uuid import uuid4
 import httpx
 import pytest
 from ai_api.datasources.clickhouse.repositories.analytics import AnalyticsRepository
+from ai_api.datasources.rabbitmq.repositories.queues import QueueRepository
 from ai_api.types.dtos.analytics import (
     BillingTotal,
     GenerationCount,
     IngestionFreshness,
     ProviderCostTotal,
     ProviderHealth,
+    TerminalPerformance,
 )
 from ai_api.types.enums.analytics import ReportKind
 from ai_clickhouse.connection import ClickHouseConnection
@@ -27,6 +29,7 @@ from ai_types.dtos.v1.analytics import (
     GenerationEvent,
     ProviderCostEvent,
     ProviderHealthEvent,
+    TerminalGenerationFacts,
 )
 from anyio import CapacityLimiter
 from pydantic import SecretStr
@@ -70,7 +73,7 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
     generation, wallet, provider, account, attempt = (uuid4() for _ in range(5))
     events = [
         GenerationEvent(
-            schema_version=1,
+            schema_version=2,
             event_id=uuid4(),
             occurred_at=at,
             event_type="generation.completed",
@@ -78,6 +81,12 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
             attempt_id=attempt,
             status="completed",
             state_version=5,
+            terminal=TerminalGenerationFacts(
+                user_ref=uuid4(), model_id=uuid4(), provider_id=provider,
+                account_id=account, operation="text-to-video", quoted_credits=30,
+                captured_credits=30, queue_latency_ms=10, duration_ms=100,
+                attempt_duration_ms=90,
+            ),
         ),
         BillingEvent(
             schema_version=1,
@@ -176,6 +185,7 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
     reports = AnalyticsRepository(connection=target, limiter=CapacityLimiter(1))
     for kind, dto in (
         (ReportKind.GENERATIONS, GenerationCount),
+        (ReportKind.TERMINAL_PERFORMANCE, TerminalPerformance),
         (ReportKind.BILLING, BillingTotal),
         (ReportKind.PROVIDER_COSTS, ProviderCostTotal),
         (ReportKind.PROVIDER_HEALTH, ProviderHealth),
@@ -185,7 +195,12 @@ async def test_reconcile_all_fact_families_with_scoped_readers():
         )
         assert len(rows) == 1
         result = dto.model_validate(rows[0])
-        if kind == ReportKind.BILLING:
+        if kind == ReportKind.TERMINAL_PERFORMANCE:
+            assert result.terminal == result.completed == 1
+            assert result.provider_id == provider and result.success_rate == 1
+            assert result.quoted_credits == result.captured_credits == "30"
+            assert result.queue_p99_ms == 10 and result.duration_p95_ms == 100
+        elif kind == ReportKind.BILLING:
             assert result.reserved_delta == "-30"
         elif kind == ReportKind.PROVIDER_COSTS:
             assert result.total == Decimal("0.00000001")
@@ -258,6 +273,12 @@ async def test_metrics_scoped_reads_on_real_infrastructure():
                     break
                 except ValueError:
                     await asyncio.sleep(1)
+        observations = await QueueRepository(
+            client=client, vhost="/", limiter=CapacityLimiter(1)
+        ).observed(provider=None)
+        assert len(observations) == 2 and all(item.provisioned for item in observations)
+        assert all(item.messages_ready == item.messages_unacknowledged == 0
+                   for item in observations)
         assert all(
             value["messages_ready"] == value["messages_unacknowledged"] == 0
             for value in queues.values()

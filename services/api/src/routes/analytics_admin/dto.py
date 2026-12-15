@@ -8,6 +8,7 @@ from ...types.dtos.analytics import (
     ProviderCostTotal,
     ProviderHealth,
     ReportWindow,
+    TerminalPerformance,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "ProviderCostTotal",
     "ProviderHealth",
     "ReportWindow",
+    "TerminalPerformance",
 ]
