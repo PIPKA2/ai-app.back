@@ -14,7 +14,10 @@ from ai_api.datasources.postgresql.repositories.reserved_recovery import Postgre
 from ai_api.datasources.postgresql.repositories.submit_intents import PostgreSQLSubmitIntents
 from ai_api.datasources.postgresql.repositories.submit_receipts import PostgreSQLSubmitReceipts
 from ai_api.errors.attempt_claims import PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
+from ai_api.services.outbox import OutboxRelay
+from ai_api.types.dataclasses.outbox import OutboxMessage
 from ai_api.types.dataclasses.registry import ServiceIdentity
+from ai_types.dtos.v1.analytics import ProviderCostEvent
 from ai_types.dtos.v1.attempts import SubmitIntentRequest, SubmitReceiptRequest
 from ai_types.dtos.v1.messages import SubmitCommand
 from ai_types.dtos.v1.polling import PollReceiptRequest
@@ -278,6 +281,24 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 .all()
             )
             assert sorted(events) == ["attempt.submit", "generation.dispatched"]
+            cost = (
+                await conn.execute(
+                    text("""
+                        SELECT o.id, o.aggregate_id, o.event_type, o.exchange_name,
+                               o.routing_key, o.payload, o.created_at
+                        FROM integration.outbox o JOIN billing.provider_cost_events c
+                            ON c.id = o.id
+                        WHERE c.attempt_id = :attempt
+                    """),
+                    {"attempt": result.attempt_id},
+                )
+            ).mappings().one()
+            fact = ProviderCostEvent.model_validate_json(
+                OutboxRelay._body(OutboxMessage(**dict(cost)))
+            )
+            assert fact.amount == Decimal("1.5") and fact.unit == "VENDOR"
+            assert fact.cost_kind == "estimate" and fact.provider_id == provider
+            assert fact.generation_id == result.generation_id
             assert (
                 await repository.reserve(generation_id=result.generation_id, route=candidate)
                 is None

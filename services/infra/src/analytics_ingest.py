@@ -59,13 +59,26 @@ BILLING_COLUMNS = (
 )
 COST_TABLE = "analytics.provider_cost_events"
 COST_COLUMNS = (
-    "event_id", "occurred_at", "provider_id", "account_id", "generation_id",
-    "attempt_id", "cost_kind", "amount", "unit",
+    "event_id",
+    "occurred_at",
+    "provider_id",
+    "account_id",
+    "generation_id",
+    "attempt_id",
+    "cost_kind",
+    "amount",
+    "unit",
 )
 HEALTH_TABLE = "analytics.provider_health_events"
 HEALTH_COLUMNS = (
-    "event_id", "occurred_at", "provider_id", "account_id", "available",
-    "balance", "unit", "cooldown_until",
+    "event_id",
+    "occurred_at",
+    "provider_id",
+    "account_id",
+    "available",
+    "balance",
+    "unit",
+    "cooldown_until",
 )
 MAX_BODY_BYTES = 8192
 BATCH_SIZE = 500

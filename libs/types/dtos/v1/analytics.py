@@ -5,7 +5,7 @@ from uuid import UUID
 
 from ai_types._types.operation import OperationName
 from ai_types.schemas.base import Contract
-from pydantic import AwareDatetime, BeforeValidator, Field, model_validator
+from pydantic import AwareDatetime, BeforeValidator, Field, PlainSerializer, model_validator
 
 
 class GenerationEvent(Contract):
@@ -96,7 +96,10 @@ def parse_decimal(value: object) -> Decimal:
 
 
 ProviderAmount = Annotated[
-    Decimal, BeforeValidator(parse_decimal), Field(max_digits=24, decimal_places=8)
+    Decimal,
+    BeforeValidator(parse_decimal),
+    Field(max_digits=24, decimal_places=8, allow_inf_nan=False),
+    PlainSerializer(lambda value: format(value, 'f'), return_type=str, when_used='json'),
 ]
 ProviderUnit = Annotated[str, Field(pattern=r"^[A-Z0-9_]{1,32}$")]
 

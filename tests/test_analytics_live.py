@@ -3,6 +3,7 @@
 import asyncio
 import os
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,12 +14,22 @@ from ai_config.options import ClickHouseOptions, RabbitMQOptions
 from ai_infra.analytics_ingest import QUEUE, AnalyticsConsumer, AnalyticsWriter
 from ai_infra.analytics_provision import QUARANTINE
 from ai_infra.analytics_provision import provision as provision_analytics
-from ai_infra.analytics_queries import BILLING_TOTALS, TERMINAL_COUNTS
+from ai_infra.analytics_queries import (
+    BILLING_TOTALS,
+    PROVIDER_COST_TOTALS,
+    PROVIDER_HEALTH_LATEST,
+    TERMINAL_COUNTS,
+)
 from ai_infra.clickhouse_migrate import apply
 from ai_infra.rabbitmq_topology import provision
 from ai_rabbitmq.connection import RabbitMQConnection
 from ai_rabbitmq.publisher import RabbitMQPublisher
-from ai_types.dtos.v1.analytics import BillingEvent, GenerationEvent
+from ai_types.dtos.v1.analytics import (
+    BillingEvent,
+    GenerationEvent,
+    ProviderCostEvent,
+    ProviderHealthEvent,
+)
 from pydantic import SecretStr
 
 
@@ -76,9 +87,13 @@ async def test_live_analytics_dedup_and_quarantine():
         ][0] == 6
         await client.command("SYSTEM STOP MERGES analytics.domain_events")
         await client.command("SYSTEM STOP MERGES analytics.billing_events")
+        await client.command("SYSTEM STOP MERGES analytics.provider_cost_events")
+        await client.command("SYSTEM STOP MERGES analytics.provider_health_events")
         # Test-only user and password, created by the isolated workflow.
         await client.command("GRANT INSERT ON analytics.domain_events TO fixture_writer")
         await client.command("GRANT INSERT ON analytics.billing_events TO fixture_writer")
+        await client.command("GRANT INSERT ON analytics.provider_cost_events TO fixture_writer")
+        await client.command("GRANT INSERT ON analytics.provider_health_events TO fixture_writer")
     try:
         now = datetime.now(UTC)
         event = GenerationEvent(
@@ -106,6 +121,41 @@ async def test_live_analytics_dedup_and_quarantine():
             available_after=70,
             reserved_after=0,
         )
+        provider, account = uuid4(), uuid4()
+        cost = ProviderCostEvent(
+            schema_version=1,
+            event_id=uuid4(),
+            occurred_at=now,
+            event_type="provider.cost.recorded",
+            provider_id=provider,
+            account_id=account,
+            generation_id=event.generation_id,
+            attempt_id=uuid4(),
+            cost_kind="estimate",
+            amount=Decimal("0.00000001"),
+            unit="VENDOR",
+        )
+        health = ProviderHealthEvent(
+            schema_version=1,
+            event_id=uuid4(),
+            occurred_at=now,
+            event_type="provider.health.observed",
+            provider_id=provider,
+            account_id=account,
+            available=True,
+            balance=Decimal("100"),
+            unit="VENDOR",
+        )
+        unavailable = health.model_copy(
+            update={
+                "event_id": uuid4(),
+                "occurred_at": now + timedelta(seconds=1),
+                "available": False,
+                "balance": None,
+                "unit": None,
+                "cooldown_until": now + timedelta(seconds=60),
+            }
+        )
         stop = asyncio.Event()
         consumer = AnalyticsConsumer(writer=AnalyticsWriter(connection=writer_ch))
         publisher_conn = RabbitMQConnection(
@@ -125,7 +175,7 @@ async def test_live_analytics_dedup_and_quarantine():
                 # Separate inserts emulate a redelivery after an ambiguous ACK.
                 # ReplacingMergeTree may collapse duplicate keys within one insert.
                 async with asyncio.timeout(30):
-                    for item in (event, ledger, event, ledger):
+                    for item in (event, ledger, cost, health, unavailable, event, ledger, cost):
                         await sender.publish(
                             message_id=item.event_id,
                             routing_key=item.event_type,
@@ -158,6 +208,15 @@ async def test_live_analytics_dedup_and_quarantine():
                 parameters={"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)},
             )
             assert totals.result_rows == [("CREDIT", "capture", 1, 0, -30)]
+            window = {"start": now - timedelta(minutes=1), "end": now + timedelta(minutes=1)}
+            cost_totals = await client.query(PROVIDER_COST_TOTALS, parameters=window)
+            assert cost_totals.result_rows == [
+                (provider, "VENDOR", "estimate", 1, Decimal("0.00000001"))
+            ]
+            latest = await client.query(PROVIDER_HEALTH_LATEST, parameters=window)
+            assert len(latest.result_rows) == 1
+            assert latest.result_rows[0][:2] == (provider, account)
+            assert latest.result_rows[0][2][:3] == (False, None, None)
         admin_broker = RabbitMQConnection(
             options=broker_options("fixture_admin", admin_password)
         )
@@ -175,3 +234,5 @@ async def test_live_analytics_dedup_and_quarantine():
         async with admin_ch.open() as client:
             await client.command("SYSTEM START MERGES analytics.domain_events")
             await client.command("SYSTEM START MERGES analytics.billing_events")
+            await client.command("SYSTEM START MERGES analytics.provider_cost_events")
+            await client.command("SYSTEM START MERGES analytics.provider_health_events")
