@@ -132,6 +132,7 @@ async def test_reservation_transaction_and_command(ctx, failure):
             queries.DISPATCH_PROVIDER_USAGE: 2 if failure == "capacity" else 0,
             queries.DISPATCH_SELECT_ACCOUNT: dict(id=account, credential_id=credential),
             queries.DISPATCH_RESERVE_ACCOUNT: account,
+            queries.PROVIDER_ESTIMATE_OUTBOX: params.get("cost_event_id"),
             queries.DISPATCH_UPDATE_GENERATION: None if failure == "expired" else 1,
         }
         return row(results.get(stmt))
@@ -165,6 +166,8 @@ async def test_reservation_transaction_and_command(ctx, failure):
         assert not any(s is queries.DISPATCH_RESERVE_ACCOUNT for s, _ in calls)
         return
     assert result.account_id == account
+    estimates = [p for s, p in calls if s is queries.PROVIDER_ESTIMATE_OUTBOX]
+    assert len(estimates) == 1 and estimates[0]["attempt_id"] == result.attempt_id
     command = next(
         p for s, p in calls if s is queries.DISPATCH_OUTBOX and p["event_type"] == "attempt.submit"
     )

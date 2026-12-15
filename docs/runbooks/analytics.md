@@ -17,7 +17,8 @@ PG transaction -> durable outbox -> confirmed RabbitMQ publisher
 The existing generation/worker fact tables remain unchanged; the new canonical
 table is `analytics.domain_events`. It captures the generation transition
 contract. The separate billing_events table captures wallet ledger facts.
-Provider health and terminal cost facts remain separate follow-up work.
+Provider cost estimates and account health observations have their own tables.
+Actual provider charges require independent provider billing evidence.
 
 ## Immutable contract and exact reporting
 
@@ -47,7 +48,8 @@ actual ingestion backlog/lag and typed fact projections are follow-up work.
    Existing pre-ledger installations execute the old IF NOT EXISTS statements
    once; independently verify the existing schema before adopting it.
 3. Provision a dedicated ClickHouse identity with INSERT on
-   analytics.domain_events and analytics.billing_events only, and a distinct RabbitMQ user without
+   analytics.domain_events, analytics.billing_events, analytics.provider_cost_events
+   and analytics.provider_health_events only, and a distinct RabbitMQ user without
    management tags. The latter must be reserved for analytics, not a publisher,
    operator or provider worker. Do not commit passwords or print the effective
    Compose environment.
@@ -93,8 +95,8 @@ ACK ordering, transient retry, shutdown without ACK, quarantine and migration
 checksum mismatch. The M3 analytics contracts GitHub workflow exercises the
 real broker and ClickHouse, scoped consumer/writer and duplicate rows before
 merges, along with repeat migration. The full ten-minute ClickHouse outage
-test, complete PG/CH reconciliation, historical ledger backfill, provider cost/
-health projections and admin dashboard lag remain open. Record actual
+test, complete PG/CH reconciliation, historical ledger backfill, authoritative vendor charge
+integration and admin dashboard lag remain open. Record actual
 workflow results before declaring Stage 13 accepted.
 
 Verified on commit 0cd4acb9e966f2acec2ee984946ee608e107a1d2:
@@ -146,3 +148,32 @@ releases move credits between available and reserved; captures reduce total
 credits. Captured credits are not monetary revenue. No historical ledger
 backfill is implicit: ledger rows predating this change do not have outbox
 events yet. Do not use partial history as a complete financial report.
+
+
+## Provider cost and health facts
+
+A successful dispatch reservation atomically records a provider_cost_events
+estimate in PostgreSQL and its outbox event, keyed by attempt. Retries of a
+reservation cannot create another estimate for the same attempt. An estimate
+records planned cost even if submission never occurs; it is not an expense
+or actual vendor charge. Never infer a charge from a successful generation
+or from the difference between two provider balances.
+
+The health scheduler writes a provider.health.observed event in the same
+statement as its fenced account update. Rejected stale observations produce
+no events. Unavailable accounts preserve their operational balance in
+PostgreSQL but publish null observed balance and unit; cooldown_until reflects
+the actual committed cooldown. Do not treat the last observed balance as
+currently spendable or include disabled accounts based only on history.
+
+The consumer validates exact decimal amounts and keeps 8 fractional digits
+in ClickHouse. Cost reports group by provider, unit and cost_kind. Health
+reports select the latest complete observation tuple rather than independent
+argMax values (which could carry forward a stale non-null balance).
+
+Upgrade the ClickHouse schema (0005, 0006), scoped insert grants and consumer,
+then add the provider.# broker binding before deploying updated publishers.
+Historical estimates and health observations from before this change are
+not backfilled automatically. Real vendor charges, adjustments and FX
+conversion remain separate integrations; the DTO does not imply evidence
+of actual costs.

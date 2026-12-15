@@ -66,7 +66,7 @@ def test_subscription_entitlement_expires_even_if_status_stale() -> None:
     assert not Subscription(status=SubscriptionStatus.PAST_DUE, **args).is_entitled(at=now)
 
 
-def test_analytics_schema_contains_no_financial_or_secret_columns() -> None:
+def test_analytics_schema_contains_no_authoritative_financial_or_secret_columns() -> None:
     root = Path(__file__).resolve().parents[1] / "services/infra/clickhouse/migrations"
     sql = "\n".join(p.read_text() for p in root.glob("*.sql"))
     assert "analytics.generation_events" in sql and "analytics.worker_task_events" in sql
@@ -75,12 +75,21 @@ def test_analytics_schema_contains_no_financial_or_secret_columns() -> None:
         "password",
         "access_token",
         "refresh_token",
-        "balance",
+        "available_balance",
+        "reserved_balance",
+        "password_hash",
+        "ciphertext",
+        "wrapped_dek",
         "payment",
         "prompt",
         "url",
     ):
         assert term not in sql.lower()
+    for path in root.glob("*.sql"):
+        if path.name == "0006_provider_health_events.sql":
+            assert "balance Nullable(Decimal(24, 8))" in path.read_text()
+        else:
+            assert "balance" not in path.read_text().lower()
 
 
 @pytest.mark.asyncio
