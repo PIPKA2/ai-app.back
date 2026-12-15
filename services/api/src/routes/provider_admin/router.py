@@ -135,7 +135,9 @@ async def credentials(
     before: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=PROVIDER_ACCOUNT_MAX_PAGE_SIZE)] = 50,
 ) -> CredentialMetadataPage:
-    values = await service.credentials(actor=actor, account_id=account_id, before=before, limit=limit)
+    values = await service.credentials(
+        actor=actor, account_id=account_id, before=before, limit=limit
+    )
     response.headers["Cache-Control"] = "no-store"
     return CredentialMetadataPage(
         items=tuple(

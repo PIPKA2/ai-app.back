@@ -85,7 +85,9 @@ async def test_import_and_disable_one_hundred_accounts():
         assert {row.id for row in accounts} == {row.account_id for row in applied}
         assert all(row.status == "pending" for row in accounts)
         selected = accounts[0].id
-        metadata = await service.credentials(actor=actor, account_id=selected, before=None, limit=10)
+        metadata = await service.credentials(
+            actor=actor, account_id=selected, before=None, limit=10
+        )
         assert len(metadata) == 1 and metadata[0].status == "active"
         with pytest.raises(ProviderAccountConflict):
             await service.revoke(actor=actor, account_id=selected, credential_id=metadata[0].id)
