@@ -32,17 +32,18 @@ from libs.datasources.postgresql.session import PostgreSQLSessionFactory
     not os.getenv("TEST_BILLING_DATABASE_URL"), reason="disposable PG not configured"
 )
 @pytest.mark.parametrize(
-    "confirm_submission, terminal_state",
+    "confirm_submission, terminal_state, stress",
     [
-        (False, None),
-        (True, PollState.SUCCEEDED),
-        (True, PollState.FAILED),
-        (True, PollState.CANCELLED),
-        (True, PollState.UNKNOWN),
+        (False, None, False),
+        (True, PollState.SUCCEEDED, False),
+        (True, PollState.FAILED, False),
+        (True, PollState.CANCELLED, False),
+        (True, PollState.UNKNOWN, False),
+        (False, None, True),
     ],
 )
 async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
-    confirm_submission, terminal_state
+    confirm_submission, terminal_state, stress
 ):
     engine = create_async_engine(os.environ["TEST_BILLING_DATABASE_URL"])
     repository = DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
@@ -88,13 +89,15 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
         nonce=b"\x00" * 12,
         ciphertext=b"fixture-not-a-secret",
     )
-    ids = [uuid4() for _ in range(10)]
+    ids = [uuid4() for _ in range(100 if stress else 10)]
+    capacity = 3 if stress else 1
+    params.update(reserved=30 * len(ids), capacity=capacity, account_slots=3 if stress else 2)
     try:
         async with engine.begin() as conn:
             for stmt in (
                 "INSERT INTO identity.user_accounts(id,email) VALUES (:user,:email)",
                 "INSERT INTO billing.user_wallets(id,user_id,reserved_balance) VALUES "
-                "(:wallet,:user,300)",
+                "(:wallet,:user,:reserved)",
                 "INSERT INTO providers.providers(id,slug,display_name,enabled) VALUES "
                 "(:provider,:slug,'Fixture',true)",
                 "INSERT INTO catalog.models(id,slug,display_name) VALUES (:model,:slug,'Fixture')",
@@ -115,7 +118,8 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 "INSERT INTO "
                 "providers.provider_accounts(id,provider_id,label,status,max_concurrent_tasks,"
                 "balance,balance_unit,balance_checked_at,health_status,last_health_at) VALUES "
-                "(:account,:provider,'Fixture','active',2,100,'VENDOR',now(),'healthy',now())",
+                "(:account,:provider,'Fixture','active',:account_slots,100,'VENDOR',"
+                "now(),'healthy',now())",
                 "INSERT INTO "
                 "security.provider_credentials(id,account_id,auth_type,version,ciphertext,nonce,"
                 "wrapped_dek,kek_id,status) VALUES "
@@ -125,7 +129,7 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 "providers.account_model_access(account_id,provider_model_id,provider_id) "
                 "VALUES (:account,:route,:provider)",
                 "INSERT INTO providers.dispatch_limits(provider_id,max_active_tasks) VALUES "
-                "(:provider,1)",
+                "(:provider,:capacity)",
                 "INSERT INTO catalog.route_dispatch_costs(route_id,estimated_cost,cost_unit) "
                 "VALUES (:route,1.5,'VENDOR')",
             ):
@@ -177,6 +181,51 @@ async def test_concurrent_dispatch_respects_provider_limit_and_account_capacity(
                 ),
                 params,
             )
+        if stress:
+            replicas = [
+                DispatchRepository(sessions=PostgreSQLSessionFactory(engine=engine))
+                for _ in range(5)
+            ]
+
+            async def reserve_batch(replica, batch):
+                return await asyncio.gather(
+                    *(replica.reserve(generation_id=i, route=candidate) for i in batch)
+                )
+
+            batches = await asyncio.gather(
+                *(reserve_batch(replica, ids[i::5]) for i, replica in enumerate(replicas))
+            )
+            results = [result for batch in batches for result in batch]
+            assert sum(result is not None for result in results) == 3
+            async with engine.connect() as conn:
+                assert (
+                    await conn.execute(
+                        text(
+                            "SELECT active_tasks,reserved_balance FROM "
+                            "providers.provider_accounts WHERE id=:account"
+                        ),
+                        params,
+                    )
+                ).one() == (3, Decimal("4.5"))
+                assert (
+                    await conn.execute(
+                        text(
+                            "SELECT count(*) FROM generation.account_reservations "
+                            "WHERE account_id=:account AND status='held'"
+                        ),
+                        params,
+                    )
+                ).scalar_one() == 3
+                assert (
+                    await conn.execute(
+                        text(
+                            "SELECT count(*) FROM generation.generation_attempts "
+                            "WHERE account_id=:account"
+                        ),
+                        params,
+                    )
+                ).scalar_one() == 3
+            return
         results = await asyncio.gather(
             *(repository.reserve(generation_id=i, route=candidate) for i in ids)
         )
