@@ -26,7 +26,8 @@ class RabbitMQConnection:
             virtualhost=options.virtualhost,
             ssl=options.ssl,
             timeout=options.timeout,
-            fail_fast=True,
+            # aio-pika serializes extra kwargs into the URL query. Its default
+            # fail-fast is enabled; passing a bool breaks yarl URL construction.
         )
         try:
             yield connection
