@@ -8,6 +8,20 @@ import httpx
 from e2e_mock import login, request, require
 
 
+def compose_command():
+    args = [
+        "docker", "compose", "--env-file", "/dev/null",
+        "-f", "docker-compose.yaml", "-f", "docker-compose.mock.yaml",
+    ]
+    if os.environ.get("MOCK_TLS_DIR"):
+        require(
+            os.environ.get("COMPOSE_PROJECT_NAME", "").startswith("ai-mock-"),
+            "Acceptance override requires a disposable project",
+        )
+        args += ["-f", "docker-compose.acceptance.yaml"]
+    return args + ["--profile", "pipeline"]
+
+
 def run():
     require(
         os.environ.get("E2E_MOCK_CONFIRM") == "disposable",
@@ -60,17 +74,7 @@ def run():
             WORKER_BOOTSTRAP_SECRET=service["bootstrap_secret"],
         )
         subprocess.run(
-            [
-                "docker",
-                "compose",
-                "--env-file",
-                "/dev/null",
-                "-f",
-                "docker-compose.yaml",
-                "-f",
-                "docker-compose.mock.yaml",
-                "--profile",
-                "pipeline",
+            compose_command() + [
                 "up",
                 "-d",
                 "--build",
@@ -163,17 +167,7 @@ def run():
         else:
             raise RuntimeError("Mock account did not become active")
         subprocess.run(
-            [
-                "docker",
-                "compose",
-                "--env-file",
-                "/dev/null",
-                "-f",
-                "docker-compose.yaml",
-                "-f",
-                "docker-compose.mock.yaml",
-                "--profile",
-                "pipeline",
+            compose_command() + [
                 "up",
                 "-d",
                 "--build",

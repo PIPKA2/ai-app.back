@@ -54,5 +54,5 @@ async def run() -> None:
 def main() -> None:
     try:
         asyncio.run(run())
-    except Exception:
-        raise SystemExit("Mock worker stopped; inspect Control and broker state") from None
+    except Exception as error:
+        raise SystemExit(f"Mock worker stopped: {type(error).__name__}") from None

@@ -301,7 +301,11 @@ def run():
             prepare_admin(env)
             stage = "catalog and worker bootstrap"
             print(stage, flush=True)
-            command([sys.executable, "scripts/bootstrap_mock.py"], env, timeout=900)
+            subprocess.run(
+                [sys.executable, "scripts/bootstrap_mock.py"],
+                cwd=ROOT, env=env, timeout=900, check=True,
+                stdout=subprocess.DEVNULL,
+            )
             stage = "end-to-end acceptance"
             print(stage, flush=True)
             subprocess.run(
@@ -330,6 +334,21 @@ def run():
                         timeout=15,
                         check=False,
                     )
+                    for service in ("mock-worker", "control-runtime", "mock-health"):
+                        result = subprocess.run(
+                            COMPOSE + ["logs", "--no-color", "--tail", "80", service],
+                            env=env, timeout=15, check=False, capture_output=True, text=True,
+                        )
+                        # Print only fixed, secret-free diagnostic messages.
+                        for line in result.stdout.splitlines():
+                            if any(marker in line for marker in (
+                                "Mock worker stopped:",
+                                "Control runtime job failed:",
+                                "Control runtime stopped;",
+                                "Worker operation deferred:",
+                                "Mock health scheduler stopped",
+                            )):
+                                print(line, flush=True)
                     command(COMPOSE + ["stop", "storage-https"], env, timeout=30)
                 except Exception:
                     pass

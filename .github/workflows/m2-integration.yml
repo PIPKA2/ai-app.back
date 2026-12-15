@@ -48,7 +48,7 @@ jobs:
           ready=0
           for i in $(seq 1 60); do
             if docker exec m2-pg pg_isready -h 127.0.0.1 -U bootstrap_admin -d ai_app >/dev/null && \
-               docker exec m2-rabbit rabbitmq-diagnostics -q ping >/dev/null; then
+               docker exec --user rabbitmq m2-rabbit rabbitmq-diagnostics -q check_running >/dev/null; then
               ready=1
               break
             fi

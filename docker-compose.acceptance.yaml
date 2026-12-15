@@ -12,6 +12,8 @@ services:
         exec docker-entrypoint.sh rabbitmq-server
     environment:
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '+S 2:2 +A 4'
+    healthcheck:
+      test: [CMD, gosu, rabbitmq, rabbitmq-diagnostics, -q, check_running]
     ulimits:
       nofile:
         soft: 65536
