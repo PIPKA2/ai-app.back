@@ -91,3 +91,47 @@ WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
 ORDER BY event_id
 LIMIT {limit:UInt32}
 """
+
+
+# The event pattern is selected from a fixed set by the reconciliation operator.
+# No command rows or unpublished outbox rows are read.
+PUBLISHED_RECONCILIATION_SOURCE = """
+SELECT id, created_at, event_type, payload
+FROM integration.published_analytics_events
+WHERE event_type LIKE :event_pattern
+  AND created_at >= :start AND created_at < :end
+ORDER BY created_at, id
+LIMIT :limit
+"""
+
+GENERATION_RECONCILIATION_TARGET = """
+SELECT DISTINCT event_id, toUnixTimestamp64Micro(occurred_at),
+       event_type, schema_version, generation_id, attempt_id, model_id,
+       operation, status, state_version
+FROM analytics.domain_events
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+ORDER BY event_id
+LIMIT {limit:UInt32}
+"""
+
+COST_RECONCILIATION_TARGET = """
+SELECT DISTINCT event_id, toUnixTimestamp64Micro(occurred_at),
+       provider_id, account_id, generation_id, attempt_id, cost_kind, amount, unit
+FROM analytics.provider_cost_events
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+ORDER BY event_id
+LIMIT {limit:UInt32}
+"""
+
+HEALTH_RECONCILIATION_TARGET = """
+SELECT DISTINCT event_id, toUnixTimestamp64Micro(occurred_at),
+       provider_id, account_id, available, balance, unit,
+       toUnixTimestamp64Micro(cooldown_until)
+FROM analytics.provider_health_events
+WHERE occurred_at >= {start:DateTime64(6, 'UTC')}
+  AND occurred_at < {end:DateTime64(6, 'UTC')}
+ORDER BY event_id
+LIMIT {limit:UInt32}
+"""
