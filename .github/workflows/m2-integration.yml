@@ -43,7 +43,8 @@ jobs:
           docker run -d --name m2-redis-runtime -p 127.0.0.1:16380:6379 redis:7.4.3 redis-server --requirepass "$redis_runtime_password"
           docker run -d --name m2-rabbit --hostname m2-rabbit --ulimit nofile=65536:65536 -p 127.0.0.1:5672:5672 \
             -e RABBITMQ_DEFAULT_USER=m2_fixture -e RABBITMQ_DEFAULT_PASS="$rabbit_password" \
-            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" rabbitmq:4.0.7-management
+            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" --user 0:0 --entrypoint /bin/sh rabbitmq:4.0.7-management \
+            -ec 'chown -R rabbitmq:rabbitmq /var/lib/rabbitmq; chmod 700 /var/lib/rabbitmq; if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then chmod 600 /var/lib/rabbitmq/.erlang.cookie; fi; exec docker-entrypoint.sh rabbitmq-server'
           ready=0
           for i in $(seq 1 60); do
             if docker exec m2-pg pg_isready -h 127.0.0.1 -U bootstrap_admin -d ai_app >/dev/null && \

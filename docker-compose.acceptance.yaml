@@ -2,6 +2,14 @@
 services:
   rabbitmq:
     hostname: rabbitmq
+    user: '0:0'
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        chown -R rabbitmq:rabbitmq /var/lib/rabbitmq
+        chmod 700 /var/lib/rabbitmq
+        if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then chmod 600 /var/lib/rabbitmq/.erlang.cookie; fi
+        exec docker-entrypoint.sh rabbitmq-server
     environment:
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '+S 2:2 +A 4'
     ulimits:

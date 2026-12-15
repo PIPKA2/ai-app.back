@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/mock-acceptance.yml'
       - 'services/infra/minio/Dockerfile.test'
+      - 'docker-compose.acceptance.yaml'
+      - 'scripts/e2e_mock.py'
+      - 'scripts/mock_acceptance.py'
   workflow_dispatch:
     inputs:
       minio_image:
