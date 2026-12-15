@@ -2,13 +2,11 @@ import json
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Generic, Literal, TypeVar
+from typing import Literal
 
 from ai_types.enums import HTTPMethod
 from ai_types.schemas.base import Contract
 from pydantic import Field
-
-EndpointKey = TypeVar("EndpointKey", bound=StrEnum)
 
 
 class EndpointSpec(Contract):
@@ -36,7 +34,7 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-class EndpointRegistry(Generic[EndpointKey]):
+class EndpointRegistry[EndpointKey: StrEnum]:
     """Validated immutable route map owned by one provider."""
 
     def __init__(self, *, endpoints: Mapping[EndpointKey, EndpointSpec]) -> None:
