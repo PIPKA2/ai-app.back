@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 from .user import UserAccount
 from .user_sessions import SessionIdentity
 

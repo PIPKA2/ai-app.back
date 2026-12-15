@@ -2,23 +2,27 @@ from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..types.dataclasses.user import UserAccount
+from ..datasources.redis.repositories.user_sessions import UserSessionStore
 from ..errors.identity import (
     AuthUnavailable,
     IdentityConflict,
     InvalidCredentials,
     InvalidSession,
 )
-from ..datasources.redis.repositories.user_sessions import UserSessionStore
+from ..types.dataclasses.authenticated_user import AuthenticatedUser
+from ..types.dataclasses.user import UserAccount
 from ..types.dataclasses.user_sessions import SessionIdentity, TokenPair
 from ..types.protocols.uow import UnitOfWorkProtocol
 from .passwords import PasswordService
-from ..types.dataclasses.authenticated_user import AuthenticatedUser
 
 
 class IdentityService:
     def __init__(
-        self, *, uow: UnitOfWorkProtocol, sessions: UserSessionStore, passwords: PasswordService,
+        self,
+        *,
+        uow: UnitOfWorkProtocol,
+        sessions: UserSessionStore,
+        passwords: PasswordService,
     ) -> None:
         self._uow = uow
         self._sessions = sessions
@@ -48,14 +52,20 @@ class IdentityService:
         except SQLAlchemyError as exc:
             raise AuthUnavailable() from exc
         # No connection or transaction held while running Argon2.
-        verified = await self._passwords.verify(password, identity.password_hash if identity else None)
+        verified = await self._passwords.verify(
+            password, identity.password_hash if identity else None
+        )
         if not verified or identity is None or identity.user.status != "active":
             raise InvalidCredentials()
         user = identity.user
         try:
             async with self._uow.open() as uow:
                 current = await uow.users.get(user.id)
-                if current is None or current.status != "active" or current.auth_version != user.auth_version:
+                if (
+                    current is None
+                    or current.status != "active"
+                    or current.auth_version != user.auth_version
+                ):
                     raise InvalidCredentials()
                 await uow.users.audit(user_id=user.id, event_type="login_verified")
         except SQLAlchemyError as exc:

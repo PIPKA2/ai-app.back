@@ -9,17 +9,20 @@ from ..dataclasses.registry import ServiceIdentity
 
 
 class AttemptClaimRepository(Protocol):
-    async def claim(self, *, identity: ServiceIdentity, lease: InstanceLease,
-                    command: SubmitCommand) -> ClaimDisposition: ...
+    async def claim(
+        self, *, identity: ServiceIdentity, lease: InstanceLease, command: SubmitCommand
+    ) -> ClaimDisposition: ...
 
 
 class SubmitIntentRepository(Protocol):
-    async def begin(self, *, identity: ServiceIdentity, lease: InstanceLease,
-                    request: SubmitIntentRequest) -> str: ...
+    async def begin(
+        self, *, identity: ServiceIdentity, lease: InstanceLease, request: SubmitIntentRequest
+    ) -> str: ...
 
     async def quarantine_expired(self, *, limit: int) -> int: ...
 
 
 class SubmitReceiptRepository(Protocol):
-    async def record(self, *, identity: ServiceIdentity, lease: InstanceLease,
-                     request: SubmitReceiptRequest) -> bool: ...
+    async def record(
+        self, *, identity: ServiceIdentity, lease: InstanceLease, request: SubmitReceiptRequest
+    ) -> bool: ...

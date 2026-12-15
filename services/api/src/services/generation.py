@@ -10,17 +10,30 @@ from jsonschema.exceptions import SchemaError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from ..config.constants import (
-    GENERATION_DEADLINE_SECONDS, GENERATION_MAX_PAGE_SIZE, GENERATION_MAX_PARAMETERS,
-    GENERATION_MAX_PAYLOAD_BYTES, GENERATION_MAX_PROMPT_LENGTH, GENERATION_TEXT_OPERATIONS,
-    MAX_CREDIT_BALANCE, MAX_IDEMPOTENCY_KEY_LENGTH, REGISTRY_SCHEMA_MAX_NODES,
+    GENERATION_DEADLINE_SECONDS,
+    GENERATION_MAX_PAGE_SIZE,
+    GENERATION_MAX_PARAMETERS,
+    GENERATION_MAX_PAYLOAD_BYTES,
+    GENERATION_MAX_PROMPT_LENGTH,
+    GENERATION_TEXT_OPERATIONS,
+    MAX_CREDIT_BALANCE,
+    MAX_IDEMPOTENCY_KEY_LENGTH,
+    REGISTRY_SCHEMA_MAX_NODES,
 )
 from ..errors.generation import (
-    GenerationConflict, GenerationUnavailable, InvalidGeneration, QuoteChanged,
+    GenerationConflict,
+    GenerationUnavailable,
+    InvalidGeneration,
+    QuoteChanged,
 )
 from ..errors.identity import PermissionDenied, ResourceNotFound
 from ..errors.registry import RegistryError
 from ..types.dataclasses.generation import (
-    CatalogRoute, GenerationCursor, GenerationQuote, GenerationRecord, GenerationRequest,
+    CatalogRoute,
+    GenerationCursor,
+    GenerationQuote,
+    GenerationRecord,
+    GenerationRequest,
 )
 from ..types.dataclasses.registry import ServiceIdentity
 from ..types.enums.generation import GenerationStatus
@@ -30,8 +43,13 @@ from .billing import WalletService
 
 
 class GenerationService:
-    def __init__(self, *, uow: UnitOfWorkProtocol, registry: InstanceRegistry,
-                 registry_catalog: RegistryCatalog) -> None:
+    def __init__(
+        self,
+        *,
+        uow: UnitOfWorkProtocol,
+        registry: InstanceRegistry,
+        registry_catalog: RegistryCatalog,
+    ) -> None:
         self._uow = uow
         self._registry = registry
         self._registry_catalog = registry_catalog
@@ -39,35 +57,61 @@ class GenerationService:
     @staticmethod
     def _normalize(request: GenerationRequest) -> GenerationRequest:
         payload = request.payload
-        prompt = payload.get('prompt')
-        if (request.operation not in GENERATION_TEXT_OPERATIONS
-                or not isinstance(prompt, str) or not prompt.strip()
-                or len(prompt) > GENERATION_MAX_PROMPT_LENGTH
-                or len(payload) > GENERATION_MAX_PARAMETERS + 1):
+        prompt = payload.get("prompt")
+        if (
+            request.operation not in GENERATION_TEXT_OPERATIONS
+            or not isinstance(prompt, str)
+            or not prompt.strip()
+            or len(prompt) > GENERATION_MAX_PROMPT_LENGTH
+            or len(payload) > GENERATION_MAX_PARAMETERS + 1
+        ):
             raise InvalidGeneration()
         # The first admission contract is text + flat scalar parameters only.
         # Do not accept remote references or assets before the ownership flow exists.
         for key, value in payload.items():
-            if (not isinstance(key, str) or not 1 <= len(key) <= 64
-                    or key in {'input_ref', 'input_url', 'asset_id', 'asset_ids', 'url'}
-                    or type(value) not in (str, int, float, bool, type(None))
-                    or (type(value) is float and not math.isfinite(value))
-                    or (isinstance(value, str) and ('\x00' in value or any(0xD800 <= ord(c) <= 0xDFFF for c in value)))):
+            if (
+                not isinstance(key, str)
+                or not 1 <= len(key) <= 64
+                or key in {"input_ref", "input_url", "asset_id", "asset_ids", "url"}
+                or type(value) not in (str, int, float, bool, type(None))
+                or (type(value) is float and not math.isfinite(value))
+                or (
+                    isinstance(value, str)
+                    and ("\x00" in value or any(0xD800 <= ord(c) <= 0xDFFF for c in value))
+                )
+            ):
                 raise InvalidGeneration()
         try:
-            if len(json.dumps(payload, sort_keys=True, ensure_ascii=True, allow_nan=False).encode()) > GENERATION_MAX_PAYLOAD_BYTES:
+            if (
+                len(
+                    json.dumps(payload, sort_keys=True, ensure_ascii=True, allow_nan=False).encode()
+                )
+                > GENERATION_MAX_PAYLOAD_BYTES
+            ):
                 raise InvalidGeneration()
         except (ValueError, TypeError, OverflowError):
             raise InvalidGeneration() from None
-        return replace(request, provider=None if request.provider == "auto" else request.provider,
-                       payload=dict(payload))
+        return replace(
+            request,
+            provider=None if request.provider == "auto" else request.provider,
+            payload=dict(payload),
+        )
 
     @staticmethod
     def _hash(request: GenerationRequest, *, rule_id: UUID, credits: int) -> bytes:
-        canonical = json.dumps({'model': request.model, 'operation': request.operation,
-                                'provider': request.provider, 'payload': request.payload,
-                                'price_rule_id': str(rule_id), 'credits': credits},
-                               sort_keys=True, separators=(',', ':'), allow_nan=False)
+        canonical = json.dumps(
+            {
+                "model": request.model,
+                "operation": request.operation,
+                "provider": request.provider,
+                "payload": request.payload,
+                "price_rule_id": str(rule_id),
+                "credits": credits,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
         return hashlib.sha256(canonical.encode()).digest()
 
     @staticmethod
@@ -75,17 +119,47 @@ class GenerationService:
         # Allow a conservative, bounded flat-object schema subset. No references,
         # regex, combinators, nested objects or schema-defined URL fetches.
         schema = route.input_schema
-        properties = schema.get('properties')
-        if (schema.get('type') != 'object' or schema.get('additionalProperties') is not False
-                or not isinstance(properties, dict) or 'prompt' not in properties
-                or len(properties) > GENERATION_MAX_PARAMETERS + 1
-                or set(schema) - {'type', 'properties', 'required', 'additionalProperties', 'title', 'description', 'minProperties', 'maxProperties'}):
+        properties = schema.get("properties")
+        if (
+            schema.get("type") != "object"
+            or schema.get("additionalProperties") is not False
+            or not isinstance(properties, dict)
+            or "prompt" not in properties
+            or len(properties) > GENERATION_MAX_PARAMETERS + 1
+            or set(schema)
+            - {
+                "type",
+                "properties",
+                "required",
+                "additionalProperties",
+                "title",
+                "description",
+                "minProperties",
+                "maxProperties",
+            }
+        ):
             return False
-        allowed = {'type', 'enum', 'const', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
-                   'minLength', 'maxLength', 'multipleOf', 'default', 'title', 'description'}
+        allowed = {
+            "type",
+            "enum",
+            "const",
+            "minimum",
+            "maximum",
+            "exclusiveMinimum",
+            "exclusiveMaximum",
+            "minLength",
+            "maxLength",
+            "multipleOf",
+            "default",
+            "title",
+            "description",
+        }
         for spec in properties.values():
-            if (not isinstance(spec, dict) or set(spec) - allowed
-                    or spec.get('type') not in ('string', 'number', 'integer', 'boolean', 'null')):
+            if (
+                not isinstance(spec, dict)
+                or set(spec) - allowed
+                or spec.get("type") not in ("string", "number", "integer", "boolean", "null")
+            ):
                 return False
         stack: list[object] = [schema]
         nodes = 0
@@ -120,23 +194,39 @@ class GenerationService:
         # Overlapping price rules are an administrative configuration error,
         # not permission to silently choose the cheapest or latest rule.
         first = rows[0]
-        if any(r.price_rule_id != first.price_rule_id or r.pricing != first.pricing
-               or r.price_version != first.price_version for r in rows):
+        if any(
+            r.price_rule_id != first.price_rule_id
+            or r.pricing != first.pricing
+            or r.price_version != first.price_version
+            for r in rows
+        ):
             raise GenerationUnavailable()
-        credits = first.pricing.get('credits')
-        if (set(first.pricing) != {'credits'} or type(credits) is not int
-                or not 0 <= credits <= MAX_CREDIT_BALANCE):
+        credits = first.pricing.get("credits")
+        if (
+            set(first.pricing) != {"credits"}
+            or type(credits) is not int
+            or not 0 <= credits <= MAX_CREDIT_BALANCE
+        ):
             raise GenerationUnavailable()
         routes = tuple(r for r in rows if cls._matches_schema(r, request.payload))
         if not routes:
             raise InvalidGeneration()
-        return GenerationQuote(price_rule_id=first.price_rule_id, price_version=first.price_version,
-                               credits=credits, valid_until=first.valid_until, routes=routes)
+        return GenerationQuote(
+            price_rule_id=first.price_rule_id,
+            price_version=first.price_version,
+            credits=credits,
+            valid_until=first.valid_until,
+            routes=routes,
+        )
 
     async def _read_quote(self, request: GenerationRequest) -> GenerationQuote:
         async with self._uow.open() as tx:
-            rows = await tx.generations.catalog(at=datetime.now(UTC), model=request.model,
-                                                operation=request.operation, provider=request.provider)
+            rows = await tx.generations.catalog(
+                at=datetime.now(UTC),
+                model=request.model,
+                operation=request.operation,
+                provider=request.provider,
+            )
         return self._quote(rows, request)
 
     async def _live(self, quote: GenerationQuote) -> GenerationQuote:
@@ -146,12 +236,18 @@ class GenerationService:
             if key in ready:
                 continue
             ready[key] = False
-            leases = await self._registry.ready(provider=route.provider, manifest_digest=route.manifest_digest)
+            leases = await self._registry.ready(
+                provider=route.provider, manifest_digest=route.manifest_digest
+            )
             for lease in leases:
-                if await self._registry_catalog.authorize(ServiceIdentity(
-                    id=lease.service_id, provider_id=route.provider_id,
-                    provider=route.provider, auth_version=lease.auth_version,
-                )):
+                if await self._registry_catalog.authorize(
+                    ServiceIdentity(
+                        id=lease.service_id,
+                        provider_id=route.provider_id,
+                        provider=route.provider,
+                        auth_version=lease.auth_version,
+                    )
+                ):
                     ready[key] = True
                     break
         routes = tuple(r for r in quote.routes if ready[(r.provider_id, r.manifest_digest)])
@@ -168,12 +264,16 @@ class GenerationService:
                 grouped: dict[tuple[UUID, str], list[CatalogRoute]] = {}
                 for row in rows:
                     grouped.setdefault((row.model_id, row.operation), []).append(row)
-                return tuple(r for group in grouped.values()
-                             if len({g.price_rule_id for g in group}) == 1
-                             for r in group
-                             if self._supported_schema(r) and set(r.pricing) == {"credits"}
-                             and type(r.pricing["credits"]) is int
-                             and 0 <= r.pricing["credits"] <= MAX_CREDIT_BALANCE)
+                return tuple(
+                    r
+                    for group in grouped.values()
+                    if len({g.price_rule_id for g in group}) == 1
+                    for r in group
+                    if self._supported_schema(r)
+                    and set(r.pricing) == {"credits"}
+                    and type(r.pricing["credits"]) is int
+                    and 0 <= r.pricing["credits"] <= MAX_CREDIT_BALANCE
+                )
         except SQLAlchemyError:
             raise GenerationUnavailable() from None
 
@@ -190,12 +290,22 @@ class GenerationService:
             raise GenerationConflict()
         return record
 
-    async def create(self, *, user_id: UUID, request: GenerationRequest, key: str,
-                     price_rule_id: UUID, credits: int) -> GenerationRecord:
+    async def create(
+        self,
+        *,
+        user_id: UUID,
+        request: GenerationRequest,
+        key: str,
+        price_rule_id: UUID,
+        credits: int,
+    ) -> GenerationRecord:
         request = self._normalize(request)
-        if (not 1 <= len(key) <= MAX_IDEMPOTENCY_KEY_LENGTH
-                or any(not 33 <= ord(c) <= 126 for c in key)
-                or type(credits) is not int or not 0 <= credits <= MAX_CREDIT_BALANCE):
+        if (
+            not 1 <= len(key) <= MAX_IDEMPOTENCY_KEY_LENGTH
+            or any(not 33 <= ord(c) <= 126 for c in key)
+            or type(credits) is not int
+            or not 0 <= credits <= MAX_CREDIT_BALANCE
+        ):
             raise InvalidGeneration()
         digest = self._hash(request, rule_id=price_rule_id, credits=credits)
         try:
@@ -218,8 +328,12 @@ class GenerationService:
                 if previous is not None:
                     return self._replay(previous, digest)
                 now = datetime.now(UTC)
-                rows = await tx.generations.catalog(at=now, model=request.model,
-                                                    operation=request.operation, provider=request.provider)
+                rows = await tx.generations.catalog(
+                    at=now,
+                    model=request.model,
+                    operation=request.operation,
+                    provider=request.provider,
+                )
                 current = self._quote(rows, request)
                 if current.price_rule_id != price_rule_id or current.credits != credits:
                     raise QuoteChanged()
@@ -230,11 +344,19 @@ class GenerationService:
                     raise GenerationUnavailable()
                 current = replace(current, routes=routes)
                 await tx.generations.check_limits(user_id=user_id, credits=credits, at=now)
-                record = GenerationRecord(id=uuid4(), user_id=user_id, model_id=routes[0].model_id,
-                    operation=request.operation, requested_provider_id=routes[0].provider_id if request.provider else None,
-                    price_rule_id=price_rule_id, quoted_price=credits, status=GenerationStatus.QUEUED,
-                    created_at=now, deadline_at=now + timedelta(seconds=GENERATION_DEADLINE_SECONDS),
-                    request_hash=digest)
+                record = GenerationRecord(
+                    id=uuid4(),
+                    user_id=user_id,
+                    model_id=routes[0].model_id,
+                    operation=request.operation,
+                    requested_provider_id=routes[0].provider_id if request.provider else None,
+                    price_rule_id=price_rule_id,
+                    quoted_price=credits,
+                    status=GenerationStatus.QUEUED,
+                    created_at=now,
+                    deadline_at=now + timedelta(seconds=GENERATION_DEADLINE_SECONDS),
+                    request_hash=digest,
+                )
                 await tx.generations.create(record=record, request=request, quote=current, key=key)
                 await wallet.reserve(user_id=user_id, generation_id=record.id)
                 await tx.generations.created_event(record)
@@ -263,9 +385,12 @@ class GenerationService:
         except SQLAlchemyError:
             raise GenerationUnavailable() from None
 
-    async def history(self, *, user_id: UUID, cursor: GenerationCursor | None,
-                      limit: int) -> tuple[GenerationRecord, ...]:
-        if not 1 <= limit <= GENERATION_MAX_PAGE_SIZE or (cursor and cursor.created_at.utcoffset() is None):
+    async def history(
+        self, *, user_id: UUID, cursor: GenerationCursor | None, limit: int
+    ) -> tuple[GenerationRecord, ...]:
+        if not 1 <= limit <= GENERATION_MAX_PAGE_SIZE or (
+            cursor and cursor.created_at.utcoffset() is None
+        ):
             raise InvalidGeneration()
         try:
             async with self._uow.open() as tx:

@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from .credentials import IssuedTokenPair as IssuedTokenPair, RefreshGrant as RefreshGrant
+from .credentials import IssuedTokenPair as IssuedTokenPair
+from .credentials import RefreshGrant as RefreshGrant
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -16,8 +17,4 @@ class ProviderSessionScope:
 
     @property
     def prefix(self) -> str:
-        return (
-            f"auth:v1:provider:{self.provider_id}:"
-            f"{self.account_id}:{self.credential_version}"
-        )
-
+        return f"auth:v1:provider:{self.provider_id}:{self.account_id}:{self.credential_version}"

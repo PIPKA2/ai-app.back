@@ -4,13 +4,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, Response
 
-from ...config.constants import (DEFAULT_LEDGER_PAGE_SIZE, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_LEDGER_PAGE_SIZE)
+from ...config.constants import (
+    DEFAULT_LEDGER_PAGE_SIZE,
+    MAX_IDEMPOTENCY_KEY_LENGTH,
+    MAX_LEDGER_PAGE_SIZE,
+)
 from ...errors.billing import InvalidBillingOperation
 from ...types.dataclasses.billing import LedgerCursor
-
 from .dependencies import BillingAdminDep, BillingReadDep, BillingServiceDep
 from .dto import AdjustmentRequest, BalanceResponse, TransactionPageResponse, TransactionResponse
-
 
 router = APIRouter(prefix="/v1", tags=["Billing"])
 admin_router = APIRouter(prefix="/admin/v1", tags=["Admin Billing"])
@@ -38,8 +40,11 @@ async def transactions(
 ) -> TransactionPageResponse:
     if (before_at is None) != (before_id is None):
         raise InvalidBillingOperation()
-    cursor = (LedgerCursor(created_at=before_at, id=before_id)
-              if before_at is not None and before_id is not None else None)
+    cursor = (
+        LedgerCursor(created_at=before_at, id=before_id)
+        if before_at is not None and before_id is not None
+        else None
+    )
     page = await service.history(user_id=user.user.id, cursor=cursor, limit=limit)
     response.headers["Cache-Control"] = "no-store"
     return TransactionPageResponse.from_page(page)
@@ -52,11 +57,16 @@ async def adjustment(
     actor: BillingAdminDep,
     service: BillingServiceDep,
     response: Response,
-    key: Annotated[str, Header(alias="Idempotency-Key", min_length=1,
-                               max_length=MAX_IDEMPOTENCY_KEY_LENGTH)],
+    key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=MAX_IDEMPOTENCY_KEY_LENGTH)
+    ],
 ) -> TransactionResponse:
     entry = await service.adjust(
-        actor=actor, user_id=user_id, amount=body.amount, reason=body.reason, key=key,
+        actor=actor,
+        user_id=user_id,
+        amount=body.amount,
+        reason=body.reason,
+        key=key,
     )
     response.headers["Cache-Control"] = "no-store"
     return TransactionResponse.from_entry(entry)

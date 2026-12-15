@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class ConfirmedOutboxPublisher:
-    def __init__(self, *, channel: 'AbstractChannel') -> None:
+    def __init__(self, *, channel: "AbstractChannel") -> None:
         self._channel = channel
 
     async def publish(self, *, lease: OutboxLease, body: bytes) -> None:

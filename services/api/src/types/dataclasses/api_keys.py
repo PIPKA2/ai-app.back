@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
+
 from ...types.enums.identity import UserScope
 from .user import UserAccount
 
@@ -15,10 +16,12 @@ class APIKey:
     expires_at: datetime | None
     revoked_at: datetime | None = None
 
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class IssuedAPIKey:
     key: APIKey
     secret: str = field(repr=False)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UserPrincipal:

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Awaitable
+from collections.abc import Awaitable, Callable
 from typing import (
     Annotated,
     cast,
@@ -10,24 +10,27 @@ from fastapi.security import (
     HTTPBearer,
 )
 
-from ..types.enums.identity import UserScope
-from ..types.dataclasses.api_keys import UserPrincipal
-from ..errors.identity import InvalidSession, PermissionDenied
-from ..services.api_keys import APIKeyService
 from ..config.constants import KEY_PREFIX
 from ..datasources.redis.repositories.user_sessions import UserSessionStore
-from ..types.protocols.user_sessions import SessionRedis
+from ..errors.identity import InvalidSession, PermissionDenied
+from ..services.api_keys import APIKeyService
 from ..services.identity import IdentityService
+from ..types.dataclasses.api_keys import UserPrincipal
 from ..types.dataclasses.authenticated_user import AuthenticatedUser
-from .resources import ResourcesDep, PasswordServiceDep
+from ..types.enums.identity import UserScope
+from ..types.protocols.user_sessions import SessionRedis
 from .database import UnitOfWorkDep
+from .resources import PasswordServiceDep, ResourcesDep
 
 
 def get_identity_service(
-    resources: ResourcesDep, uow: UnitOfWorkDep, passwords: PasswordServiceDep,
+    resources: ResourcesDep,
+    uow: UnitOfWorkDep,
+    passwords: PasswordServiceDep,
 ) -> IdentityService:
     return IdentityService(
-        uow=uow, sessions=UserSessionStore(redis_auth=cast(SessionRedis, resources.redis_auth)),
+        uow=uow,
+        sessions=UserSessionStore(redis_auth=cast(SessionRedis, resources.redis_auth)),
         passwords=passwords,
     )
 
@@ -36,7 +39,9 @@ IdentityServiceDep = Annotated[IdentityService, Depends(get_identity_service)]
 BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 
 
-async def get_current_user(credentials: BearerDep, service: IdentityServiceDep) -> AuthenticatedUser:
+async def get_current_user(
+    credentials: BearerDep, service: IdentityServiceDep
+) -> AuthenticatedUser:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise InvalidSession()
     if credentials.credentials.startswith(KEY_PREFIX):
@@ -75,6 +80,7 @@ def require_scope(scope: UserScope) -> Callable[..., Awaitable[UserPrincipal]]:
         if scope not in principal.scopes:
             raise PermissionDenied()
         return principal
+
     return dependency
 
 

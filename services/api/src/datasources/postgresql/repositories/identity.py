@@ -2,12 +2,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ....types.dataclasses.identity import LoginIdentity
 from ....types.dataclasses.user import UserAccount
+from .. import queries
 from ..models import UserAccountModel
 from ..models.identity import UserAuthEventModel
-from ....types.dataclasses.identity import LoginIdentity
-
-from .. import queries
 
 
 class UserRepository:
@@ -56,8 +55,17 @@ class UserRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
     async def audit(
-        self, *, user_id: UUID, event_type: str, session_id: UUID | None = None,
+        self,
+        *,
+        user_id: UUID,
+        event_type: str,
+        session_id: UUID | None = None,
     ) -> None:
-        self._session.add(UserAuthEventModel(
-            id=uuid4(), user_id=user_id, event_type=event_type, session_id=session_id,
-        ))
+        self._session.add(
+            UserAuthEventModel(
+                id=uuid4(),
+                user_id=user_id,
+                event_type=event_type,
+                session_id=session_id,
+            )
+        )

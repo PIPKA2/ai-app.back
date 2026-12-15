@@ -12,10 +12,17 @@ class ProviderCredentialRepository:
 
     async def add(self, *, credential: EncryptedCredential) -> None:
         scope = credential.scope
-        self._session.add(ProviderCredentialModel(
-            id=scope.id, account_id=scope.account_id, purpose=scope.purpose,
-            auth_type=scope.auth_type, version=scope.version,
-            ciphertext=credential.ciphertext, nonce=credential.nonce,
-            wrapped_dek=credential.wrapped_dek, kek_id=credential.kek_id,
-            status="active",
-        ))
+        self._session.add(
+            ProviderCredentialModel(
+                id=scope.id,
+                account_id=scope.account_id,
+                purpose=scope.purpose,
+                auth_type=scope.auth_type,
+                version=scope.version,
+                ciphertext=credential.ciphertext,
+                nonce=credential.nonce,
+                wrapped_dek=credential.wrapped_dek,
+                kek_id=credential.kek_id,
+                status="active",
+            )
+        )

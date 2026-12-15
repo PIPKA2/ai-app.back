@@ -4,6 +4,7 @@ from typing import cast
 
 from ai_rabbitmq.connection import RabbitMQConnection
 from ai_redis.connection import RedisConnection
+
 from libs.datasources.postgresql.connection import PostgreSQLConnection
 from libs.datasources.postgresql.session import PostgreSQLSessionFactory
 
@@ -58,12 +59,14 @@ async def run() -> None:
                 await intents.quarantine_expired(limit=ATTEMPT_RECOVERY_BATCH_SIZE)
                 await reserved.recover_expired(limit=ATTEMPT_RECOVERY_BATCH_SIZE)
 
-            runtime = ControlRuntime(jobs=(
-                RuntimeJob("dispatch", dispatcher.run_once, config.dispatch_interval),
-                RuntimeJob("outbox", relay.run_once, config.outbox_interval),
-                RuntimeJob("recovery", recover, config.recovery_interval),
-                RuntimeJob("settlement", settlement.run_once, config.settlement_interval),
-            ))
+            runtime = ControlRuntime(
+                jobs=(
+                    RuntimeJob("dispatch", dispatcher.run_once, config.dispatch_interval),
+                    RuntimeJob("outbox", relay.run_once, config.outbox_interval),
+                    RuntimeJob("recovery", recover, config.recovery_interval),
+                    RuntimeJob("settlement", settlement.run_once, config.settlement_interval),
+                )
+            )
             await runtime.run(stop=stop)
     finally:
         for signum in installed:

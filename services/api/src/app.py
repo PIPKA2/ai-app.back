@@ -4,17 +4,17 @@ from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config.application import ApplicationFactory
-from .config.lifespan import ResourceFactory, open_resources, open_control_resources
+from .config.lifespan import ResourceFactory, open_control_resources, open_resources
 from .errors.attempt_claims import AttemptClaimError
 from .errors.billing import BillingError
-from .errors.credential_broker import CredentialBrokerError
 from .errors.catalog_admin import CatalogAdminError
+from .errors.credential_broker import CredentialBrokerError
 from .errors.generation import GenerationError
 from .errors.identity import IdentityError
-from .errors.subscriptions import SubscriptionError
-from .errors.registry import RegistryError
 from .errors.provider_accounts import ProviderAccountError
+from .errors.registry import RegistryError
 from .errors.service_auth import ServiceAuthError
+from .errors.subscriptions import SubscriptionError
 from .handlers.errors import identity_error, validation_error
 from .middleware.request_id import request_id_middleware
 from .routes.assets import router as assets_router
@@ -25,14 +25,13 @@ from .routes.billing import router as billing_router
 from .routes.catalog_admin import router as catalog_admin_router
 from .routes.generations import router as generations_router
 from .routes.health import internal_router, public_router
-from .routes.registry import router as registry_router
 from .routes.provider_admin import router as provider_admin_router
-from .routes.service_auth import router as service_auth_router
+from .routes.registry import router as registry_router
 from .routes.service_admin import router as service_admin_router
+from .routes.service_auth import router as service_auth_router
 from .routes.subscriptions import admin_router as subscriptions_admin_router
 from .routes.subscriptions import router as subscriptions_router
 from .types.dataclasses.application import ApplicationConfig
-
 
 _FACTORY = ApplicationFactory(
     middleware=(Middleware(BaseHTTPMiddleware, dispatch=request_id_middleware),),

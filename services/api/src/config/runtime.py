@@ -1,6 +1,5 @@
-from pydantic import Field, SecretStr
-
 from ai_config.options import RedisOptions
+from pydantic import Field, SecretStr
 
 from .outbox import OutboxConfig
 

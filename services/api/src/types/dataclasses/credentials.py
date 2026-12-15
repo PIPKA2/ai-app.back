@@ -34,6 +34,7 @@ class EncryptedCredential:
     wrapped_dek: bytes = field(repr=False)
     kek_id: str
 
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RefreshGrant:
     owner: str = field(repr=False)

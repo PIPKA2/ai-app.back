@@ -1,18 +1,16 @@
 from typing import Self
 
-from pydantic import (
-    Field,
-    SecretStr,
-    model_validator,
-)
-
 from ai_config import BSettings
 from ai_config.options import (
     PostgreSQLOptions,
     RedisOptions,
     S3Options,
 )
-
+from pydantic import (
+    Field,
+    SecretStr,
+    model_validator,
+)
 
 from .credential_keys import DevelopmentKeyOptions
 
@@ -38,25 +36,31 @@ class PostgreSQLCoreConfig(BSettings):
 
 
 class MediaStagingOptions(S3Options):
-    bucket: str = Field(min_length=3, max_length=63, pattern=r'^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+    bucket: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]*[a-z0-9]$")
 
     @model_validator(mode="after")
     def validate_origin(self) -> Self:
         url = self.endpoint_url
-        if url.username or url.password or url.query or url.fragment or url.path not in (None, '/'):
-            raise ValueError('Media staging requires a trusted S3 origin')
+        if url.username or url.password or url.query or url.fragment or url.path not in (None, "/"):
+            raise ValueError("Media staging requires a trusted S3 origin")
         return self
 
 
 class AssetDownloadOptions(S3Options):
-    bucket: str = Field(min_length=3, max_length=63, pattern=r'^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+    bucket: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]*[a-z0-9]$")
 
     @model_validator(mode="after")
     def validate_origin(self) -> Self:
         url = self.endpoint_url
-        if (url.scheme != 'https' or url.username or url.password or url.query
-                or url.fragment or url.path not in (None, '/')):
-            raise ValueError('Asset download requires an HTTPS origin')
+        if (
+            url.scheme != "https"
+            or url.username
+            or url.password
+            or url.query
+            or url.fragment
+            or url.path not in (None, "/")
+        ):
+            raise ValueError("Asset download requires an HTTPS origin")
         return self
 
 
@@ -81,6 +85,10 @@ class ResourceConfig(PostgreSQLCoreConfig):
     def validate_instances(self) -> Self:
         if self.redis_auth_host == self.redis_runtime_host:
             raise ValueError("Redis Auth and Runtime require separate instances")
-        if self.asset_download and self.media_staging and self.asset_download.bucket != self.media_staging.bucket:
+        if (
+            self.asset_download
+            and self.media_staging
+            and self.asset_download.bucket != self.media_staging.bucket
+        ):
             raise ValueError("Media staging and download require the same bucket")
         return self

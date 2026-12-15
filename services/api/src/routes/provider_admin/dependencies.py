@@ -11,9 +11,11 @@ from ...services.provider_admin import ProviderAdminService
 
 def get_provider_admin(resources: ResourcesDep) -> ProviderAdminService:
     cipher = CredentialCipher(keys=resources.credential_keys) if resources.credential_keys else None
-    return ProviderAdminService(accounts=ProviderAdminRepository(sessions=resources.sessions), cipher=cipher)
+    return ProviderAdminService(
+        accounts=ProviderAdminRepository(sessions=resources.sessions), cipher=cipher
+    )
 
 
 ProviderAdminDep = Annotated[ProviderAdminService, Depends(get_provider_admin)]
 
-__all__ = ['AdminDep', 'ProviderAdminDep']
+__all__ = ["AdminDep", "ProviderAdminDep"]

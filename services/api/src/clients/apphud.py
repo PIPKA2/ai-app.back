@@ -18,8 +18,9 @@ class ApphudCustomerClient:
     async def fetch(self, *, user_id: UUID) -> ApphudCustomer:
         # Apphud requires the key in the query string. Never permit HTTPX/HTTPCore
         # request URL/debug logs for this call. Deployment must also redact tracing.
-        if (logging.getLogger("httpx").isEnabledFor(logging.INFO)
-                or logging.getLogger("httpcore").isEnabledFor(logging.DEBUG)):
+        if logging.getLogger("httpx").isEnabledFor(logging.INFO) or logging.getLogger(
+            "httpcore"
+        ).isEnabledFor(logging.DEBUG):
             raise ApphudUnavailable()
         try:
             response = await self._client.get(

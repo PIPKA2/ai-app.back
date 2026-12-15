@@ -19,4 +19,4 @@ def get_registry(resources: ResourcesDep) -> RegistryService:
 
 RegistryServiceDep = Annotated[RegistryService, Depends(get_registry)]
 
-__all__ = ['RegistryServiceDep', 'ServiceIdentityDep']
+__all__ = ["RegistryServiceDep", "ServiceIdentityDep"]

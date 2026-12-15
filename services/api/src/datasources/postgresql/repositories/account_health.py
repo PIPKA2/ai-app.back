@@ -11,27 +11,49 @@ class PostgreSQLAccountHealth:
 
     async def due(self, *, limit: int) -> tuple[HealthCandidate, ...]:
         async with self._sessions.session() as session:
-            rows = (await session.execute(
-                queries.MOCK_HEALTH_CANDIDATES, {"limit": limit},
-            )).mappings().all()
-            return tuple(HealthCandidate(
-                credential=EncryptedCredential(
-                    scope=CredentialScope(id=row["id"], account_id=row["account_id"],
-                                          purpose=row["purpose"], auth_type=row["auth_type"],
-                                          version=row["version"]),
-                    ciphertext=row["ciphertext"], nonce=row["nonce"],
-                    wrapped_dek=row["wrapped_dek"], kek_id=row["kek_id"],
-                ), updated_at=row["updated_at"],
-            ) for row in rows)
+            rows = (
+                (
+                    await session.execute(
+                        queries.MOCK_HEALTH_CANDIDATES,
+                        {"limit": limit},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            return tuple(
+                HealthCandidate(
+                    credential=EncryptedCredential(
+                        scope=CredentialScope(
+                            id=row["id"],
+                            account_id=row["account_id"],
+                            purpose=row["purpose"],
+                            auth_type=row["auth_type"],
+                            version=row["version"],
+                        ),
+                        ciphertext=row["ciphertext"],
+                        nonce=row["nonce"],
+                        wrapped_dek=row["wrapped_dek"],
+                        kek_id=row["kek_id"],
+                    ),
+                    updated_at=row["updated_at"],
+                )
+                for row in rows
+            )
 
-    async def record(self, *, candidate: HealthCandidate,
-                     observation: HealthObservation) -> bool:
+    async def record(self, *, candidate: HealthCandidate, observation: HealthObservation) -> bool:
         scope = candidate.credential.scope
         async with self._sessions.transaction() as session:
-            result = await session.execute(queries.MOCK_HEALTH_RECORD, {
-                "account_id": scope.account_id, "credential_id": scope.id,
-                "updated_at": candidate.updated_at,
-                "available": observation.available, "balance": observation.balance,
-                "unit": observation.unit, "cooldown": observation.cooldown_seconds,
-            })
+            result = await session.execute(
+                queries.MOCK_HEALTH_RECORD,
+                {
+                    "account_id": scope.account_id,
+                    "credential_id": scope.id,
+                    "updated_at": candidate.updated_at,
+                    "available": observation.available,
+                    "balance": observation.balance,
+                    "unit": observation.unit,
+                    "cooldown": observation.cooldown_seconds,
+                },
+            )
             return result.scalar_one_or_none() is not None

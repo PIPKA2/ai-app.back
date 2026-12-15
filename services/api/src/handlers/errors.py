@@ -9,11 +9,13 @@ def error_response(*, request: Request, spec: ErrorSpec) -> JSONResponse:
     return JSONResponse(
         status_code=spec.status_code,
         headers={"Cache-Control": "no-store", **dict(spec.headers)},
-        content={"error": {
-            "code": spec.code,
-            "message": spec.message,
-            "request_id": request.state.request_id,
-        }},
+        content={
+            "error": {
+                "code": spec.code,
+                "message": spec.message,
+                "request_id": request.state.request_id,
+            }
+        },
     )
 
 

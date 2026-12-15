@@ -2,9 +2,8 @@ from typing import Protocol
 
 from pydantic import SecretStr
 
-from ..enums.providers import ProviderAuthType
-
 from ..dataclasses.provider_sessions import IssuedTokenPair, ProviderSessionScope, RefreshGrant
+from ..enums.providers import ProviderAuthType
 
 
 class RedisAuthClient(Protocol):
@@ -18,8 +17,14 @@ class ProviderSessionRepository(Protocol):
     async def take_refresh(self, *, scope: ProviderSessionScope) -> RefreshGrant | None: ...
 
     async def commit_refresh(
-        self, *, scope: ProviderSessionScope, grant: RefreshGrant,
-        access: SecretStr, refresh: SecretStr, access_ttl: int, refresh_ttl: int,
+        self,
+        *,
+        scope: ProviderSessionScope,
+        grant: RefreshGrant,
+        access: SecretStr,
+        refresh: SecretStr,
+        access_ttl: int,
+        refresh_ttl: int,
     ) -> bool: ...
 
 

@@ -1,9 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import Field
-
 from ai_types.interfaces.base import BModel
+from pydantic import Field
 
 from ...types.dataclasses.assets import GenerationAsset
 
@@ -18,10 +17,16 @@ class AssetResponse(BModel):
     created_at: datetime
 
     @classmethod
-    def from_record(cls, record: GenerationAsset) -> 'AssetResponse':
-        return cls(id=record.id, output_index=record.output_index, kind=record.kind,
-                   content_type=record.content_type, byte_size=record.byte_size,
-                   sha256=record.sha256.hex(), created_at=record.created_at)
+    def from_record(cls, record: GenerationAsset) -> "AssetResponse":
+        return cls(
+            id=record.id,
+            output_index=record.output_index,
+            kind=record.kind,
+            content_type=record.content_type,
+            byte_size=record.byte_size,
+            sha256=record.sha256.hex(),
+            created_at=record.created_at,
+        )
 
 
 class AssetListResponse(BModel):

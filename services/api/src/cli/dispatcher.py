@@ -13,7 +13,9 @@ async def dispatch_once() -> None:
     async with open_resources() as resources:
         dispatcher = Dispatcher(
             repository=DispatchRepository(sessions=resources.sessions),
-            registry=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)),
+            registry=RedisInstanceRegistry(
+                redis_runtime=cast(RegistryRedis, resources.redis_runtime)
+            ),
             catalog=RegistryCatalogRepository(sessions=resources.sessions),
         )
         await dispatcher.run_once()

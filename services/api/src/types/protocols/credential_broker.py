@@ -8,13 +8,16 @@ from ..dataclasses.registry import ServiceIdentity
 
 
 class CredentialClaimRepository(Protocol):
-    async def authorize(self, *, identity: ServiceIdentity,
-                        claim: CredentialClaim) -> BoundCredential | None: ...
+    async def authorize(
+        self, *, identity: ServiceIdentity, claim: CredentialClaim
+    ) -> BoundCredential | None: ...
 
-    async def confirm(self, *, identity: ServiceIdentity, claim: CredentialClaim,
-                      expected: BoundCredential) -> bool: ...
+    async def confirm(
+        self, *, identity: ServiceIdentity, claim: CredentialClaim, expected: BoundCredential
+    ) -> bool: ...
 
 
 class LiveLeaseLookup(Protocol):
-    async def get_live(self, *, identity: ServiceIdentity,
-                       instance_id: UUID) -> InstanceLease | None: ...
+    async def get_live(
+        self, *, identity: ServiceIdentity, instance_id: UUID
+    ) -> InstanceLease | None: ...

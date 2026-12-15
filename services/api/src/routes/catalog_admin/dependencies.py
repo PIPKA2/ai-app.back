@@ -14,4 +14,4 @@ def get_catalog_admin(resources: ResourcesDep) -> CatalogAdminService:
 
 CatalogAdminDep = Annotated[CatalogAdminService, Depends(get_catalog_admin)]
 
-__all__ = ['AdminDep', 'CatalogAdminDep']
+__all__ = ["AdminDep", "CatalogAdminDep"]

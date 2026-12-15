@@ -8,8 +8,13 @@ from .credentials import CredentialCipher
 class AccountHealthService:
     """Mock-only bounded probe; no financial reservation mutations."""
 
-    def __init__(self, *, repository: AccountHealthRepository,
-                 probe: AccountHealthProbe, cipher: CredentialCipher) -> None:
+    def __init__(
+        self,
+        *,
+        repository: AccountHealthRepository,
+        probe: AccountHealthProbe,
+        cipher: CredentialCipher,
+    ) -> None:
         self._repository = repository
         self._probe = probe
         self._cipher = cipher
@@ -30,7 +35,10 @@ class AccountHealthService:
                 # A failed check is not evidence of a zero balance or invalid
                 # credentials. Disable dispatch eligibility until a fresh check.
                 observation = HealthObservation(available=False, cooldown_seconds=30)
-            count += int(await self._repository.record(
-                candidate=candidate, observation=observation,
-            ))
+            count += int(
+                await self._repository.record(
+                    candidate=candidate,
+                    observation=observation,
+                )
+            )
         return count

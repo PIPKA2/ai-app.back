@@ -19,13 +19,13 @@ from ..errors.outbox import InvalidOutboxMessage, OutboxPublishFailed
 from ..types.dataclasses.outbox import OutboxLease, RelayResult
 from ..types.protocols.outbox import OutboxPublisherProtocol, OutboxRepositoryProtocol
 
-
 logger = logging.getLogger(__name__)
 
 
 class OutboxRelay:
-    def __init__(self, *, repository: OutboxRepositoryProtocol,
-                 publisher: OutboxPublisherProtocol) -> None:
+    def __init__(
+        self, *, repository: OutboxRepositoryProtocol, publisher: OutboxPublisherProtocol
+    ) -> None:
         self._repository = repository
         self._publisher = publisher
 
@@ -36,23 +36,33 @@ class OutboxRelay:
         try:
             if lease.exchange_name == OUTBOX_COMMAND_EXCHANGE:
                 command = SubmitCommand.model_validate(lease.payload)
-                if (lease.event_type != command.type or command.message_id != lease.id
-                        or command.generation_id != lease.aggregate_id
-                        or command.correlation_id != lease.aggregate_id
-                        or lease.routing_key != f'generation.{command.provider}.v1'):
+                if (
+                    lease.event_type != command.type
+                    or command.message_id != lease.id
+                    or command.generation_id != lease.aggregate_id
+                    or command.correlation_id != lease.aggregate_id
+                    or lease.routing_key != f"generation.{command.provider}.v1"
+                ):
                     raise InvalidOutboxMessage()
             elif lease.exchange_name == OUTBOX_EVENT_EXCHANGE:
-                if (lease.event_type not in OUTBOX_EVENT_TYPES
-                        or lease.routing_key != lease.event_type
-                        or lease.payload.get('event_id') != str(lease.id)
-                        or lease.payload.get('generation_id') != str(lease.aggregate_id)
-                        or type(lease.payload.get('schema_version')) is not int
-                        or lease.payload['schema_version'] != 1):
+                if (
+                    lease.event_type not in OUTBOX_EVENT_TYPES
+                    or lease.routing_key != lease.event_type
+                    or lease.payload.get("event_id") != str(lease.id)
+                    or lease.payload.get("generation_id") != str(lease.aggregate_id)
+                    or type(lease.payload.get("schema_version")) is not int
+                    or lease.payload["schema_version"] != 1
+                ):
                     raise InvalidOutboxMessage()
             else:
                 raise InvalidOutboxMessage()
-            body = json.dumps(lease.payload, ensure_ascii=False, sort_keys=True,
-                              separators=(',', ':'), allow_nan=False).encode('utf-8')
+            body = json.dumps(
+                lease.payload,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
         except (ValueError, TypeError, AttributeError):
             raise InvalidOutboxMessage() from None
         if len(body) > OUTBOX_MAX_BODY_BYTES:
@@ -77,7 +87,9 @@ class OutboxRelay:
             except (InvalidOutboxMessage, OutboxPublishFailed, TimeoutError) as error:
                 logger.warning(
                     "Outbox publication deferred: id=%s attempt=%s reason=%s",
-                    lease.id, lease.publish_attempts, type(error).__name__,
+                    lease.id,
+                    lease.publish_attempts,
+                    type(error).__name__,
                 )
                 if await self._repository.defer(lease=lease, delay=self._delay(lease)):
                     deferred += 1

@@ -2,15 +2,16 @@
 
 Repositories own execution, transactions and result mapping; migrations own DDL.
 """
+
 from datetime import datetime
 from types import MappingProxyType
 from uuid import UUID
 
 from sqlalchemy import bindparam, func, literal, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql.dml import Insert
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.dml import ReturningInsert, ReturningUpdate, Update
-from sqlalchemy.dialects.postgresql.dml import Insert
 
 from ...types.dataclasses.billing import LedgerCursor, WalletHold, WalletSnapshot
 from ...types.dataclasses.credentials import CredentialScope
@@ -20,10 +21,18 @@ from ...types.enums.billing import HoldStatus
 from ...types.enums.catalog_admin import CatalogResource
 from .models.billing import WalletHoldModel, WalletLedgerModel, WalletModel
 from .models.identity import UserAccountModel, UserAPIKeyModel
-from .models.providers import AccountModelAccess, ProviderAccountModel, ProviderModel, ProviderRouteModel
+from .models.providers import (
+    AccountModelAccess,
+    ProviderAccountModel,
+    ProviderModel,
+    ProviderRouteModel,
+)
 from .models.security import ProviderCredentialModel
-from .models.subscriptions import SubscriptionEventModel, SubscriptionPlanModel, UserSubscriptionModel
-
+from .models.subscriptions import (
+    SubscriptionEventModel,
+    SubscriptionPlanModel,
+    UserSubscriptionModel,
+)
 
 AUTHORIZE_REGISTRY_SERVICE = text("""
     SELECT 1 FROM security.service_identities s
@@ -161,10 +170,14 @@ def insert_user(*, user_id: UUID, email: str, password_hash: str) -> ReturningIn
 
 
 def count_active_keys(*, user_id: UUID, now: datetime) -> Select[tuple[int]]:
-    stmt = select(func.count()).select_from(UserAPIKeyModel).where(
-        UserAPIKeyModel.user_id == user_id,
-        UserAPIKeyModel.revoked_at.is_(None),
-        or_(UserAPIKeyModel.expires_at.is_(None), UserAPIKeyModel.expires_at > now),
+    stmt = (
+        select(func.count())
+        .select_from(UserAPIKeyModel)
+        .where(
+            UserAPIKeyModel.user_id == user_id,
+            UserAPIKeyModel.revoked_at.is_(None),
+            or_(UserAPIKeyModel.expires_at.is_(None), UserAPIKeyModel.expires_at > now),
+        )
     )
     return stmt
 
@@ -179,31 +192,48 @@ def find_api_key(*, digest: bytes, now: datetime) -> Select[tuple[UserAPIKeyMode
 
 
 def revoke_api_key(*, user_id: UUID, key_id: UUID, now: datetime) -> ReturningUpdate[tuple[UUID]]:
-    stmt = update(UserAPIKeyModel).where(
-        UserAPIKeyModel.id == key_id, UserAPIKeyModel.user_id == user_id,
-    ).values(revoked_at=func.coalesce(UserAPIKeyModel.revoked_at, now)).returning(
-        UserAPIKeyModel.id,
+    stmt = (
+        update(UserAPIKeyModel)
+        .where(
+            UserAPIKeyModel.id == key_id,
+            UserAPIKeyModel.user_id == user_id,
+        )
+        .values(revoked_at=func.coalesce(UserAPIKeyModel.revoked_at, now))
+        .returning(
+            UserAPIKeyModel.id,
+        )
     )
     return stmt
 
 
 def wallet_by_user(user_id: UUID, *, unit: str, for_update: bool) -> Select[tuple[WalletModel]]:
     stmt = select(WalletModel).where(
-        WalletModel.user_id == user_id, WalletModel.unit == unit,
+        WalletModel.user_id == user_id,
+        WalletModel.unit == unit,
     )
     if for_update:
         stmt = stmt.with_for_update()
     return stmt
 
 
-def update_wallet_balance(*, wallet: WalletSnapshot, balance: WalletBalance) -> ReturningUpdate[tuple[UUID]]:
-    stmt = (update(WalletModel).where(
-        WalletModel.id == wallet.id, WalletModel.user_id == wallet.user_id,
-        WalletModel.version == wallet.version,
-    ).values(
-        available_balance=balance.available, reserved_balance=balance.reserved,
-        version=WalletModel.version + 1, updated_at=func.now(),
-    ).returning(WalletModel.id))
+def update_wallet_balance(
+    *, wallet: WalletSnapshot, balance: WalletBalance
+) -> ReturningUpdate[tuple[UUID]]:
+    stmt = (
+        update(WalletModel)
+        .where(
+            WalletModel.id == wallet.id,
+            WalletModel.user_id == wallet.user_id,
+            WalletModel.version == wallet.version,
+        )
+        .values(
+            available_balance=balance.available,
+            reserved_balance=balance.reserved,
+            version=WalletModel.version + 1,
+            updated_at=func.now(),
+        )
+        .returning(WalletModel.id)
+    )
     return stmt
 
 
@@ -212,7 +242,9 @@ def ledger_by_operation(operation_key: str) -> Select[tuple[WalletLedgerModel]]:
     return stmt
 
 
-def ledger_history(*, wallet_id: UUID, cursor: LedgerCursor | None, limit: int) -> Select[tuple[WalletLedgerModel]]:
+def ledger_history(
+    *, wallet_id: UUID, cursor: LedgerCursor | None, limit: int
+) -> Select[tuple[WalletLedgerModel]]:
     stmt = select(WalletLedgerModel).where(WalletLedgerModel.wallet_id == wallet_id)
     if cursor is not None:
         stmt = stmt.where(
@@ -229,14 +261,21 @@ def lock_wallet_hold(generation_id: UUID) -> Select[tuple[WalletHoldModel]]:
 
 
 def settle_wallet_hold(hold: WalletHold, *, at: datetime) -> ReturningUpdate[tuple[UUID]]:
-    stmt = (update(WalletHoldModel).where(
-        WalletHoldModel.id == hold.id, WalletHoldModel.status == HoldStatus.HELD.value,
-    ).values(status=hold.status.value, captured_amount=hold.captured_amount, settled_at=at)
-        .returning(WalletHoldModel.id))
+    stmt = (
+        update(WalletHoldModel)
+        .where(
+            WalletHoldModel.id == hold.id,
+            WalletHoldModel.status == HoldStatus.HELD.value,
+        )
+        .values(status=hold.status.value, captured_amount=hold.captured_amount, settled_at=at)
+        .returning(WalletHoldModel.id)
+    )
     return stmt
 
 
-def current_subscription(user_id: UUID, *, for_update: bool) -> Select[tuple[UserSubscriptionModel]]:
+def current_subscription(
+    user_id: UUID, *, for_update: bool
+) -> Select[tuple[UserSubscriptionModel]]:
     stmt = select(UserSubscriptionModel).where(
         UserSubscriptionModel.user_id == user_id,
         UserSubscriptionModel.status.in_(("trialing", "active", "past_due")),
@@ -246,7 +285,9 @@ def current_subscription(user_id: UUID, *, for_update: bool) -> Select[tuple[Use
     return stmt
 
 
-def subscription_by_id(subscription_id: UUID, *, for_update: bool) -> Select[tuple[UserSubscriptionModel]]:
+def subscription_by_id(
+    subscription_id: UUID, *, for_update: bool
+) -> Select[tuple[UserSubscriptionModel]]:
     stmt = select(UserSubscriptionModel).where(UserSubscriptionModel.id == subscription_id)
     if for_update:
         stmt = stmt.with_for_update()
@@ -261,26 +302,41 @@ def subscription_plans(*, after: UUID | None, limit: int) -> Select[tuple[Subscr
 
 
 def enabled_subscription_plan(plan_id: UUID) -> Select[tuple[SubscriptionPlanModel]]:
-    stmt = select(SubscriptionPlanModel).where(
-        SubscriptionPlanModel.id == plan_id, SubscriptionPlanModel.enabled.is_(True),
-    ).with_for_update(read=True)
+    stmt = (
+        select(SubscriptionPlanModel)
+        .where(
+            SubscriptionPlanModel.id == plan_id,
+            SubscriptionPlanModel.enabled.is_(True),
+        )
+        .with_for_update(read=True)
+    )
     return stmt
 
 
-def update_subscription(subscription: Subscription, *, at: datetime) -> ReturningUpdate[tuple[UUID]]:
-    stmt = update(UserSubscriptionModel).where(
-        UserSubscriptionModel.id == subscription.id,
-        UserSubscriptionModel.version == subscription.version - 1,
-    ).values(status=subscription.status, version=subscription.version, updated_at=at)
+def update_subscription(
+    subscription: Subscription, *, at: datetime
+) -> ReturningUpdate[tuple[UUID]]:
+    stmt = (
+        update(UserSubscriptionModel)
+        .where(
+            UserSubscriptionModel.id == subscription.id,
+            UserSubscriptionModel.version == subscription.version - 1,
+        )
+        .values(status=subscription.status, version=subscription.version, updated_at=at)
+    )
     return stmt.returning(UserSubscriptionModel.id)
 
 
 def subscription_event(operation_key: str) -> Select[tuple[SubscriptionEventModel]]:
-    stmt = select(SubscriptionEventModel).where(SubscriptionEventModel.operation_key == operation_key)
+    stmt = select(SubscriptionEventModel).where(
+        SubscriptionEventModel.operation_key == operation_key
+    )
     return stmt
 
 
-def provider_accounts(*, provider_id: UUID, after: UUID | None, limit: int) -> Select[tuple[ProviderAccountModel]]:
+def provider_accounts(
+    *, provider_id: UUID, after: UUID | None, limit: int
+) -> Select[tuple[ProviderAccountModel]]:
     stmt = select(ProviderAccountModel).where(ProviderAccountModel.provider_id == provider_id)
     if after is not None:
         stmt = stmt.where(ProviderAccountModel.id > after)
@@ -295,40 +351,58 @@ def provider_id_by_slug(provider: str) -> Select[tuple[UUID]]:
 
 
 def lock_provider_account(account_id: UUID) -> Select[tuple[ProviderAccountModel]]:
-    return select(ProviderAccountModel).where(
-        ProviderAccountModel.id == account_id,
-    ).with_for_update()
+    return (
+        select(ProviderAccountModel)
+        .where(
+            ProviderAccountModel.id == account_id,
+        )
+        .with_for_update()
+    )
 
 
 def latest_credential_version(account_id: UUID) -> Select[tuple[int]]:
     return select(func.max(ProviderCredentialModel.version)).where(
         ProviderCredentialModel.account_id == account_id,
-        ProviderCredentialModel.purpose == 'generation',
+        ProviderCredentialModel.purpose == "generation",
     )
 
 
 def retire_provider_credentials(scope: CredentialScope) -> Update:
-    return update(ProviderCredentialModel).where(
-        ProviderCredentialModel.account_id == scope.account_id,
-        ProviderCredentialModel.purpose == scope.purpose,
-        ProviderCredentialModel.status == 'active',
-    ).values(status='retiring')
+    return (
+        update(ProviderCredentialModel)
+        .where(
+            ProviderCredentialModel.account_id == scope.account_id,
+            ProviderCredentialModel.purpose == scope.purpose,
+            ProviderCredentialModel.status == "active",
+        )
+        .values(status="retiring")
+    )
 
 
-def provider_route_for_account(*, provider_model_id: UUID, provider_id: UUID) -> Select[tuple[UUID]]:
+def provider_route_for_account(
+    *, provider_model_id: UUID, provider_id: UUID
+) -> Select[tuple[UUID]]:
     return select(ProviderRouteModel.id).where(
         ProviderRouteModel.id == provider_model_id,
         ProviderRouteModel.provider_id == provider_id,
     )
 
 
-def upsert_account_model_access(*, account_id: UUID, provider_model_id: UUID, provider_id: UUID, enabled: bool) -> Insert:
-    return insert(AccountModelAccess).values(
-        account_id=account_id, provider_model_id=provider_model_id,
-        provider_id=provider_id, enabled=enabled,
-    ).on_conflict_do_update(
-        index_elements=[AccountModelAccess.account_id, AccountModelAccess.provider_model_id],
-        set_={'enabled': enabled},
+def upsert_account_model_access(
+    *, account_id: UUID, provider_model_id: UUID, provider_id: UUID, enabled: bool
+) -> Insert:
+    return (
+        insert(AccountModelAccess)
+        .values(
+            account_id=account_id,
+            provider_model_id=provider_model_id,
+            provider_id=provider_id,
+            enabled=enabled,
+        )
+        .on_conflict_do_update(
+            index_elements=[AccountModelAccess.account_id, AccountModelAccess.provider_model_id],
+            set_={"enabled": enabled},
+        )
     )
 
 
@@ -390,7 +464,7 @@ AUDIT_ATTEMPT_CREDENTIAL = text("""
     INSERT INTO security.audit_log
         (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
     VALUES (:id, 'service', :actor, :action, 'generation_attempt', :attempt, :metadata)
-""").bindparams(bindparam('metadata', type_=JSONB))
+""").bindparams(bindparam("metadata", type_=JSONB))
 
 
 # Generation admission: discovered manifests alone never authorize a route.
@@ -468,17 +542,17 @@ INSERT_GENERATION = text("""
         updated_at, next_action_at, deadline_at)
     VALUES (:id, :user_id, :model_id, :operation, :requested_provider_id, :payload, :request_hash,
         :key, 'queued', :price_rule_id, :credits, :price_snapshot, :at, :at, :at, :deadline_at)
-""").bindparams(bindparam('payload', type_=JSONB), bindparam('price_snapshot', type_=JSONB))
+""").bindparams(bindparam("payload", type_=JSONB), bindparam("price_snapshot", type_=JSONB))
 
 INSERT_GENERATION_CREATED_EVENT = text("""
     INSERT INTO generation.generation_events (id, generation_id, event_type, state_version, payload)
     VALUES (:id, :generation_id, 'generation.created', 0, :payload)
-""").bindparams(bindparam('payload', type_=JSONB))
+""").bindparams(bindparam("payload", type_=JSONB))
 
 INSERT_GENERATION_CREATED_OUTBOX = text("""
     INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
     VALUES (:id, 'generation.created', :generation_id, 'generation.events.v1', 'generation.created', :payload)
-""").bindparams(bindparam('payload', type_=JSONB))
+""").bindparams(bindparam("payload", type_=JSONB))
 
 
 # Catalog administration: fixed table targets, never interpolated identifiers.
@@ -500,15 +574,19 @@ SET_CATALOG_MODEL_ENABLED = text("""
 SET_CATALOG_ROUTE_ENABLED = text("""
     UPDATE catalog.provider_models SET enabled = :enabled WHERE id = :id RETURNING id, enabled
 """)
-CATALOG_CREATE_STATEMENTS = MappingProxyType({
-    CatalogResource.PROVIDER: INSERT_CATALOG_PROVIDER,
-    CatalogResource.MODEL: INSERT_CATALOG_MODEL,
-})
-CATALOG_ENABLED_STATEMENTS = MappingProxyType({
-    CatalogResource.PROVIDER: SET_CATALOG_PROVIDER_ENABLED,
-    CatalogResource.MODEL: SET_CATALOG_MODEL_ENABLED,
-    CatalogResource.ROUTE: SET_CATALOG_ROUTE_ENABLED,
-})
+CATALOG_CREATE_STATEMENTS = MappingProxyType(
+    {
+        CatalogResource.PROVIDER: INSERT_CATALOG_PROVIDER,
+        CatalogResource.MODEL: INSERT_CATALOG_MODEL,
+    }
+)
+CATALOG_ENABLED_STATEMENTS = MappingProxyType(
+    {
+        CatalogResource.PROVIDER: SET_CATALOG_PROVIDER_ENABLED,
+        CatalogResource.MODEL: SET_CATALOG_MODEL_ENABLED,
+        CatalogResource.ROUTE: SET_CATALOG_ROUTE_ENABLED,
+    }
+)
 LOCK_CATALOG_MODEL = text("""
     SELECT id FROM catalog.models WHERE id = :id FOR UPDATE
 """)
@@ -526,9 +604,12 @@ INSERT_CATALOG_ROUTE = text("""
     VALUES (:id, :provider_id, :model_id, :external_model_id, :operation, :input_schema,
             :output_schema, :capabilities, :version, false)
     RETURNING id, enabled
-""").bindparams(bindparam('input_schema', type_=JSONB), bindparam('output_schema', type_=JSONB),
-                 bindparam('capabilities', type_=JSONB))
-CATALOG_PRICE_CLOCK = text('SELECT clock_timestamp()')
+""").bindparams(
+    bindparam("input_schema", type_=JSONB),
+    bindparam("output_schema", type_=JSONB),
+    bindparam("capabilities", type_=JSONB),
+)
+CATALOG_PRICE_CLOCK = text("SELECT clock_timestamp()")
 CATALOG_PRICE_WINDOWS = text("""
     SELECT id, version, pricing, valid_from, valid_until FROM billing.price_rules
     WHERE model_id = :model_id AND operation = :operation
@@ -546,21 +627,21 @@ CLOSE_CATALOG_PRICE = text("""
 INSERT_CATALOG_PRICE = text("""
     INSERT INTO billing.price_rules (id, model_id, operation, version, pricing, valid_from)
     VALUES (:id, :model_id, :operation, :version, :pricing, :at)
-""").bindparams(bindparam('pricing', type_=JSONB))
+""").bindparams(bindparam("pricing", type_=JSONB))
 AUDIT_CATALOG = text("""
     INSERT INTO security.audit_log (id, actor_type, actor_id, action, resource_type, resource_id)
     VALUES (:id, 'user', :actor, :action, :resource_type, :resource_id)
 """)
 
 # Dispatcher: only immutable quoted route IDs, no repricing, no plaintext credentials.
-DISPATCH_DUE = text('''
+DISPATCH_DUE = text("""
     SELECT id FROM generation.generations
     WHERE status = 'queued' AND next_action_at <= clock_timestamp()
       AND deadline_at > clock_timestamp()
     ORDER BY priority, next_action_at, created_at, id LIMIT :limit
-''')
+""")
 
-_DISPATCH_ROUTE_SELECT = '''
+_DISPATCH_ROUTE_SELECT = """
     SELECT r.id, p.id AS provider_id, p.slug AS provider, d.manifest_digest,
            r.external_model_id, r.manifest_version, c.estimated_cost, c.cost_unit,
            lim.max_active_tasks
@@ -576,15 +657,21 @@ _DISPATCH_ROUTE_SELECT = '''
       AND (g.requested_provider_id IS NULL OR g.requested_provider_id = p.id)
       AND g.price_snapshot->'routes' @> jsonb_build_array(jsonb_build_object(
           'id', r.id::text, 'manifest_digest', d.manifest_digest))
-'''
-DISPATCH_ROUTES = text(_DISPATCH_ROUTE_SELECT + '''
+"""
+DISPATCH_ROUTES = text(
+    _DISPATCH_ROUTE_SELECT
+    + """
     ORDER BY p.priority, p.slug, r.id LIMIT :limit
-''')
-DISPATCH_LOCK_ROUTE = text(_DISPATCH_ROUTE_SELECT + '''
+"""
+)
+DISPATCH_LOCK_ROUTE = text(
+    _DISPATCH_ROUTE_SELECT
+    + """
     AND r.id = :route_id AND d.manifest_digest = :digest
     FOR SHARE OF r, m, c, lim
-''')
-DISPATCH_LOCK_GENERATION = text('''
+"""
+)
+DISPATCH_LOCK_GENERATION = text("""
     SELECT id, model_id, operation, request_payload, state_version
     FROM generation.generations g
     WHERE id = :generation_id AND status = 'queued'
@@ -593,17 +680,17 @@ DISPATCH_LOCK_GENERATION = text('''
       AND EXISTS (SELECT 1 FROM billing.wallet_holds h WHERE h.generation_id = g.id
           AND h.status = 'held' AND h.amount = g.quoted_price)
     FOR UPDATE OF g SKIP LOCKED
-''')
-DISPATCH_LOCK_PROVIDER = text('''
+""")
+DISPATCH_LOCK_PROVIDER = text("""
     SELECT id FROM providers.providers WHERE id = :provider_id AND enabled
     FOR UPDATE SKIP LOCKED
-''')
-DISPATCH_PROVIDER_USAGE = text('''
+""")
+DISPATCH_PROVIDER_USAGE = text("""
     SELECT count(*) FROM generation.account_reservations res
     JOIN providers.provider_accounts a ON a.id = res.account_id
     WHERE a.provider_id = :provider_id AND res.status = 'held'
-''')
-DISPATCH_SELECT_ACCOUNT = text('''
+""")
+DISPATCH_SELECT_ACCOUNT = text("""
     SELECT a.id, c.id AS credential_id
     FROM providers.provider_accounts a
     JOIN providers.account_model_access ma ON ma.account_id = a.id AND ma.provider_id = a.provider_id
@@ -622,50 +709,50 @@ DISPATCH_SELECT_ACCOUNT = text('''
     ORDER BY a.active_tasks::numeric / a.max_concurrent_tasks, a.priority,
              a.last_assigned_at NULLS FIRST, a.id
     LIMIT 1 FOR UPDATE OF a, ma, c SKIP LOCKED
-''')
-DISPATCH_RESERVE_ACCOUNT = text('''
+""")
+DISPATCH_RESERVE_ACCOUNT = text("""
     UPDATE providers.provider_accounts SET active_tasks = active_tasks + 1,
         reserved_balance = reserved_balance + :cost, last_assigned_at = clock_timestamp(), updated_at = clock_timestamp()
     WHERE id = :account_id AND active_tasks < max_concurrent_tasks
       AND balance - reserved_balance >= :cost RETURNING id
-''')
-DISPATCH_INSERT_ATTEMPT = text('''
+""")
+DISPATCH_INSERT_ATTEMPT = text("""
     INSERT INTO generation.generation_attempts
         (id, generation_id, model_id, operation, attempt_no, provider_id, account_id,
          provider_model_id, credential_id, external_idempotency_key, status, estimated_cost, cost_unit)
     VALUES (:attempt_id, :generation_id, :model_id, :operation, 1, :provider_id, :account_id,
         :route_id, :credential_id, :external_key, 'reserved', :cost, :cost_unit)
-''')
-DISPATCH_INSERT_RESERVATION = text('''
+""")
+DISPATCH_INSERT_RESERVATION = text("""
     INSERT INTO generation.account_reservations (id, attempt_id, account_id, estimated_cost, cost_unit, status)
     VALUES (:reservation_id, :attempt_id, :account_id, :cost, :cost_unit, 'held')
-''')
-DISPATCH_UPDATE_GENERATION = text('''
+""")
+DISPATCH_UPDATE_GENERATION = text("""
     UPDATE generation.generations SET status = 'dispatched', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'queued' AND state_version = :state_version
         AND deadline_at > clock_timestamp()
     RETURNING state_version
-''')
-DISPATCH_DEFER = text('''
+""")
+DISPATCH_DEFER = text("""
     UPDATE generation.generations SET next_action_at = clock_timestamp() + make_interval(secs => :delay),
         updated_at = clock_timestamp()
     WHERE id IN (SELECT id FROM generation.generations WHERE id = :generation_id
         AND status = 'queued' AND next_action_at <= clock_timestamp()
         AND deadline_at > clock_timestamp() FOR UPDATE SKIP LOCKED)
-''')
-DISPATCH_EVENT = text('''
+""")
+DISPATCH_EVENT = text("""
     INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
     VALUES (:id, :generation_id, :attempt_id, 'generation.dispatched', :state_version, :payload)
-''').bindparams(bindparam('payload', type_=JSONB))
-DISPATCH_OUTBOX = text('''
+""").bindparams(bindparam("payload", type_=JSONB))
+DISPATCH_OUTBOX = text("""
     INSERT INTO integration.outbox (id, event_type, aggregate_id, exchange_name, routing_key, payload)
     VALUES (:id, :event_type, :generation_id, :exchange, :routing_key, :payload)
-''').bindparams(bindparam('payload', type_=JSONB))
+""").bindparams(bindparam("payload", type_=JSONB))
 
 
 # Outbox: claim exactly one row per short transaction. The DB clock is authoritative.
-OUTBOX_CLAIM = text('''
+OUTBOX_CLAIM = text("""
     WITH candidate AS (
         SELECT id FROM integration.outbox
         WHERE published_at IS NULL AND available_at <= clock_timestamp()
@@ -680,37 +767,37 @@ OUTBOX_CLAIM = text('''
     FROM candidate WHERE o.id = candidate.id
     RETURNING o.id, o.aggregate_id, o.event_type, o.exchange_name, o.routing_key,
               o.payload, o.lease_token, o.publish_attempts
-''')
-OUTBOX_CONFIRM = text('''
+""")
+OUTBOX_CONFIRM = text("""
     UPDATE integration.outbox
     SET published_at = clock_timestamp(), lease_token = NULL, lease_until = NULL
     WHERE id = :id AND lease_token = :token AND published_at IS NULL
       AND lease_until > clock_timestamp()
     RETURNING id
-''')
-OUTBOX_DEFER = text('''
+""")
+OUTBOX_DEFER = text("""
     UPDATE integration.outbox
     SET available_at = clock_timestamp() + make_interval(secs => :delay),
         lease_token = NULL, lease_until = NULL
     WHERE id = :id AND lease_token = :token AND published_at IS NULL
       AND lease_until > clock_timestamp()
     RETURNING id
-''')
+""")
 
 
 # First durable command handoff. The outbox is authoritative even if its ACK
 # has not yet been recorded. All commands must match the original JSON exactly.
-CLAIM_COMMAND = text('''
+CLAIM_COMMAND = text("""
     SELECT 1 FROM integration.outbox
     WHERE id = :message_id AND aggregate_id = :generation_id
       AND event_type = 'attempt.submit' AND exchange_name = 'generation.commands.v1'
       AND routing_key = :routing_key AND payload = :payload
-''').bindparams(bindparam('payload', type_=JSONB))
-CLAIM_LOCK_GENERATION = text('''
+""").bindparams(bindparam("payload", type_=JSONB))
+CLAIM_LOCK_GENERATION = text("""
     SELECT status, deadline_at > clock_timestamp() AS within_deadline
     FROM generation.generations WHERE id = :generation_id FOR UPDATE
-''')
-CLAIM_LOCK_ATTEMPT = text('''
+""")
+CLAIM_LOCK_ATTEMPT = text("""
     SELECT a.status, a.fence, a.worker_service_id, a.external_task_id,
            r.manifest_version, d.manifest_digest
     FROM generation.generation_attempts a
@@ -722,11 +809,11 @@ CLAIM_LOCK_ATTEMPT = text('''
       AND a.provider_id = :provider_id AND p.slug = :provider
       AND a.account_id = :account_id
     FOR UPDATE OF a
-''')
-CLAIM_INBOX_EXISTS = text('''
+""")
+CLAIM_INBOX_EXISTS = text("""
     SELECT 1 FROM integration.inbox WHERE consumer_name = :consumer AND message_id = :message_id
-''')
-CLAIM_AUTHORIZE = text('''
+""")
+CLAIM_AUTHORIZE = text("""
     SELECT 1 FROM generation.generation_attempts a
     JOIN providers.providers p ON p.id = a.provider_id
     JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = p.id
@@ -744,28 +831,28 @@ CLAIM_AUTHORIZE = text('''
       AND c.encryption_alg = 'AES-256-GCM' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
       AND pm.enabled AND cm.enabled AND ma.enabled AND res.status = 'held' AND h.status = 'held'
     FOR SHARE OF p, s, pa, c, pm, cm, ma, res, h
-''')
-CLAIM_BIND_ATTEMPT = text('''
+""")
+CLAIM_BIND_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET worker_service_id = :service_id,
         worker_auth_version = :auth_version, worker_instance_id = :instance_id,
         lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
     WHERE id = :attempt_id AND status = 'reserved' AND fence = :fence
       AND worker_service_id IS NULL AND external_task_id IS NULL
     RETURNING id
-''')
-CLAIM_INSERT_INBOX = text('''
+""")
+CLAIM_INSERT_INBOX = text("""
     INSERT INTO integration.inbox (consumer_name, message_id) VALUES (:consumer, :message_id)
     ON CONFLICT (consumer_name, message_id) DO NOTHING RETURNING message_id
-''')
+""")
 
 
 # Intent and recovery always lock generation before attempt, like claim/dispatch.
-INTENT_LOCK_GENERATION = text('''
+INTENT_LOCK_GENERATION = text("""
     SELECT state_version FROM generation.generations
     WHERE id = :generation_id AND status = 'dispatched' AND deadline_at > clock_timestamp()
     FOR UPDATE
-''')
-INTENT_LOCK_ATTEMPT = text('''
+""")
+INTENT_LOCK_ATTEMPT = text("""
     SELECT a.external_idempotency_key FROM generation.generation_attempts a
     JOIN catalog.provider_models r ON r.id = a.provider_model_id
     JOIN catalog.provider_manifests d ON d.provider_id = a.provider_id AND d.manifest_version = r.manifest_version
@@ -778,62 +865,62 @@ INTENT_LOCK_ATTEMPT = text('''
       AND a.external_task_id IS NULL AND a.submitted_at IS NULL
       AND r.manifest_version = :manifest_version AND d.manifest_digest = :manifest_digest
     FOR UPDATE OF a
-''')
-INTENT_UPDATE_ATTEMPT = text('''
+""")
+INTENT_UPDATE_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = 'submitting',
         lease_expires_at = clock_timestamp() + make_interval(secs => :lease_seconds)
     WHERE id = :attempt_id AND status = 'reserved' AND fence = :fence
       AND lease_expires_at > clock_timestamp() AND submitted_at IS NULL
     RETURNING id
-''')
-INTENT_UPDATE_GENERATION = text('''
+""")
+INTENT_UPDATE_GENERATION = text("""
     UPDATE generation.generations SET status = 'submitting', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'dispatched' AND deadline_at > clock_timestamp()
       AND state_version = :state_version RETURNING state_version
-''')
-INTENT_EVENT = text('''
+""")
+INTENT_EVENT = text("""
     INSERT INTO generation.generation_events (id, generation_id, attempt_id, event_type, state_version, payload)
     VALUES (:id, :generation_id, :attempt_id, :event_type, :state_version, :payload)
-''').bindparams(bindparam('payload', type_=JSONB))
+""").bindparams(bindparam("payload", type_=JSONB))
 
 # An expired submit may have reached the upstream. Never release either reserve
 # or resubmit it based on the lease alone. Keep both records in a live state.
-INTENT_EXPIRED_GENERATIONS = text('''
+INTENT_EXPIRED_GENERATIONS = text("""
     SELECT g.id, g.state_version FROM generation.generations g
     WHERE g.status = 'submitting' AND EXISTS (
         SELECT 1 FROM generation.generation_attempts a WHERE a.generation_id = g.id
           AND a.status = 'submitting' AND a.external_task_id IS NULL
           AND a.lease_expires_at <= clock_timestamp())
     ORDER BY g.updated_at, g.id LIMIT :limit FOR UPDATE OF g SKIP LOCKED
-''')
-INTENT_EXPIRED_ATTEMPT = text('''
+""")
+INTENT_EXPIRED_ATTEMPT = text("""
     SELECT id FROM generation.generation_attempts WHERE generation_id = :generation_id
       AND status = 'submitting' AND external_task_id IS NULL
       AND lease_expires_at <= clock_timestamp() FOR UPDATE SKIP LOCKED
-''')
-INTENT_QUARANTINE_ATTEMPT = text('''
+""")
+INTENT_QUARANTINE_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = 'unknown', error_code = 'SUBMIT_OUTCOME_UNKNOWN'
     WHERE id = :attempt_id AND status = 'submitting' AND external_task_id IS NULL
       AND lease_expires_at <= clock_timestamp() RETURNING id
-''')
-INTENT_QUARANTINE_GENERATION = text('''
+""")
+INTENT_QUARANTINE_GENERATION = text("""
     UPDATE generation.generations SET status = 'needs_reconciliation',
         error_code = 'SUBMIT_OUTCOME_UNKNOWN', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
     RETURNING state_version
-''')
+""")
 
 
 # A receipt records an upstream task, not success or a financial settlement.
 # Lock in the same order as intent/recovery. A repeated receipt is read-only.
-RECEIPT_LOCK_GENERATION = text('''
+RECEIPT_LOCK_GENERATION = text("""
     SELECT status, state_version FROM generation.generations
     WHERE id = :generation_id AND status IN ('submitting', 'processing')
     FOR UPDATE
-''')
-RECEIPT_LOCK_ATTEMPT = text('''
+""")
+RECEIPT_LOCK_ATTEMPT = text("""
     SELECT a.status, a.external_task_id FROM generation.generation_attempts a
     JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
@@ -848,8 +935,8 @@ RECEIPT_LOCK_ATTEMPT = text('''
       AND r.manifest_version = :manifest_version AND d.manifest_digest = :manifest_digest
       AND a.status IN ('submitting', 'processing')
     FOR UPDATE OF a FOR SHARE OF s
-''')
-RECEIPT_UPDATE_ATTEMPT = text('''
+""")
+RECEIPT_UPDATE_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = 'processing',
         external_task_id = :external_task_id, submitted_at = clock_timestamp(),
         next_poll_at = clock_timestamp() + make_interval(secs => :poll_seconds)
@@ -857,18 +944,18 @@ RECEIPT_UPDATE_ATTEMPT = text('''
       AND external_task_id IS NULL AND submitted_at IS NULL
       AND lease_expires_at > clock_timestamp()
     RETURNING id
-''')
-RECEIPT_UPDATE_GENERATION = text('''
+""")
+RECEIPT_UPDATE_GENERATION = text("""
     UPDATE generation.generations SET status = 'processing', state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'submitting' AND state_version = :state_version
     RETURNING state_version
-''')
+""")
 
 
 # Polling is an upstream read, not submission. Reclaim only known task IDs.
 # Generation-before-attempt locking is shared with the submit path.
-POLL_LOCK_GENERATION = text('''
+POLL_LOCK_GENERATION = text("""
     SELECT g.id FROM generation.generations g
     JOIN generation.generation_attempts a ON a.generation_id = g.id
     JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
@@ -890,8 +977,8 @@ POLL_LOCK_GENERATION = text('''
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     ORDER BY a.next_poll_at, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
-''')
-POLL_LOCK_ATTEMPT = text('''
+""")
+POLL_LOCK_ATTEMPT = text("""
     SELECT a.id FROM generation.generation_attempts a
     JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
@@ -914,8 +1001,8 @@ POLL_LOCK_ATTEMPT = text('''
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
-''')
-POLL_BIND_ATTEMPT = text('''
+""")
+POLL_BIND_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET worker_service_id = :service_id,
         worker_auth_version = :auth_version, worker_instance_id = :instance_id,
         fence = fence + 1, poll_claimed_at = clock_timestamp(),
@@ -924,12 +1011,12 @@ POLL_BIND_ATTEMPT = text('''
       AND next_poll_at <= clock_timestamp() AND fence < 9223372036854775807
       AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
     RETURNING id AS attempt_id, generation_id, account_id, fence, external_task_id
-''')
-POLL_REPORT_LOCK_GENERATION = text('''
+""")
+POLL_REPORT_LOCK_GENERATION = text("""
     SELECT status, state_version FROM generation.generations
     WHERE id = :generation_id FOR UPDATE
-''')
-POLL_REPORT_LOCK_ATTEMPT = text('''
+""")
+POLL_REPORT_LOCK_ATTEMPT = text("""
     SELECT a.status FROM generation.generation_attempts a
     JOIN security.service_identities s ON s.id = a.worker_service_id AND s.provider_id = a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
@@ -944,12 +1031,12 @@ POLL_REPORT_LOCK_ATTEMPT = text('''
       AND a.external_task_id IS NOT NULL
       AND pm.manifest_version = :manifest_version AND m.manifest_digest = :manifest_digest
     FOR UPDATE OF a FOR SHARE OF s
-''')
-POLL_FIND_OBSERVATION = text('''
+""")
+POLL_FIND_OBSERVATION = text("""
     SELECT state, result_count FROM generation.poll_observations
     WHERE attempt_id = :attempt_id AND fence = :fence
-''')
-POLL_FINISH_ATTEMPT = text('''
+""")
+POLL_FINISH_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = :attempt_status,
         error_code = :error_code, poll_claimed_at = NULL,
         lease_expires_at = clock_timestamp(),
@@ -958,22 +1045,22 @@ POLL_FINISH_ATTEMPT = text('''
     WHERE id = :attempt_id AND status = 'processing' AND fence = :fence
       AND poll_claimed_at IS NOT NULL AND lease_expires_at > clock_timestamp()
     RETURNING id
-''')
-POLL_INSERT_OBSERVATION = text('''
+""")
+POLL_INSERT_OBSERVATION = text("""
     INSERT INTO generation.poll_observations (attempt_id, fence, state, result_count)
     VALUES (:attempt_id, :fence, :state, :result_count)
-''')
-POLL_FINISH_GENERATION = text('''
+""")
+POLL_FINISH_GENERATION = text("""
     UPDATE generation.generations SET status = :generation_status, error_code = :error_code,
         state_version = state_version + 1, updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'processing' AND state_version = :state_version
     RETURNING state_version
-''')
+""")
 
 
 # A reserved attempt has never received submit permission. Reissue its command
 # with a new fence/message ID, retaining the original account and wallet holds.
-RESERVED_RECOVERY_GENERATIONS = text('''
+RESERVED_RECOVERY_GENERATIONS = text("""
     SELECT g.id, g.state_version FROM generation.generations g
     JOIN generation.generation_attempts a ON a.generation_id = g.id
     WHERE g.status = 'dispatched' AND g.deadline_at > clock_timestamp()
@@ -981,8 +1068,8 @@ RESERVED_RECOVERY_GENERATIONS = text('''
       AND a.lease_expires_at <= clock_timestamp() AND a.external_task_id IS NULL
       AND a.submitted_at IS NULL AND a.fence < 9223372036854775807
     ORDER BY a.lease_expires_at, g.id LIMIT :limit FOR UPDATE OF g SKIP LOCKED
-''')
-RESERVED_RECOVERY_ATTEMPT = text('''
+""")
+RESERVED_RECOVERY_ATTEMPT = text("""
     SELECT a.id, a.account_id, a.fence, p.slug AS provider, a.operation,
            pm.external_model_id, g.request_payload
     FROM generation.generation_attempts a
@@ -997,8 +1084,8 @@ RESERVED_RECOVERY_ATTEMPT = text('''
       AND a.external_task_id IS NULL AND a.submitted_at IS NULL
       AND a.fence < 9223372036854775807 AND r.status = 'held' AND h.status = 'held'
     FOR UPDATE OF a FOR SHARE OF r, h
-''')
-RESERVED_RECOVERY_RESET = text('''
+""")
+RESERVED_RECOVERY_RESET = text("""
     UPDATE generation.generation_attempts SET fence = fence + 1,
         worker_service_id = NULL, worker_auth_version = NULL,
         worker_instance_id = NULL, lease_expires_at = NULL
@@ -1007,17 +1094,17 @@ RESERVED_RECOVERY_RESET = text('''
       AND external_task_id IS NULL AND submitted_at IS NULL AND fence = :fence
       AND fence < 9223372036854775807
     RETURNING fence
-''')
-RESERVED_RECOVERY_VERSION = text('''
+""")
+RESERVED_RECOVERY_VERSION = text("""
     UPDATE generation.generations SET state_version = state_version + 1,
         updated_at = clock_timestamp()
     WHERE id = :generation_id AND status = 'dispatched' AND state_version = :state_version
       AND deadline_at > clock_timestamp()
     RETURNING state_version
-''')
+""")
 
 
-MEDIA_LOCK_GENERATION = text('''
+MEDIA_LOCK_GENERATION = text("""
     SELECT g.id FROM generation.generations g
     JOIN generation.generation_attempts a ON a.generation_id = g.id
     JOIN catalog.provider_models pm ON pm.id = a.provider_model_id
@@ -1041,8 +1128,8 @@ MEDIA_LOCK_GENERATION = text('''
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     ORDER BY a.lease_expires_at NULLS FIRST, a.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED
-''')
-MEDIA_LOCK_ATTEMPT = text('''
+""")
+MEDIA_LOCK_ATTEMPT = text("""
     SELECT a.id FROM generation.generation_attempts a
     JOIN security.service_identities s ON s.id = :service_id AND s.provider_id = a.provider_id
     JOIN providers.providers p ON p.id = a.provider_id
@@ -1067,8 +1154,8 @@ MEDIA_LOCK_ATTEMPT = text('''
       AND a.fence < 9223372036854775807
       AND (a.lease_expires_at IS NULL OR a.lease_expires_at <= clock_timestamp())
     FOR UPDATE OF a FOR SHARE OF s, p, pa, c, pm, res, h
-''')
-MEDIA_BIND_ATTEMPT = text('''
+""")
+MEDIA_BIND_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET worker_service_id = :service_id,
         worker_auth_version = :auth_version, worker_instance_id = :instance_id,
         fence = fence + 1, media_claimed_at = clock_timestamp(), poll_claimed_at = NULL,
@@ -1082,14 +1169,14 @@ MEDIA_BIND_ATTEMPT = text('''
         (SELECT obs.result_count FROM generation.poll_observations obs
          WHERE obs.attempt_id = generation_attempts.id AND obs.state = 'succeeded'
          ORDER BY obs.fence DESC LIMIT 1) AS result_count
-''')
+""")
 
 
-MEDIA_STAGE_LOCK_GENERATION = text('''
+MEDIA_STAGE_LOCK_GENERATION = text("""
     SELECT id FROM generation.generations WHERE id = :generation_id
         AND status = 'uploading' FOR UPDATE
-''')
-MEDIA_STAGE_BINDING = text('''
+""")
+MEDIA_STAGE_BINDING = text("""
     SELECT g.user_id, g.operation, (SELECT obs.result_count FROM generation.poll_observations obs
         WHERE obs.attempt_id = a.id AND obs.state = 'succeeded' ORDER BY obs.fence DESC LIMIT 1) AS result_count
     FROM generation.generation_attempts a
@@ -1114,21 +1201,21 @@ MEDIA_STAGE_BINDING = text('''
       AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
       AND r.status = 'held' AND h.status = 'held'
     FOR UPDATE OF a FOR SHARE OF s, p, pm, pa, c, r, h
-''')
-MEDIA_STAGE_RECEIPTS = text('''
+""")
+MEDIA_STAGE_RECEIPTS = text("""
     SELECT output_index, object_key, content_type, byte_size, sha256 FROM generation.media_receipts
     WHERE attempt_id = :attempt_id AND fence = :fence ORDER BY output_index
-''')
-MEDIA_STAGE_INSERT = text('''
+""")
+MEDIA_STAGE_INSERT = text("""
     INSERT INTO generation.media_receipts (attempt_id, generation_id, user_id, fence,
         output_index, object_key, content_type, byte_size, sha256)
     VALUES (:attempt_id, :generation_id, :user_id, :fence,
         :output_index, :object_key, :content_type, :byte_size, :sha256)
-''')
+""")
 
 
 # A complete immutable receipt batch is durable evidence; no live worker is required.
-SETTLEMENT_DUE = text('''
+SETTLEMENT_DUE = text("""
     SELECT g.id AS generation_id, g.user_id, g.status FROM generation.generations g
     JOIN generation.generation_attempts a ON a.generation_id = g.id
     WHERE (g.status = 'uploading' AND a.status = 'uploading'
@@ -1140,12 +1227,12 @@ SETTLEMENT_DUE = text('''
               WHERE obs.attempt_id = a.id AND obs.fence = a.fence
                 AND obs.state IN ('failed', 'cancelled') AND obs.result_count = 0))
     ORDER BY g.updated_at, g.id LIMIT :limit
-''')
-SETTLEMENT_LOCK_GENERATION = text('''
+""")
+SETTLEMENT_LOCK_GENERATION = text("""
     SELECT status, operation, error_code FROM generation.generations
     WHERE id = :generation_id AND user_id = :user_id FOR UPDATE
-''')
-SETTLEMENT_LOCK_ATTEMPT = text('''
+""")
+SETTLEMENT_LOCK_ATTEMPT = text("""
     SELECT a.id AS attempt_id, a.fence, a.account_id, a.estimated_cost, a.cost_unit,
         (SELECT obs.result_count FROM generation.poll_observations obs
          WHERE obs.attempt_id = a.id AND obs.state = 'succeeded'
@@ -1154,49 +1241,49 @@ SETTLEMENT_LOCK_ATTEMPT = text('''
     WHERE a.generation_id = :generation_id AND a.status = 'uploading'
       AND a.external_task_id IS NOT NULL AND a.media_claimed_at IS NOT NULL
     FOR UPDATE OF a
-''')
-SETTLEMENT_RECEIPTS = text('''
+""")
+SETTLEMENT_RECEIPTS = text("""
     SELECT output_index, object_key, content_type, byte_size, sha256
     FROM generation.media_receipts WHERE generation_id = :generation_id
       AND user_id = :user_id AND attempt_id = :attempt_id AND fence = :fence
     ORDER BY output_index
-''')
-SETTLEMENT_LOCK_ACCOUNT = text('''
+""")
+SETTLEMENT_LOCK_ACCOUNT = text("""
     SELECT id FROM providers.provider_accounts WHERE id = :account_id FOR UPDATE
-''')
-SETTLEMENT_RELEASE_RESERVATION = text('''
+""")
+SETTLEMENT_RELEASE_RESERVATION = text("""
     UPDATE generation.account_reservations SET status = 'released', released_at = clock_timestamp()
     WHERE attempt_id = :attempt_id AND account_id = :account_id AND status = 'held'
       AND estimated_cost = :estimated_cost AND cost_unit = :cost_unit RETURNING id
-''')
-SETTLEMENT_RELEASE_ACCOUNT = text('''
+""")
+SETTLEMENT_RELEASE_ACCOUNT = text("""
     UPDATE providers.provider_accounts SET active_tasks = active_tasks - 1,
         reserved_balance = reserved_balance - :estimated_cost,
         balance_checked_at = NULL, updated_at = clock_timestamp()
     WHERE id = :account_id AND active_tasks > 0 AND balance_unit = :cost_unit
       AND reserved_balance <> 'NaN'::numeric AND reserved_balance >= :estimated_cost
     RETURNING id
-''')
-SETTLEMENT_INSERT_ASSET = text('''
+""")
+SETTLEMENT_INSERT_ASSET = text("""
     INSERT INTO generation.assets (id, user_id, generation_id, attempt_id, output_index,
         kind, object_key, content_type, byte_size, sha256, storage_state)
     VALUES (:id, :user_id, :generation_id, :attempt_id, :output_index,
         :kind, :object_key, :content_type, :byte_size, :sha256, 'ready')
-''')
-SETTLEMENT_FINISH_ATTEMPT = text('''
+""")
+SETTLEMENT_FINISH_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = 'succeeded', finished_at = clock_timestamp(),
         lease_expires_at = NULL, next_poll_at = NULL
     WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
       AND status = 'uploading' RETURNING id
-''')
-SETTLEMENT_FINISH_GENERATION = text('''
+""")
+SETTLEMENT_FINISH_GENERATION = text("""
     UPDATE generation.generations SET status = 'completed', finished_at = clock_timestamp(),
         updated_at = clock_timestamp(), state_version = state_version + 1
     WHERE id = :generation_id AND user_id = :user_id AND status = 'uploading'
     RETURNING state_version
-''')
+""")
 
-SETTLEMENT_LOCK_FAILED_ATTEMPT = text('''
+SETTLEMENT_LOCK_FAILED_ATTEMPT = text("""
     SELECT a.id AS attempt_id, a.fence, a.account_id, a.estimated_cost, a.cost_unit,
         a.error_code, obs.state AS observed_state, obs.result_count,
         EXISTS (SELECT 1 FROM generation.poll_observations previous
@@ -1210,24 +1297,24 @@ SETTLEMENT_LOCK_FAILED_ATTEMPT = text('''
       AND a.external_task_id IS NOT NULL AND a.submitted_at IS NOT NULL
       AND obs.state IN ('failed', 'cancelled') AND obs.result_count = 0
     FOR UPDATE OF a
-''')
-SETTLEMENT_FAIL_ATTEMPT = text('''
+""")
+SETTLEMENT_FAIL_ATTEMPT = text("""
     UPDATE generation.generation_attempts SET status = :terminal_status,
         finished_at = clock_timestamp(), lease_expires_at = NULL, next_poll_at = NULL,
         poll_claimed_at = NULL
     WHERE id = :attempt_id AND generation_id = :generation_id AND fence = :fence
       AND status = 'unknown' AND error_code = :error_code RETURNING id
-''')
-SETTLEMENT_FAIL_GENERATION = text('''
+""")
+SETTLEMENT_FAIL_GENERATION = text("""
     UPDATE generation.generations SET status = :terminal_status, finished_at = clock_timestamp(),
         updated_at = clock_timestamp(), state_version = state_version + 1
     WHERE id = :generation_id AND user_id = :user_id AND status = 'needs_reconciliation'
       AND error_code = :error_code RETURNING state_version
-''')
+""")
 
 # Read side: a completed generation and a succeeded attempt must agree on ownership.
 # A single statement distinguishes an owned empty generation from a foreign one.
-ASSETS_BY_GENERATION = text('''
+ASSETS_BY_GENERATION = text("""
     SELECT g.id AS generation_id, g.user_id, outputs.*
     FROM generation.generations g
     LEFT JOIN LATERAL (
@@ -1245,8 +1332,8 @@ ASSETS_BY_GENERATION = text('''
     ) outputs ON true
     WHERE g.id = :generation_id AND g.user_id = :user_id
     ORDER BY outputs.output_index, outputs.id
-''')
-ASSET_BY_ID = text('''
+""")
+ASSET_BY_ID = text("""
     SELECT a.id, a.user_id, a.generation_id, a.attempt_id, a.output_index,
         a.kind, a.object_key, a.content_type, a.byte_size, a.sha256, a.created_at
     FROM generation.assets a
@@ -1257,7 +1344,7 @@ ASSET_BY_ID = text('''
         AND g.status = 'completed' AND t.status = 'succeeded'
         AND a.storage_state = 'ready' AND a.deleted_at IS NULL
         AND a.kind IN ('image', 'video') AND a.output_index IS NOT NULL
-''')
+""")
 
 
 # Mock-only account health probe. Do not refresh balances while jobs are held.

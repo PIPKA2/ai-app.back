@@ -10,8 +10,8 @@ from fastapi import (
 from .dependencies import (
     APIKeyServiceDep,
     CurrentUserDep,
-    ProfileDep,
     IdentityServiceDep,
+    ProfileDep,
 )
 from .dto import (
     APIKeyRequest,
@@ -22,7 +22,6 @@ from .dto import (
     TokenResponse,
     UserResponse,
 )
-
 
 router = APIRouter(prefix="/v1", tags=["Identity"])
 
@@ -37,24 +36,30 @@ def _no_store(response: Response) -> None:
 
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED)
-async def register(body: RegisterRequest, request: Request, service: IdentityServiceDep) -> UserResponse:
-    user = await service.register(email=str(body.email), password=body.password.get_secret_value(),
-                                  ip=_ip(request))
+async def register(
+    body: RegisterRequest, request: Request, service: IdentityServiceDep
+) -> UserResponse:
+    user = await service.register(
+        email=str(body.email), password=body.password.get_secret_value(), ip=_ip(request)
+    )
     return UserResponse.from_domain(user)
 
 
 @router.post("/auth/login")
-async def login(body: LoginRequest, request: Request, response: Response,
-                service: IdentityServiceDep) -> TokenResponse:
-    pair = await service.login(email=str(body.email), password=body.password.get_secret_value(),
-                               ip=_ip(request))
+async def login(
+    body: LoginRequest, request: Request, response: Response, service: IdentityServiceDep
+) -> TokenResponse:
+    pair = await service.login(
+        email=str(body.email), password=body.password.get_secret_value(), ip=_ip(request)
+    )
     _no_store(response)
     return TokenResponse.from_pair(pair)
 
 
 @router.post("/auth/refresh")
-async def refresh(body: RefreshRequest, request: Request, response: Response,
-                  service: IdentityServiceDep) -> TokenResponse:
+async def refresh(
+    body: RefreshRequest, request: Request, response: Response, service: IdentityServiceDep
+) -> TokenResponse:
     pair = await service.refresh(token=body.refresh_token.get_secret_value(), ip=_ip(request))
     _no_store(response)
     return TokenResponse.from_pair(pair)
@@ -74,10 +79,14 @@ async def me(user: ProfileDep, response: Response) -> UserResponse:
 
 @router.post("/me/api-keys", status_code=status.HTTP_201_CREATED)
 async def create_api_key(
-    body: APIKeyRequest, response: Response, user: CurrentUserDep, service: APIKeyServiceDep,
+    body: APIKeyRequest,
+    response: Response,
+    user: CurrentUserDep,
+    service: APIKeyServiceDep,
 ) -> APIKeyResponse:
-    issued = await service.issue(actor=user, scopes=frozenset(body.scopes),
-                                 expires_in_days=body.expires_in_days)
+    issued = await service.issue(
+        actor=user, scopes=frozenset(body.scopes), expires_in_days=body.expires_in_days
+    )
     _no_store(response)
     return APIKeyResponse.from_issued(issued)
 

@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from ai_types.interfaces import BModel
 from pydantic import (
     EmailStr,
     Field,
@@ -8,13 +9,11 @@ from pydantic import (
     field_validator,
 )
 
-from ai_types.interfaces import BModel
-
 from ...config.constants import API_KEY_DEFAULT_DAYS, API_KEY_MAX_DAYS, TOKEN_LENGTH
-from ...types.dataclasses.user import UserAccount
-from ...types.enums.identity import UserScope
 from ...types.dataclasses.api_keys import IssuedAPIKey
+from ...types.dataclasses.user import UserAccount
 from ...types.dataclasses.user_sessions import TokenPair
+from ...types.enums.identity import UserScope
 
 
 class AuthDTO(BModel):
@@ -44,8 +43,13 @@ class UserResponse(AuthDTO):
 
     @classmethod
     def from_domain(cls, user: UserAccount) -> "UserResponse":
-        return cls(id=user.id, email=user.email, status=user.status,
-                   role=user.role, display_name=user.display_name)
+        return cls(
+            id=user.id,
+            email=user.email,
+            status=user.status,
+            role=user.role,
+            display_name=user.display_name,
+        )
 
 
 class TokenResponse(AuthDTO):
@@ -57,13 +61,19 @@ class TokenResponse(AuthDTO):
 
     @classmethod
     def from_pair(cls, pair: TokenPair) -> "TokenResponse":
-        return cls(access_token=pair.access_token, refresh_token=pair.refresh_token,
-                   expires_in=pair.expires_in, refresh_expires_in=pair.refresh_expires_in)
+        return cls(
+            access_token=pair.access_token,
+            refresh_token=pair.refresh_token,
+            expires_in=pair.expires_in,
+            refresh_expires_in=pair.refresh_expires_in,
+        )
 
 
 class APIKeyRequest(AuthDTO):
     scopes: list[UserScope] = Field(min_length=1, max_length=len(UserScope))
-    expires_in_days: int = Field(default=API_KEY_DEFAULT_DAYS, ge=1, le=API_KEY_MAX_DAYS, strict=True)
+    expires_in_days: int = Field(
+        default=API_KEY_DEFAULT_DAYS, ge=1, le=API_KEY_MAX_DAYS, strict=True
+    )
 
     @field_validator("scopes")
     @classmethod
@@ -82,5 +92,10 @@ class APIKeyResponse(AuthDTO):
 
     @classmethod
     def from_issued(cls, issued: IssuedAPIKey) -> "APIKeyResponse":
-        return cls(id=issued.key.id, prefix=issued.key.prefix, scopes=sorted(issued.key.scopes),
-                   expires_at=issued.key.expires_at, secret=issued.secret)
+        return cls(
+            id=issued.key.id,
+            prefix=issued.key.prefix,
+            scopes=sorted(issued.key.scopes),
+            expires_at=issued.key.expires_at,
+            secret=issued.secret,
+        )

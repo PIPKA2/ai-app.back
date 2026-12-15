@@ -51,8 +51,13 @@ class ProviderRouteModel(Base):
     __table_args__ = (
         UniqueConstraint("id", "provider_id"),
         UniqueConstraint("id", "provider_id", "model_id", "operation"),
-        UniqueConstraint("provider_id", "external_model_id", "operation", "manifest_version",
-                         name="uq_provider_model_manifest_route"),
+        UniqueConstraint(
+            "provider_id",
+            "external_model_id",
+            "operation",
+            "manifest_version",
+            name="uq_provider_model_manifest_route",
+        ),
         {"schema": "catalog"},
     )
 
@@ -93,7 +98,9 @@ class ProviderAccountModel(Base):
     last_health_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rate_limits: Mapped[dict[str, object]] = mapped_column(JSONB, server_default=text("'{}'"))
-    account_metadata: Mapped[dict[str, object]] = mapped_column("metadata", JSONB, server_default=text("'{}'"))
+    account_metadata: Mapped[dict[str, object]] = mapped_column(
+        "metadata", JSONB, server_default=text("'{}'")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -101,8 +108,14 @@ class ProviderAccountModel(Base):
 class AccountModelAccess(Base):
     __tablename__ = "account_model_access"
     __table_args__ = (
-        ForeignKeyConstraint(["account_id", "provider_id"], ["providers.provider_accounts.id", "providers.provider_accounts.provider_id"]),
-        ForeignKeyConstraint(["provider_model_id", "provider_id"], ["catalog.provider_models.id", "catalog.provider_models.provider_id"]),
+        ForeignKeyConstraint(
+            ["account_id", "provider_id"],
+            ["providers.provider_accounts.id", "providers.provider_accounts.provider_id"],
+        ),
+        ForeignKeyConstraint(
+            ["provider_model_id", "provider_id"],
+            ["catalog.provider_models.id", "catalog.provider_models.provider_id"],
+        ),
         {"schema": "providers"},
     )
 

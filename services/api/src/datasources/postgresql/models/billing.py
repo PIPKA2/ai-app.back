@@ -40,8 +40,9 @@ class WalletModel(Base):
 class WalletHoldModel(Base):
     __tablename__ = "wallet_holds"
     __table_args__ = (
-        ForeignKeyConstraint(["wallet_id", "user_id"],
-                             ["billing.user_wallets.id", "billing.user_wallets.user_id"]),
+        ForeignKeyConstraint(
+            ["wallet_id", "user_id"], ["billing.user_wallets.id", "billing.user_wallets.user_id"]
+        ),
         {"schema": "billing"},
     )
 
@@ -60,8 +61,9 @@ class WalletHoldModel(Base):
 class WalletLedgerModel(Base):
     __tablename__ = "wallet_ledger"
     __table_args__ = (
-        ForeignKeyConstraint(["wallet_id", "user_id"],
-                             ["billing.user_wallets.id", "billing.user_wallets.user_id"]),
+        ForeignKeyConstraint(
+            ["wallet_id", "user_id"], ["billing.user_wallets.id", "billing.user_wallets.user_id"]
+        ),
         {"schema": "billing"},
     )
 

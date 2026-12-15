@@ -2,11 +2,11 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from ..types.protocols.readiness import Readiness
-from ..types.dataclasses.resources import Resources
 from ..errors.identity import AuthUnavailable
 from ..services.passwords import PasswordService
 from ..types.dataclasses.process import ProcessInfo
+from ..types.dataclasses.resources import Resources
+from ..types.protocols.readiness import Readiness
 
 
 def gateway_info() -> ProcessInfo:
@@ -41,4 +41,3 @@ def get_readiness(resources: ResourcesDep) -> Readiness:
 
 
 ReadinessDep = Annotated[Readiness, Depends(get_readiness)]
-

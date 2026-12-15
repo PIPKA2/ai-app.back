@@ -1,6 +1,16 @@
 from dataclasses import dataclass
+
 from ..protocols.generation import GenerationRepositoryProtocol
-from ..protocols.repositories import (APIKeyRepositoryProtocol, UserRepositoryProtocol, WalletRepositoryProtocol, SubscriptionRepositoryProtocol, ProviderAccountRepositoryProtocol, LedgerRepositoryProtocol, HoldRepositoryProtocol, GenerationChargeRepositoryProtocol)
+from ..protocols.repositories import (
+    APIKeyRepositoryProtocol,
+    GenerationChargeRepositoryProtocol,
+    HoldRepositoryProtocol,
+    LedgerRepositoryProtocol,
+    ProviderAccountRepositoryProtocol,
+    SubscriptionRepositoryProtocol,
+    UserRepositoryProtocol,
+    WalletRepositoryProtocol,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

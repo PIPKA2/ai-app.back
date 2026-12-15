@@ -9,8 +9,9 @@ from ..dataclasses.account_health import HealthCandidate, HealthObservation
 class AccountHealthRepository(Protocol):
     async def due(self, *, limit: int) -> tuple[HealthCandidate, ...]: ...
 
-    async def record(self, *, candidate: HealthCandidate,
-                     observation: HealthObservation) -> bool: ...
+    async def record(
+        self, *, candidate: HealthCandidate, observation: HealthObservation
+    ) -> bool: ...
 
 
 class AccountHealthProbe(Protocol):

@@ -14,9 +14,11 @@ from ...types.protocols.registry import RegistryRedis
 
 
 def get_generation_service(uow: UnitOfWorkDep, resources: ResourcesDep) -> GenerationService:
-    return GenerationService(uow=uow,
+    return GenerationService(
+        uow=uow,
         registry=RedisInstanceRegistry(redis_runtime=cast(RegistryRedis, resources.redis_runtime)),
-        registry_catalog=RegistryCatalogRepository(sessions=resources.sessions))
+        registry_catalog=RegistryCatalogRepository(sessions=resources.sessions),
+    )
 
 
 GenerationServiceDep = Annotated[GenerationService, Depends(get_generation_service)]

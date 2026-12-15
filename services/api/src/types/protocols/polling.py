@@ -7,7 +7,10 @@ from ..dataclasses.registry import ServiceIdentity
 
 
 class PollRepository(Protocol):
-    async def claim(self, *, identity: ServiceIdentity, lease: InstanceLease) -> PollClaim | None: ...
+    async def claim(
+        self, *, identity: ServiceIdentity, lease: InstanceLease
+    ) -> PollClaim | None: ...
 
-    async def record(self, *, identity: ServiceIdentity, lease: InstanceLease,
-                     request: PollReceiptRequest) -> bool: ...
+    async def record(
+        self, *, identity: ServiceIdentity, lease: InstanceLease, request: PollReceiptRequest
+    ) -> bool: ...

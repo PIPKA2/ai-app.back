@@ -33,6 +33,8 @@ class DevelopmentKeyOptions(BaseModel):
     def build(self) -> KeyEncryptionProvider:
         return LocalKeyRingProvider(
             active_key_id=self.active_key_id,
-            keys={key_id: bytes.fromhex(secret.get_secret_value())
-                  for key_id, secret in self.keys.items()},
+            keys={
+                key_id: bytes.fromhex(secret.get_secret_value())
+                for key_id, secret in self.keys.items()
+            },
         )

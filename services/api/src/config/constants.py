@@ -3,22 +3,39 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ai_types.enums.polling import PollState
 from ai_storage.keys import MediaFormat
+from ai_types.enums.polling import PollState
 
 from ..errors.assets import AssetUnavailable
-
-from ..types.dataclasses.polling import PollTransition
-from ..errors.attempt_claims import InvalidMediaUpload, MediaUploadTooLarge, MediaUploadBusy, AttemptClaimUnavailable, MediaClaimDenied, PollClaimDenied, PollReceiptDenied, SubmitIntentDenied, SubmitReceiptDenied
-from ..errors.credential_broker import (
-    AccountAuthenticationRequired, CredentialBrokerUnavailable, CredentialClaimDenied,
+from ..errors.attempt_claims import (
+    AttemptClaimUnavailable,
+    InvalidMediaUpload,
+    MediaClaimDenied,
+    MediaUploadBusy,
+    MediaUploadTooLarge,
+    PollClaimDenied,
+    PollReceiptDenied,
+    SubmitIntentDenied,
+    SubmitReceiptDenied,
 )
-from ..errors.generation import (
-    InvalidGeneration, GenerationConflict, GenerationUnavailable, GenerationLimitReached, QuoteChanged,
+from ..errors.billing import (
+    BillingConflict,
+    BillingUnavailable,
+    InsufficientCredits,
+    InvalidBillingOperation,
 )
 from ..errors.catalog_admin import CatalogConflict, CatalogUnavailable, InvalidCatalogOperation
-from ..errors.billing import (
-    BillingConflict, BillingUnavailable, InsufficientCredits, InvalidBillingOperation,
+from ..errors.credential_broker import (
+    AccountAuthenticationRequired,
+    CredentialBrokerUnavailable,
+    CredentialClaimDenied,
+)
+from ..errors.generation import (
+    GenerationConflict,
+    GenerationLimitReached,
+    GenerationUnavailable,
+    InvalidGeneration,
+    QuoteChanged,
 )
 from ..errors.identity import (
     APIKeyLimitReached,
@@ -31,22 +48,36 @@ from ..errors.identity import (
     ResourceNotFound,
 )
 from ..errors.provider_accounts import (
-    InvalidProviderAccount, ProviderAccountConflict, ProviderAccountNotFound, ProviderAccountUnavailable,
+    InvalidProviderAccount,
+    ProviderAccountConflict,
+    ProviderAccountNotFound,
+    ProviderAccountUnavailable,
 )
 from ..errors.registry import (
-    InvalidManifest, RegistryConflict, RegistryError, RegistryLeaseExpired, RegistryPermissionDenied, RegistryUnavailable,
+    InvalidManifest,
+    RegistryConflict,
+    RegistryError,
+    RegistryLeaseExpired,
+    RegistryPermissionDenied,
+    RegistryUnavailable,
 )
 from ..errors.service_auth import (
-    InvalidServiceCredentials, InvalidServiceSession, ServiceAuthUnavailable, ServiceRateLimited,
-    ServiceIdentityConflict, ServiceIdentityNotFound,
+    InvalidServiceCredentials,
+    InvalidServiceSession,
+    ServiceAuthUnavailable,
+    ServiceIdentityConflict,
+    ServiceIdentityNotFound,
+    ServiceRateLimited,
 )
 from ..errors.subscriptions import (
-    InvalidSubscriptionOperation, SubscriptionConflict, SubscriptionUnavailable,
+    InvalidSubscriptionOperation,
+    SubscriptionConflict,
+    SubscriptionUnavailable,
 )
 from ..types.dataclasses.errors import ErrorSpec
+from ..types.dataclasses.polling import PollTransition
 from ..types.enums.generation import GenerationStatus
 from ..types.enums.providers import ProviderAccountStatus, ProviderAuthType
-
 
 # Identity and session policy
 ARGON2_TIME_COST = 3
@@ -107,10 +138,14 @@ MAX_MANUAL_SUBSCRIPTION_DAYS = 366
 
 
 # Generation lifecycle
-TERMINAL_STATES = frozenset({
-    GenerationStatus.COMPLETED, GenerationStatus.FAILED,
-    GenerationStatus.CANCELLED, GenerationStatus.EXPIRED,
-})
+TERMINAL_STATES = frozenset(
+    {
+        GenerationStatus.COMPLETED,
+        GenerationStatus.FAILED,
+        GenerationStatus.CANCELLED,
+        GenerationStatus.EXPIRED,
+    }
+)
 
 
 # HTTP error specifications
@@ -122,82 +157,201 @@ INVALID_AUTH = ErrorSpec(
 )
 INTERNAL_ERROR = ErrorSpec(status_code=500, code="INTERNAL_ERROR", message="Internal error")
 VALIDATION_ERROR = ErrorSpec(status_code=422, code="VALIDATION_ERROR", message="Invalid request")
-ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType({
-    AttemptClaimUnavailable: ErrorSpec(status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"),
-    InvalidMediaUpload: ErrorSpec(status_code=422, code="INVALID_MEDIA_UPLOAD", message="Invalid media upload"),
-    MediaUploadTooLarge: ErrorSpec(status_code=413, code="MEDIA_UPLOAD_TOO_LARGE", message="Media upload exceeds limit"),
-    MediaUploadBusy: ErrorSpec(status_code=503, code="MEDIA_UPLOAD_BUSY", message="Media upload capacity exhausted"),
-    MediaClaimDenied: ErrorSpec(status_code=409, code="MEDIA_CLAIM_DENIED", message="Media claim not authorized"),
-    PollClaimDenied: ErrorSpec(status_code=409, code="POLL_CLAIM_DENIED", message="Poll claim not authorized"),
-    PollReceiptDenied: ErrorSpec(status_code=409, code="POLL_RECEIPT_DENIED", message="Poll receipt not accepted"),
-    SubmitReceiptDenied: ErrorSpec(status_code=409, code="SUBMIT_RECEIPT_DENIED", message="Receipt not accepted"),
-    CredentialClaimDenied: ErrorSpec(status_code=403, code="CREDENTIAL_CLAIM_DENIED", message="Credential claim denied"),
-    AccountAuthenticationRequired: ErrorSpec(status_code=409, code="ACCOUNT_AUTH_REQUIRED", message="Account authentication required"),
-    CredentialBrokerUnavailable: ErrorSpec(status_code=503, code="CREDENTIAL_UNAVAILABLE", message="Credentials unavailable"),
-    SubmitIntentDenied: ErrorSpec(status_code=409, code="SUBMIT_INTENT_DENIED", message="No new submission permission"),
-    InvalidCatalogOperation: ErrorSpec(status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"),
-    CatalogConflict: ErrorSpec(status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"),
-    CatalogUnavailable: ErrorSpec(status_code=503, code="CATALOG_UNAVAILABLE", message="Catalog unavailable"),
-    AssetUnavailable: ErrorSpec(status_code=503, code="ASSET_UNAVAILABLE", message="Asset unavailable"),
-    InvalidGeneration: ErrorSpec(status_code=422, code="INVALID_GENERATION", message="Invalid generation request or unsupported route"),
-    QuoteChanged: ErrorSpec(status_code=409, code="QUOTE_CHANGED", message="Request a new quote"),
-    GenerationConflict: ErrorSpec(status_code=409, code="GENERATION_CONFLICT", message="Conflicting generation operation"),
-    GenerationLimitReached: ErrorSpec(status_code=429, code="GENERATION_LIMIT", message="Generation limit reached"),
-    GenerationUnavailable: ErrorSpec(status_code=503, code="GENERATION_UNAVAILABLE", message="Generation unavailable"),
-    ProviderAccountNotFound: ErrorSpec(status_code=404, code="PROVIDER_ACCOUNT_NOT_FOUND", message="Provider, account or model not found"),
-    ProviderAccountConflict: ErrorSpec(status_code=409, code="PROVIDER_ACCOUNT_CONFLICT", message="Conflicting provider account operation"),
-    InvalidProviderAccount: ErrorSpec(status_code=422, code="INVALID_PROVIDER_ACCOUNT", message="Invalid provider account operation"),
-    ProviderAccountUnavailable: ErrorSpec(status_code=503, code="PROVIDER_ACCOUNT_UNAVAILABLE", message="Provider account management unavailable"),
-    ServiceIdentityConflict: ErrorSpec(status_code=409, code="SERVICE_IDENTITY_CONFLICT", message="Service identity already exists"),
-    ServiceIdentityNotFound: ErrorSpec(status_code=404, code="SERVICE_IDENTITY_NOT_FOUND", message="Provider or service not found"),
-    InvalidServiceCredentials: INVALID_AUTH,
-    InvalidServiceSession: INVALID_AUTH,
-    ServiceAuthUnavailable: ErrorSpec(status_code=503, code="SERVICE_AUTH_UNAVAILABLE", message="Service authentication unavailable"),
-    ServiceRateLimited: ErrorSpec(status_code=429, code="SERVICE_RATE_LIMITED", message="Too many requests", headers=(("Retry-After", str(SERVICE_AUTH_RATE_WINDOW)),)),
-    RegistryConflict: ErrorSpec(status_code=409, code="REGISTRY_CONFLICT", message="Conflicting registry lease or manifest"),
-    RegistryLeaseExpired: ErrorSpec(status_code=409, code="REGISTRY_LEASE_EXPIRED", message="Registry lease expired"),
-    RegistryPermissionDenied: ErrorSpec(status_code=403, code="REGISTRY_FORBIDDEN", message="Insufficient service permissions"),
-    RegistryUnavailable: ErrorSpec(status_code=503, code="REGISTRY_UNAVAILABLE", message="Registry unavailable"),
-    InvalidManifest: ErrorSpec(status_code=422, code="INVALID_MANIFEST", message="Invalid provider manifest"),
-    SubscriptionConflict: ErrorSpec(status_code=409, code="SUBSCRIPTION_CONFLICT", message="Conflicting subscription operation"),
-    InvalidSubscriptionOperation: ErrorSpec(status_code=422, code="INVALID_SUBSCRIPTION_OPERATION", message="Invalid subscription operation"),
-    SubscriptionUnavailable: ErrorSpec(status_code=503, code="SUBSCRIPTION_UNAVAILABLE", message="Subscriptions unavailable"),
-    InsufficientCredits: ErrorSpec(
-        status_code=409, code="INSUFFICIENT_CREDITS", message="Insufficient credits",
-    ),
-    BillingConflict: ErrorSpec(
-        status_code=409, code="BILLING_CONFLICT", message="Conflicting billing operation",
-    ),
-    InvalidBillingOperation: ErrorSpec(
-        status_code=422, code="INVALID_BILLING_OPERATION", message="Invalid billing operation",
-    ),
-    BillingUnavailable: ErrorSpec(
-        status_code=503, code="BILLING_UNAVAILABLE", message="Billing unavailable",
-    ),
-    InvalidCredentials: INVALID_AUTH,
-    InvalidSession: INVALID_AUTH,
-    IdentityConflict: ErrorSpec(
-        status_code=409, code="IDENTITY_CONFLICT", message="Unable to register account",
-    ),
-    PermissionDenied: ErrorSpec(
-        status_code=403, code="FORBIDDEN", message="Insufficient permissions",
-    ),
-    ResourceNotFound: ErrorSpec(
-        status_code=404, code="NOT_FOUND", message="Resource not found",
-    ),
-    APIKeyLimitReached: ErrorSpec(
-        status_code=409, code="API_KEY_LIMIT", message="API key limit reached",
-    ),
-    RateLimited: ErrorSpec(
-        status_code=429,
-        code="RATE_LIMITED",
-        message="Too many requests",
-        headers=(("Retry-After", str(AUTH_RATE_WINDOW)),),
-    ),
-    AuthUnavailable: ErrorSpec(
-        status_code=503, code="AUTH_UNAVAILABLE", message="Authentication unavailable",
-    ),
-})
+ERROR_MAPPING: Mapping[type[object], ErrorSpec] = MappingProxyType(
+    {
+        AttemptClaimUnavailable: ErrorSpec(
+            status_code=503, code="ATTEMPT_UNAVAILABLE", message="Attempt unavailable"
+        ),
+        InvalidMediaUpload: ErrorSpec(
+            status_code=422, code="INVALID_MEDIA_UPLOAD", message="Invalid media upload"
+        ),
+        MediaUploadTooLarge: ErrorSpec(
+            status_code=413, code="MEDIA_UPLOAD_TOO_LARGE", message="Media upload exceeds limit"
+        ),
+        MediaUploadBusy: ErrorSpec(
+            status_code=503, code="MEDIA_UPLOAD_BUSY", message="Media upload capacity exhausted"
+        ),
+        MediaClaimDenied: ErrorSpec(
+            status_code=409, code="MEDIA_CLAIM_DENIED", message="Media claim not authorized"
+        ),
+        PollClaimDenied: ErrorSpec(
+            status_code=409, code="POLL_CLAIM_DENIED", message="Poll claim not authorized"
+        ),
+        PollReceiptDenied: ErrorSpec(
+            status_code=409, code="POLL_RECEIPT_DENIED", message="Poll receipt not accepted"
+        ),
+        SubmitReceiptDenied: ErrorSpec(
+            status_code=409, code="SUBMIT_RECEIPT_DENIED", message="Receipt not accepted"
+        ),
+        CredentialClaimDenied: ErrorSpec(
+            status_code=403, code="CREDENTIAL_CLAIM_DENIED", message="Credential claim denied"
+        ),
+        AccountAuthenticationRequired: ErrorSpec(
+            status_code=409, code="ACCOUNT_AUTH_REQUIRED", message="Account authentication required"
+        ),
+        CredentialBrokerUnavailable: ErrorSpec(
+            status_code=503, code="CREDENTIAL_UNAVAILABLE", message="Credentials unavailable"
+        ),
+        SubmitIntentDenied: ErrorSpec(
+            status_code=409, code="SUBMIT_INTENT_DENIED", message="No new submission permission"
+        ),
+        InvalidCatalogOperation: ErrorSpec(
+            status_code=422, code="INVALID_CATALOG_OPERATION", message="Invalid catalog operation"
+        ),
+        CatalogConflict: ErrorSpec(
+            status_code=409, code="CATALOG_CONFLICT", message="Conflicting catalog operation"
+        ),
+        CatalogUnavailable: ErrorSpec(
+            status_code=503, code="CATALOG_UNAVAILABLE", message="Catalog unavailable"
+        ),
+        AssetUnavailable: ErrorSpec(
+            status_code=503, code="ASSET_UNAVAILABLE", message="Asset unavailable"
+        ),
+        InvalidGeneration: ErrorSpec(
+            status_code=422,
+            code="INVALID_GENERATION",
+            message="Invalid generation request or unsupported route",
+        ),
+        QuoteChanged: ErrorSpec(
+            status_code=409, code="QUOTE_CHANGED", message="Request a new quote"
+        ),
+        GenerationConflict: ErrorSpec(
+            status_code=409, code="GENERATION_CONFLICT", message="Conflicting generation operation"
+        ),
+        GenerationLimitReached: ErrorSpec(
+            status_code=429, code="GENERATION_LIMIT", message="Generation limit reached"
+        ),
+        GenerationUnavailable: ErrorSpec(
+            status_code=503, code="GENERATION_UNAVAILABLE", message="Generation unavailable"
+        ),
+        ProviderAccountNotFound: ErrorSpec(
+            status_code=404,
+            code="PROVIDER_ACCOUNT_NOT_FOUND",
+            message="Provider, account or model not found",
+        ),
+        ProviderAccountConflict: ErrorSpec(
+            status_code=409,
+            code="PROVIDER_ACCOUNT_CONFLICT",
+            message="Conflicting provider account operation",
+        ),
+        InvalidProviderAccount: ErrorSpec(
+            status_code=422,
+            code="INVALID_PROVIDER_ACCOUNT",
+            message="Invalid provider account operation",
+        ),
+        ProviderAccountUnavailable: ErrorSpec(
+            status_code=503,
+            code="PROVIDER_ACCOUNT_UNAVAILABLE",
+            message="Provider account management unavailable",
+        ),
+        ServiceIdentityConflict: ErrorSpec(
+            status_code=409,
+            code="SERVICE_IDENTITY_CONFLICT",
+            message="Service identity already exists",
+        ),
+        ServiceIdentityNotFound: ErrorSpec(
+            status_code=404,
+            code="SERVICE_IDENTITY_NOT_FOUND",
+            message="Provider or service not found",
+        ),
+        InvalidServiceCredentials: INVALID_AUTH,
+        InvalidServiceSession: INVALID_AUTH,
+        ServiceAuthUnavailable: ErrorSpec(
+            status_code=503,
+            code="SERVICE_AUTH_UNAVAILABLE",
+            message="Service authentication unavailable",
+        ),
+        ServiceRateLimited: ErrorSpec(
+            status_code=429,
+            code="SERVICE_RATE_LIMITED",
+            message="Too many requests",
+            headers=(("Retry-After", str(SERVICE_AUTH_RATE_WINDOW)),),
+        ),
+        RegistryConflict: ErrorSpec(
+            status_code=409,
+            code="REGISTRY_CONFLICT",
+            message="Conflicting registry lease or manifest",
+        ),
+        RegistryLeaseExpired: ErrorSpec(
+            status_code=409, code="REGISTRY_LEASE_EXPIRED", message="Registry lease expired"
+        ),
+        RegistryPermissionDenied: ErrorSpec(
+            status_code=403, code="REGISTRY_FORBIDDEN", message="Insufficient service permissions"
+        ),
+        RegistryUnavailable: ErrorSpec(
+            status_code=503, code="REGISTRY_UNAVAILABLE", message="Registry unavailable"
+        ),
+        InvalidManifest: ErrorSpec(
+            status_code=422, code="INVALID_MANIFEST", message="Invalid provider manifest"
+        ),
+        SubscriptionConflict: ErrorSpec(
+            status_code=409,
+            code="SUBSCRIPTION_CONFLICT",
+            message="Conflicting subscription operation",
+        ),
+        InvalidSubscriptionOperation: ErrorSpec(
+            status_code=422,
+            code="INVALID_SUBSCRIPTION_OPERATION",
+            message="Invalid subscription operation",
+        ),
+        SubscriptionUnavailable: ErrorSpec(
+            status_code=503, code="SUBSCRIPTION_UNAVAILABLE", message="Subscriptions unavailable"
+        ),
+        InsufficientCredits: ErrorSpec(
+            status_code=409,
+            code="INSUFFICIENT_CREDITS",
+            message="Insufficient credits",
+        ),
+        BillingConflict: ErrorSpec(
+            status_code=409,
+            code="BILLING_CONFLICT",
+            message="Conflicting billing operation",
+        ),
+        InvalidBillingOperation: ErrorSpec(
+            status_code=422,
+            code="INVALID_BILLING_OPERATION",
+            message="Invalid billing operation",
+        ),
+        BillingUnavailable: ErrorSpec(
+            status_code=503,
+            code="BILLING_UNAVAILABLE",
+            message="Billing unavailable",
+        ),
+        InvalidCredentials: INVALID_AUTH,
+        InvalidSession: INVALID_AUTH,
+        IdentityConflict: ErrorSpec(
+            status_code=409,
+            code="IDENTITY_CONFLICT",
+            message="Unable to register account",
+        ),
+        PermissionDenied: ErrorSpec(
+            status_code=403,
+            code="FORBIDDEN",
+            message="Insufficient permissions",
+        ),
+        ResourceNotFound: ErrorSpec(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Resource not found",
+        ),
+        APIKeyLimitReached: ErrorSpec(
+            status_code=409,
+            code="API_KEY_LIMIT",
+            message="API key limit reached",
+        ),
+        RateLimited: ErrorSpec(
+            status_code=429,
+            code="RATE_LIMITED",
+            message="Too many requests",
+            headers=(("Retry-After", str(AUTH_RATE_WINDOW)),),
+        ),
+        AuthUnavailable: ErrorSpec(
+            status_code=503,
+            code="AUTH_UNAVAILABLE",
+            message="Authentication unavailable",
+        ),
+    }
+)
 
 
 # Live registry; TTLs are enforced by Redis Runtime rather than worker clocks.
@@ -212,28 +366,40 @@ REGISTRY_SCHEMA_MAX_DEPTH = 16
 REGISTRY_SCHEMA_MAX_NODES = 4096
 
 # Lua return codes are operation-specific (zero is not always a failure).
-REGISTRY_REGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
-    -1: RegistryConflict,
-})
-REGISTRY_HEARTBEAT_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
-    -1: RegistryConflict,
-    0: RegistryLeaseExpired,
-})
-REGISTRY_UNREGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType({
-    -1: RegistryConflict,
-})
+REGISTRY_REGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType(
+    {
+        -1: RegistryConflict,
+    }
+)
+REGISTRY_HEARTBEAT_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType(
+    {
+        -1: RegistryConflict,
+        0: RegistryLeaseExpired,
+    }
+)
+REGISTRY_UNREGISTER_ERRORS: Mapping[int, type[RegistryError]] = MappingProxyType(
+    {
+        -1: RegistryConflict,
+    }
+)
 REGISTRY_REGISTER_SUCCESS = frozenset({1})
 REGISTRY_UNREGISTER_SUCCESS = frozenset({0, 1})
 
 # Admin management cannot activate an account before a verified health check.
-ADMIN_ACCOUNT_STATUSES = frozenset({
-    ProviderAccountStatus.PENDING, ProviderAccountStatus.DISABLED, ProviderAccountStatus.DRAINING,
-})
-PROVIDER_AUTH_FIELDS: Mapping[ProviderAuthType, frozenset[str]] = MappingProxyType({
-    ProviderAuthType.PASSWORD: frozenset({'username', 'password'}),
-    ProviderAuthType.API_KEY: frozenset({'api_key'}),
-    ProviderAuthType.CLIENT_CREDENTIALS: frozenset({'client_id', 'client_secret'}),
-})
+ADMIN_ACCOUNT_STATUSES = frozenset(
+    {
+        ProviderAccountStatus.PENDING,
+        ProviderAccountStatus.DISABLED,
+        ProviderAccountStatus.DRAINING,
+    }
+)
+PROVIDER_AUTH_FIELDS: Mapping[ProviderAuthType, frozenset[str]] = MappingProxyType(
+    {
+        ProviderAuthType.PASSWORD: frozenset({"username", "password"}),
+        ProviderAuthType.API_KEY: frozenset({"api_key"}),
+        ProviderAuthType.CLIENT_CREDENTIALS: frozenset({"client_id", "client_secret"}),
+    }
+)
 PROVIDER_ACCOUNT_MAX_CONCURRENCY = 100
 PROVIDER_ACCOUNT_MAX_PAGE_SIZE = 100
 
@@ -262,13 +428,25 @@ OUTBOX_RETRY_BASE_SECONDS = 2
 OUTBOX_RETRY_MAX_SECONDS = 300
 OUTBOX_MAX_BACKOFF_EXPONENT = 8
 OUTBOX_MAX_BODY_BYTES = 128 * 1024
-OUTBOX_COMMAND_EXCHANGE = 'generation.commands.v1'
-OUTBOX_EVENT_EXCHANGE = 'generation.events.v1'
-OUTBOX_EVENT_TYPES = frozenset({'generation.created', 'generation.dispatched', 'generation.submitting', 'generation.processing', 'generation.uploading', 'generation.needs_reconciliation', 'generation.completed', 'generation.failed', 'generation.cancelled'})
+OUTBOX_COMMAND_EXCHANGE = "generation.commands.v1"
+OUTBOX_EVENT_EXCHANGE = "generation.events.v1"
+OUTBOX_EVENT_TYPES = frozenset(
+    {
+        "generation.created",
+        "generation.dispatched",
+        "generation.submitting",
+        "generation.processing",
+        "generation.uploading",
+        "generation.needs_reconciliation",
+        "generation.completed",
+        "generation.failed",
+        "generation.cancelled",
+    }
+)
 
 # Claim ownership is durable, but no upstream submit is allowed until intent.
 ATTEMPT_CLAIM_LEASE_SECONDS = 30
-ATTEMPT_INBOX_CONSUMER = 'attempt.submit.v1'
+ATTEMPT_INBOX_CONSUMER = "attempt.submit.v1"
 
 # A bounded intent lease; expired uncertain submissions are quarantined.
 ATTEMPT_SUBMIT_LEASE_SECONDS = 30
@@ -284,19 +462,39 @@ MEDIA_UPLOAD_READ_TIMEOUT = 20
 MEDIA_UPLOAD_CONCURRENCY = 1
 POLL_INTERVAL_SECONDS = 10
 
-POLL_TRANSITIONS = MappingProxyType({
-    PollState.PROCESSING: PollTransition(attempt_status='processing', generation_status='processing'),
-    PollState.SUCCEEDED: PollTransition(attempt_status='uploading', generation_status='uploading'),
-    PollState.FAILED: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_FAILED'),
-    PollState.CANCELLED: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_CANCELLED'),
-    PollState.UNKNOWN: PollTransition(attempt_status='unknown', generation_status='needs_reconciliation', error_code='UPSTREAM_STATUS_UNKNOWN'),
-})
+POLL_TRANSITIONS = MappingProxyType(
+    {
+        PollState.PROCESSING: PollTransition(
+            attempt_status="processing", generation_status="processing"
+        ),
+        PollState.SUCCEEDED: PollTransition(
+            attempt_status="uploading", generation_status="uploading"
+        ),
+        PollState.FAILED: PollTransition(
+            attempt_status="unknown",
+            generation_status="needs_reconciliation",
+            error_code="UPSTREAM_FAILED",
+        ),
+        PollState.CANCELLED: PollTransition(
+            attempt_status="unknown",
+            generation_status="needs_reconciliation",
+            error_code="UPSTREAM_CANCELLED",
+        ),
+        PollState.UNKNOWN: PollTransition(
+            attempt_status="unknown",
+            generation_status="needs_reconciliation",
+            error_code="UPSTREAM_STATUS_UNKNOWN",
+        ),
+    }
+)
 
 
-MEDIA_OPERATION_CONTENT_TYPES = MappingProxyType({
-    'text-to-image': 'image/png',
-    'text-to-video': 'video/mp4',
-})
+MEDIA_OPERATION_CONTENT_TYPES = MappingProxyType(
+    {
+        "text-to-image": "image/png",
+        "text-to-video": "video/mp4",
+    }
+)
 
 
 SETTLEMENT_BATCH_SIZE = 20
@@ -304,13 +502,17 @@ SETTLEMENT_MAX_OUTPUTS = 16
 SETTLEMENT_MAX_BYTES = 64 * 1024 * 1024
 
 
-SETTLEMENT_FAILURE_STATES = MappingProxyType({
-    PollState.FAILED: GenerationStatus.FAILED,
-    PollState.CANCELLED: GenerationStatus.CANCELLED,
-})
+SETTLEMENT_FAILURE_STATES = MappingProxyType(
+    {
+        PollState.FAILED: GenerationStatus.FAILED,
+        PollState.CANCELLED: GenerationStatus.CANCELLED,
+    }
+)
 
 ASSET_DOWNLOAD_TTL = 300
-ASSET_OUTPUT_FORMATS = MappingProxyType({
-    ("image", "image/png"): MediaFormat.PNG,
-    ("video", "video/mp4"): MediaFormat.MP4,
-})
+ASSET_OUTPUT_FORMATS = MappingProxyType(
+    {
+        ("image", "image/png"): MediaFormat.PNG,
+        ("video", "video/mp4"): MediaFormat.MP4,
+    }
+)

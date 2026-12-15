@@ -2,9 +2,8 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
-
 from ai_types.interfaces import BModel
+from pydantic import Field, StringConstraints
 
 from ...config.constants import MAX_ADJUSTMENT_REASON_LENGTH, MAX_CREDIT_BALANCE
 from ...types.dataclasses.billing import LedgerEntry, LedgerPage, WalletSnapshot
@@ -45,9 +44,13 @@ class TransactionResponse(BModel):
     @classmethod
     def from_entry(cls, entry: LedgerEntry) -> "TransactionResponse":
         return cls(
-            id=entry.id, entry_type=entry.entry_type, delta_available=entry.delta_available,
-            delta_reserved=entry.delta_reserved, available_after=entry.balance.available,
-            reserved_after=entry.balance.reserved, generation_id=entry.generation_id,
+            id=entry.id,
+            entry_type=entry.entry_type,
+            delta_available=entry.delta_available,
+            delta_reserved=entry.delta_reserved,
+            available_after=entry.balance.available,
+            reserved_after=entry.balance.reserved,
+            generation_id=entry.generation_id,
             created_at=entry.created_at,
         )
 
@@ -61,12 +64,19 @@ class TransactionPageResponse(BModel):
         cursor = page.next_cursor
         return cls(
             items=[TransactionResponse.from_entry(entry) for entry in page.entries],
-            next_cursor=(LedgerCursorResponse(id=cursor.id, created_at=cursor.created_at)
-                         if cursor is not None else None),
+            next_cursor=(
+                LedgerCursorResponse(id=cursor.id, created_at=cursor.created_at)
+                if cursor is not None
+                else None
+            ),
         )
 
 
 class AdjustmentRequest(BModel):
     amount: Annotated[int, Field(strict=True, ge=-MAX_CREDIT_BALANCE, le=MAX_CREDIT_BALANCE)]
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
-                                             max_length=MAX_ADJUSTMENT_REASON_LENGTH)]
+    reason: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=MAX_ADJUSTMENT_REASON_LENGTH
+        ),
+    ]

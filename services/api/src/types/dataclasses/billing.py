@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
-from .wallet import WalletBalance
+
 from ..enums.billing import HoldStatus, LedgerEntryType
 from ..enums.generation import GenerationStatus
+from .wallet import WalletBalance
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

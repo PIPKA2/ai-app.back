@@ -20,7 +20,9 @@ class ProviderAuthenticationManager:
     """Internal building block, not an HTTP credential-grant endpoint."""
 
     def __init__(
-        self, *, sessions: ProviderSessionRepository,
+        self,
+        *,
+        sessions: ProviderSessionRepository,
         authorizer: ProviderSessionAuthorizer,
         strategies: Mapping[tuple[UUID, ProviderAuthType], TokenAuthStrategy],
     ) -> None:
@@ -58,8 +60,12 @@ class ProviderAuthenticationManager:
                 if min(access_ttl, refresh_ttl) <= 0:
                     raise CredentialError("Provider session unavailable")
                 if not await self._sessions.commit_refresh(
-                    scope=scope, grant=grant, access=pair.access, refresh=pair.refresh,
-                    access_ttl=access_ttl, refresh_ttl=refresh_ttl,
+                    scope=scope,
+                    grant=grant,
+                    access=pair.access,
+                    refresh=pair.refresh,
+                    access_ttl=access_ttl,
+                    refresh_ttl=refresh_ttl,
                 ):
                     raise CredentialError("Provider session unavailable")
                 if await self._authorizer.resolve(scope=scope) != auth_type:

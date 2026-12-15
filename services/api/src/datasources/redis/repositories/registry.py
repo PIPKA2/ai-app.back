@@ -51,15 +51,28 @@ class RedisInstanceRegistry:
             raise errors.get(result, RegistryUnavailable)()
 
     async def register(self, lease: InstanceLease) -> InstanceLease:
-        result = await self._eval(REGISTRY_REGISTER, self._key(lease.provider, lease.instance_id),
-                                  lease.model_dump_json(), REGISTRY_TTL)
-        self._check_result(result, errors=REGISTRY_REGISTER_ERRORS, success=REGISTRY_REGISTER_SUCCESS)
+        result = await self._eval(
+            REGISTRY_REGISTER,
+            self._key(lease.provider, lease.instance_id),
+            lease.model_dump_json(),
+            REGISTRY_TTL,
+        )
+        self._check_result(
+            result, errors=REGISTRY_REGISTER_ERRORS, success=REGISTRY_REGISTER_SUCCESS
+        )
         return lease
 
-    async def heartbeat(self, *, identity: ServiceIdentity, heartbeat: InstanceHeartbeat) -> InstanceLease:
+    async def heartbeat(
+        self, *, identity: ServiceIdentity, heartbeat: InstanceHeartbeat
+    ) -> InstanceLease:
         result = await self._eval(
-            REGISTRY_HEARTBEAT, self._key(identity.provider, heartbeat.instance_id),
-            str(identity.id), int(heartbeat.ready), int(heartbeat.draining), REGISTRY_TTL, identity.auth_version,
+            REGISTRY_HEARTBEAT,
+            self._key(identity.provider, heartbeat.instance_id),
+            str(identity.id),
+            int(heartbeat.ready),
+            int(heartbeat.draining),
+            REGISTRY_TTL,
+            identity.auth_version,
         )
         if not isinstance(result, (str, bytes)):
             self._check_result(result, errors=REGISTRY_HEARTBEAT_ERRORS, success=frozenset())
@@ -70,10 +83,19 @@ class RedisInstanceRegistry:
             raise RegistryUnavailable() from None
 
     async def unregister(self, *, identity: ServiceIdentity, instance_id: UUID) -> None:
-        result = await self._eval(REGISTRY_UNREGISTER, self._key(identity.provider, instance_id), str(identity.id), identity.auth_version)
-        self._check_result(result, errors=REGISTRY_UNREGISTER_ERRORS, success=REGISTRY_UNREGISTER_SUCCESS)
+        result = await self._eval(
+            REGISTRY_UNREGISTER,
+            self._key(identity.provider, instance_id),
+            str(identity.id),
+            identity.auth_version,
+        )
+        self._check_result(
+            result, errors=REGISTRY_UNREGISTER_ERRORS, success=REGISTRY_UNREGISTER_SUCCESS
+        )
 
-    async def get_live(self, *, identity: ServiceIdentity, instance_id: UUID) -> InstanceLease | None:
+    async def get_live(
+        self, *, identity: ServiceIdentity, instance_id: UUID
+    ) -> InstanceLease | None:
         try:
             raw = await self._redis.get(self._key(identity.provider, instance_id))
             if raw is None:
@@ -81,8 +103,12 @@ class RedisInstanceRegistry:
             lease = InstanceLease.model_validate_json(raw)
         except Exception:
             raise RegistryUnavailable() from None
-        if (lease.instance_id != instance_id or lease.provider != identity.provider
-                or lease.service_id != identity.id or lease.auth_version != identity.auth_version):
+        if (
+            lease.instance_id != instance_id
+            or lease.provider != identity.provider
+            or lease.service_id != identity.id
+            or lease.auth_version != identity.auth_version
+        ):
             return None
         return lease
 
@@ -95,7 +121,9 @@ class RedisInstanceRegistry:
         leases: list[InstanceLease] = []
         try:
             for _ in range(REGISTRY_MAX_SCAN_PAGES):
-                cursor, keys = await self._redis.scan(cursor, match=f"{REGISTRY_PREFIX}{provider}:*", count=REGISTRY_SCAN_COUNT)
+                cursor, keys = await self._redis.scan(
+                    cursor, match=f"{REGISTRY_PREFIX}{provider}:*", count=REGISTRY_SCAN_COUNT
+                )
                 unique = list(set(keys) - seen)
                 seen.update(unique)
                 if len(seen) > REGISTRY_MAX_INSTANCES:
@@ -105,7 +133,12 @@ class RedisInstanceRegistry:
                         if raw is None:
                             continue  # expired between SCAN and MGET
                         lease = InstanceLease.model_validate_json(raw)
-                        if lease.provider == provider and lease.manifest_digest == manifest_digest and lease.ready and not lease.draining:
+                        if (
+                            lease.provider == provider
+                            and lease.manifest_digest == manifest_digest
+                            and lease.ready
+                            and not lease.draining
+                        ):
                             leases.append(lease)
                 if cursor == 0:
                     return tuple(sorted(leases, key=lambda lease: lease.instance_id))

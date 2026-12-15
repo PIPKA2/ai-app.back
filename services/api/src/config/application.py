@@ -4,9 +4,9 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from starlette.middleware import Middleware
 
-from .lifespan import ResourceFactory, ResourceScope
 from ..dependencies.resources import get_password_service, get_resources
 from ..types.dataclasses.application import ApplicationConfig
+from .lifespan import ResourceFactory, ResourceScope
 
 
 class ApplicationFactory:
@@ -21,9 +21,9 @@ class ApplicationFactory:
         ],
     ) -> None:
         self._middleware = tuple(middleware)
-        self._exception_handlers: dict[int | type[Exception], Callable[[Request, Any], Coroutine[Any, Any, Response]]] = {
-            key: handler for key, handler in exception_handlers.items()
-        }
+        self._exception_handlers: dict[
+            int | type[Exception], Callable[[Request, Any], Coroutine[Any, Any, Response]]
+        ] = {key: handler for key, handler in exception_handlers.items()}
 
     def create(
         self,
@@ -39,10 +39,12 @@ class ApplicationFactory:
             middleware=list(self._middleware),
             exception_handlers=dict(self._exception_handlers),
         )
-        app.dependency_overrides.update({
-            get_resources: scope.resources,
-            get_password_service: scope.passwords,
-        })
+        app.dependency_overrides.update(
+            {
+                get_resources: scope.resources,
+                get_password_service: scope.passwords,
+            }
+        )
         for router in config.routers:
             app.include_router(router)
         return app

@@ -11,7 +11,6 @@ from ...dependencies.security import (
 from ...types.dataclasses.api_keys import UserPrincipal
 from ...types.enums.identity import UserScope
 
-
 ProfileDep = Annotated[UserPrincipal, Depends(require_scope(UserScope.PROFILE_READ))]
 
 __all__ = ["APIKeyServiceDep", "CurrentUserDep", "IdentityServiceDep", "ProfileDep"]

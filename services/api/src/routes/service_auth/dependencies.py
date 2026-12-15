@@ -21,11 +21,15 @@ def get_service_auth(resources: ResourcesDep, passwords: PasswordServiceDep) -> 
 
 
 ServiceAuthDep = Annotated[ServiceAuthService, Depends(get_service_auth)]
-ServiceBearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
+ServiceBearerDep = Annotated[
+    HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+]
 
 
-async def get_service_identity(credentials: ServiceBearerDep, service: ServiceAuthDep) -> ServiceIdentity:
-    if credentials is None or credentials.scheme.lower() != 'bearer':
+async def get_service_identity(
+    credentials: ServiceBearerDep, service: ServiceAuthDep
+) -> ServiceIdentity:
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise InvalidServiceSession()
     return await service.authenticate(credentials.credentials)
 

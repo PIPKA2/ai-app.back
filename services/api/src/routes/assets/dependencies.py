@@ -11,8 +11,10 @@ from ...types.enums.identity import UserScope
 
 
 def get_asset_service(resources: ResourcesDep) -> AssetService:
-    return AssetService(repository=PostgreSQLAssets(sessions=resources.sessions),
-                        signer=resources.asset_download_signer)
+    return AssetService(
+        repository=PostgreSQLAssets(sessions=resources.sessions),
+        signer=resources.asset_download_signer,
+    )
 
 
 AssetServiceDep = Annotated[AssetService, Depends(get_asset_service)]

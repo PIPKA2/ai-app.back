@@ -1,13 +1,20 @@
-from typing import Protocol
 from datetime import datetime
+from typing import Protocol
 from uuid import UUID
+
 from ..dataclasses.api_keys import APIKey
-from ..dataclasses.user import UserAccount
+from ..dataclasses.billing import (
+    GenerationCharge,
+    LedgerCursor,
+    LedgerEntry,
+    WalletHold,
+    WalletSnapshot,
+)
 from ..dataclasses.identity import LoginIdentity
-from ..dataclasses.billing import (GenerationCharge, LedgerCursor, LedgerEntry, WalletHold, WalletSnapshot)
-from ..dataclasses.wallet import WalletBalance
 from ..dataclasses.providers import ProviderAccountSnapshot
 from ..dataclasses.subscriptions import Subscription, SubscriptionEvent, SubscriptionPlan
+from ..dataclasses.user import UserAccount
+from ..dataclasses.wallet import WalletBalance
 
 
 class UserRepositoryProtocol(Protocol):
@@ -15,27 +22,39 @@ class UserRepositoryProtocol(Protocol):
     async def get_by_email(self, email: str) -> UserAccount | None: ...
     async def credentials(self, email: str) -> LoginIdentity | None: ...
     async def create(self, *, user_id: UUID, email: str, password_hash: str) -> bool: ...
-    async def audit(self, *, user_id: UUID, event_type: str, session_id: UUID | None = None) -> None: ...
+    async def audit(
+        self, *, user_id: UUID, event_type: str, session_id: UUID | None = None
+    ) -> None: ...
 
 
 class WalletRepositoryProtocol(Protocol):
     async def create(self, *, user_id: UUID, wallet_id: UUID) -> None: ...
 
     async def get(
-        self, user_id: UUID, *, unit: str = "CREDIT", for_update: bool = False,
+        self,
+        user_id: UUID,
+        *,
+        unit: str = "CREDIT",
+        for_update: bool = False,
     ) -> WalletSnapshot | None: ...
     async def update_balance(self, *, wallet: WalletSnapshot, balance: WalletBalance) -> None: ...
 
 
 class ProviderAccountRepositoryProtocol(Protocol):
     async def list_accounts(
-        self, *, provider_id: UUID, after: UUID | None = None, limit: int = 50,
+        self,
+        *,
+        provider_id: UUID,
+        after: UUID | None = None,
+        limit: int = 50,
     ) -> tuple[ProviderAccountSnapshot, ...]: ...
 
 
 class SubscriptionRepositoryProtocol(Protocol):
     async def current(self, user_id: UUID, *, for_update: bool = False) -> Subscription | None: ...
-    async def get(self, subscription_id: UUID, *, for_update: bool = False) -> Subscription | None: ...
+    async def get(
+        self, subscription_id: UUID, *, for_update: bool = False
+    ) -> Subscription | None: ...
     async def plans(self, *, after: UUID | None, limit: int) -> tuple[SubscriptionPlan, ...]: ...
     async def enabled_plan(self, plan_id: UUID) -> SubscriptionPlan | None: ...
     async def create(self, subscription: Subscription) -> None: ...
@@ -55,7 +74,11 @@ class LedgerRepositoryProtocol(Protocol):
     async def find(self, operation_key: str) -> LedgerEntry | None: ...
     async def append(self, entry: LedgerEntry) -> None: ...
     async def history(
-        self, *, wallet_id: UUID, cursor: LedgerCursor | None, limit: int,
+        self,
+        *,
+        wallet_id: UUID,
+        cursor: LedgerCursor | None,
+        limit: int,
     ) -> tuple[LedgerEntry, ...]: ...
     async def audit_adjustment(self, entry: LedgerEntry) -> None: ...
 

@@ -2,12 +2,12 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from ...dependencies.database import UnitOfWorkDep
+from ...dependencies.security import require_admin, require_scope
 from ...services.billing import BillingService
 from ...types.dataclasses.api_keys import UserPrincipal
-from ...types.enums.identity import UserScope
-from ...dependencies.security import require_admin, require_scope
 from ...types.dataclasses.authenticated_user import AuthenticatedUser
-from ...dependencies.database import UnitOfWorkDep
+from ...types.enums.identity import UserScope
 
 
 def get_billing_service(uow: UnitOfWorkDep) -> BillingService:

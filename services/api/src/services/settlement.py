@@ -29,7 +29,9 @@ class SettlementService:
                 if await transaction.ledger.find(f"settle:{candidate.generation_id}") is not None:
                     raise BillingConflict()
                 settle_wallet = wallet.capture if capture else wallet.release
-                await settle_wallet(user_id=candidate.user_id, generation_id=candidate.generation_id)
+                await settle_wallet(
+                    user_id=candidate.user_id, generation_id=candidate.generation_id
+                )
                 return True
         except SQLAlchemyError:
             raise BillingUnavailable() from None

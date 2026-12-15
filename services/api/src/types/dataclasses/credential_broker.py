@@ -14,9 +14,9 @@ class CredentialClaim:
 
     def __post_init__(self) -> None:
         if type(self.fence) is not int or not 1 <= self.fence <= 2**63 - 1:
-            raise ValueError('Invalid claim fence')
+            raise ValueError("Invalid claim fence")
         if not isinstance(self.phase, CredentialPhase):
-            raise ValueError('Invalid credential phase')
+            raise ValueError("Invalid credential phase")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
