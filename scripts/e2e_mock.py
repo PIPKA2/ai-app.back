@@ -8,6 +8,7 @@ import ssl
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -92,7 +93,7 @@ def submit_job(user, job):
     return a["id"], price, mime
 
 
-def isolated_container(service):
+def isolated_container(service, *, include_stopped=False):
     project = os.environ.get("COMPOSE_PROJECT_NAME", "")
     require(
         bool(re.fullmatch(r"ai-mock-[0-9a-f]{12}", project)),
@@ -102,6 +103,7 @@ def isolated_container(service):
         [
             "docker",
             "ps",
+            *(["-a"] if include_stopped else []),
             "--filter",
             f"label=com.docker.compose.project={project}",
             "--filter",
@@ -120,6 +122,31 @@ def isolated_container(service):
         "Expected exactly one isolated service container",
     )
     return ids[0]
+
+
+def verify_analytics_outage(admin):
+    container = isolated_container("clickhouse", include_stopped=True)
+    state = subprocess.run(
+        ["docker", "inspect", "--format", "{{.State.Running}}", container],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
+    )
+    require(state.stdout.strip() == "false", "ClickHouse must remain stopped")
+    request(admin, "GET", "/health/ready")
+    end = datetime.now(UTC) - timedelta(seconds=1)
+    response = request(
+        admin,
+        "GET",
+        "/admin/v1/analytics/generations",
+        503,
+        params={"start": (end - timedelta(days=1)).isoformat(), "end": end.isoformat()},
+    )
+    require(
+        response["error"]["code"] == "ANALYTICS_UNAVAILABLE",
+        "Expected isolated analytics error",
+    )
 
 
 def restart_confirmed_worker(user, jobs):
@@ -259,6 +286,9 @@ def run():
         httpx.Client(timeout=30, trust_env=False, follow_redirects=False, verify=verify) as media,
     ):
         login(admin, os.environ["E2E_ADMIN_EMAIL"], os.environ["E2E_ADMIN_PASSWORD"])
+        analytics_outage = os.environ.get("E2E_CLICKHOUSE_STOPPED") == "1"
+        if analytics_outage:
+            verify_analytics_outage(admin)
         user_id = register(user)
         register(outsider)
         prepared = prepare_jobs(user)
@@ -308,6 +338,9 @@ def run():
                 == -price,
                 "Ledger mismatch",
             )
+        if analytics_outage:
+            verify_analytics_outage(admin)
+            print("PASS: paid generation and Gateway readiness during ClickHouse outage")
         print(
             "PASS: image and video jobs, concurrent replay, private assets, history, wallet and "
             "ledger"

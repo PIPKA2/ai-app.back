@@ -1,5 +1,8 @@
 # Local disposable acceptance only; no public or production endpoints.
 services:
+  api:
+    environment:
+      ANALYTICS_READ: ${MOCK_ANALYTICS_READ:?disposable reader configuration required}
   rabbitmq:
     hostname: rabbitmq
     user: '0:0'

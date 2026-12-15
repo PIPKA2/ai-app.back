@@ -204,6 +204,16 @@ def configuration(project, directory):
         WORKER_SERVICE_ID="",
         WORKER_BOOTSTRAP_SECRET="",
     )
+    # Dedicated report identity. The acceptance case deliberately stops ClickHouse
+    # before starting Gateway; no connection must be attempted during startup.
+    env["MOCK_ANALYTICS_READ"] = json.dumps({
+        "host": "clickhouse",
+        "database": "analytics",
+        "username": "mock-report-reader",
+        "password": secrets.token_urlsafe(32),
+        "timeout": 2,
+    })
+    env["E2E_CLICKHOUSE_STOPPED"] = "1"
     env["WORKER_BROKER_URL"] = (
         "amqp://mock-worker:" + env["PROVIDER_RABBITMQ_PASSWORD"] + "@rabbitmq:5672/%2F"
     )
@@ -280,6 +290,9 @@ def run():
                 stage = name
                 print(f"Running {name}", flush=True)
                 command(COMPOSE + ["run", "--rm", "--build", name], env)
+            stage = "ClickHouse outage before API startup"
+            command(COMPOSE + ["stop", "clickhouse"], env, timeout=60)
+            print("ClickHouse stopped for paid generation acceptance", flush=True)
             stage = "API and HTTPS startup"
             print(stage, flush=True)
             command(

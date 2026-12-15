@@ -28,6 +28,11 @@ def test_disposable_configuration_has_distinct_credentials(launcher, tmp_path):
     assert staging["bucket"] == download["bucket"] == "user-generations"
     assert staging["access_key"] != download["access_key"]
     assert staging["secret_key"] != download["secret_key"]
+    analytics = json.loads(env["MOCK_ANALYTICS_READ"])
+    assert analytics["host"] == "clickhouse" and analytics["database"] == "analytics"
+    assert analytics["username"] == "mock-report-reader"
+    assert analytics["password"] not in {env[name] for name in launcher.BASE_SECRETS}
+    assert env["E2E_CLICKHOUSE_STOPPED"] == "1"
     assert env["WORKER_SERVICE_ID"] == env["WORKER_BOOTSTRAP_SECRET"] == ""
 
 
