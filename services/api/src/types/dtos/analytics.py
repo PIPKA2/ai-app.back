@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Generic, Literal, Self, TypeVar
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from ...config.constants import ANALYTICS_MAX_REPORT_ROWS, ANALYTICS_MAX_WINDOW_DAYS
 
@@ -51,6 +51,15 @@ class ProviderHealth(BaseModel):
     unit: str | None
     cooldown_until: AwareDatetime | None
     observed_at: AwareDatetime
+
+    @field_validator("cooldown_until", "observed_at", mode="before")
+    @classmethod
+    def normalize_microseconds(cls, value: object) -> object:
+        # ClickHouse returns explicit epoch microseconds, avoiding driver-dependent
+        # timezone handling and Pydantic's seconds/milliseconds inference.
+        if type(value) is int:
+            return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=value)
+        return value
 
 
 T = TypeVar("T", bound=BaseModel)

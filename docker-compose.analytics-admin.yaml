@@ -1,0 +1,8 @@
+# Opt in to the read-only admin reports independently of analytics ingestion.
+services:
+  api:
+    environment:
+      ANALYTICS_READ__HOST: clickhouse
+      ANALYTICS_READ__DATABASE: analytics
+      ANALYTICS_READ__USERNAME: ${CLICKHOUSE_REPORT_USER:?scoped report identity required}
+      ANALYTICS_READ__PASSWORD: ${CLICKHOUSE_REPORT_PASSWORD:?scoped report secret required}

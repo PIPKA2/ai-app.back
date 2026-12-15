@@ -1,0 +1,112 @@
+{
+  "info": {
+    "name": "Admin analytics v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{admin_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "start",
+      "value": "2026-12-01T00:00:00Z"
+    },
+    {
+      "key": "end",
+      "value": "2026-12-02T00:00:00Z"
+    }
+  ],
+  "item": [
+    {
+      "name": "generations",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/analytics/generations?start={{start}}&end={{end}}&limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "billing",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/analytics/billing?start={{start}}&end={{end}}&limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "provider-costs",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/analytics/provider-costs?start={{start}}&end={{end}}&limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "provider-health",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/v1/analytics/provider-health?start={{start}}&end={{end}}&limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Report envelope', () => { const data = pm.response.json(); pm.expect(data.items).to.be.an('array'); pm.expect(data.start).to.be.a('string'); pm.expect(data.end).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

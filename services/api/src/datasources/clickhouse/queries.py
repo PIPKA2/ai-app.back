@@ -35,8 +35,8 @@ REPORT_QUERIES = {
                tupleElement(observation, 1) AS available,
                tupleElement(observation, 2) AS balance,
                tupleElement(observation, 3) AS unit,
-               tupleElement(observation, 4) AS cooldown_until,
-               tupleElement(observation, 5) AS observed_at
+               toUnixTimestamp64Micro(tupleElement(observation, 4)) AS cooldown_until,
+               toUnixTimestamp64Micro(tupleElement(observation, 5)) AS observed_at
         FROM (
             SELECT provider_id, account_id,
                    argMax(tuple(available, balance, unit, cooldown_until, occurred_at),

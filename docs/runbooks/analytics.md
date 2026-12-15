@@ -262,3 +262,37 @@ cross-database transactional consistency. Run after the outbox and consumer drai
   ClickHouse stop/start while a delivery remained unacknowledged. The consumer
   recovered and the exact event count was one. This was a short outage, not the
   required ten-minute sustained outage gate.
+
+
+## Administrative reports
+
+The Gateway now exposes [Admin analytics API v1](../contracts/admin-analytics.md).
+Enable it only with a dedicated ClickHouse report identity, separate from
+migration, ingestion and reconciliation users. Grant SELECT on
+analytics.domain_events, analytics.billing_events, analytics.provider_cost_events
+and analytics.provider_health_events only; no INSERT, DDL or access to other
+tables. Do not reuse the bootstrap or writer account. The API opens a bounded
+connection on demand; ClickHouse is not in Gateway or Control readiness.
+
+For local Compose, inject CLICKHOUSE_REPORT_USER and CLICKHOUSE_REPORT_PASSWORD
+through the trusted runtime environment and recreate only the API service:
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.analytics-admin.yaml \
+  up -d --build --no-deps api
+```
+
+Retain any other deployment overlays already used for the API, such as mock
+media staging/download configuration. In production set the nested
+ANALYTICS_READ configuration via secure runtime injection, with the trusted
+ClickHouse host, port and ANALYTICS_READ__SECURE=true. Without configuration the
+reports return 503 while core endpoints remain available. The reports are
+limited to four concurrent reads per process, 15-second application deadlines
+and bounded ClickHouse execution time, threads and memory. Admin reports are
+asynchronous projections, not proof of source completeness. Backlog/lag
+telemetry and sustained outage acceptance remain open.
+
+Cross-database reconciliation was verified on commit 92484a87:
+[CI](https://github.com/PIPKA2/ai-app.back/actions/runs/49669112957) and
+[M3 integration](https://github.com/PIPKA2/ai-app.back/actions/runs/49669112970)
+passed with PostgreSQL and ClickHouse scoped readers.
