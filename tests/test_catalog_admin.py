@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.dialects.postgresql import dialect
+from pydantic import ValidationError
 
 from ai_api.datasources.postgresql import queries
 from ai_api.datasources.postgresql.repositories.catalog_admin import CatalogAdminRepository
@@ -13,6 +15,7 @@ from ai_api.datasources.postgresql.repositories.identity import UserRepository
 from ai_api.errors.catalog_admin import CatalogConflict, InvalidCatalogOperation
 from ai_api.errors.identity import PermissionDenied, ResourceNotFound
 from ai_api.services.catalog_admin import CatalogAdminService
+from ai_api.routes.catalog_admin.dto import DispatchCostRequest, DispatchLimitRequest
 from ai_api.types.dataclasses.authenticated_user import AuthenticatedUser
 from ai_api.types.dataclasses.user import UserAccount
 from ai_api.types.dataclasses.user_sessions import SessionIdentity
@@ -162,3 +165,86 @@ def test_catalog_lock_and_no_mutable_route_schema():
     assert 'FOR UPDATE' in str(queries.LOCK_CATALOG_MODEL.compile(dialect=dialect()))
     assert 'false' in str(queries.INSERT_CATALOG_ROUTE.compile(dialect=dialect()))
     assert set(queries.SET_CATALOG_ROUTE_ENABLED.compile(dialect=dialect()).params) == {'id', 'enabled'}
+
+
+@pytest.mark.parametrize('value', [0, -1, 10001, True, '2'])
+def test_dispatch_limit_dto_rejects_invalid(value):
+    with pytest.raises(ValidationError):
+        DispatchLimitRequest.model_validate({'max_active_tasks': value})
+
+
+@pytest.mark.parametrize('value', ['NaN', 'Infinity', '-1', '0.000000001', '10000000000000000'])
+def test_dispatch_cost_dto_rejects_invalid(value):
+    with pytest.raises(ValidationError):
+        DispatchCostRequest.model_validate({'estimated_cost': value, 'cost_unit': 'MOCK_CREDIT'})
+
+
+def test_dispatch_policy_dtos_preserve_decimal():
+    assert DispatchLimitRequest(max_active_tasks=10000).max_active_tasks == 10000
+    body = DispatchCostRequest.model_validate({'estimated_cost': '1.23456789', 'cost_unit': 'MOCK_CREDIT'})
+    assert body.estimated_cost == Decimal('1.23456789')
+    with pytest.raises(ValidationError):
+        DispatchCostRequest.model_validate({'estimated_cost': '1', 'cost_unit': 'invalid unit'})
+
+
+@pytest.mark.asyncio
+async def test_dispatch_service_permissions_and_validation():
+    actor = admin()
+    user = replace(actor, user=replace(actor.user, role='user'))
+    repo = AsyncMock()
+    service = CatalogAdminService(catalog=repo)
+    provider, route = uuid4(), uuid4()
+    with pytest.raises(PermissionDenied):
+        await service.set_dispatch_limit(actor=user, provider_id=provider, max_active_tasks=2)
+    with pytest.raises(PermissionDenied):
+        await service.set_dispatch_cost(actor=user, route_id=route,
+                                        estimated_cost=Decimal('1'), cost_unit='MOCK_CREDIT')
+    for bad in (0, 10001, True):
+        with pytest.raises(InvalidCatalogOperation):
+            await service.set_dispatch_limit(actor=actor, provider_id=provider, max_active_tasks=bad)
+    for bad_cost in ('NaN', 'Infinity', '-1', '0.000000001', '10000000000000000'):
+        with pytest.raises(InvalidCatalogOperation):
+            await service.set_dispatch_cost(actor=actor, route_id=route,
+                                            estimated_cost=Decimal(bad_cost), cost_unit='MOCK_CREDIT')
+    with pytest.raises(InvalidCatalogOperation):
+        await service.set_dispatch_cost(actor=actor, route_id=route,
+                                        estimated_cost=Decimal('1'), cost_unit='invalid unit')
+    repo.set_dispatch_limit.assert_not_awaited()
+    repo.set_dispatch_cost.assert_not_awaited()
+    await service.set_dispatch_limit(actor=actor, provider_id=provider, max_active_tasks=2)
+    await service.set_dispatch_cost(actor=actor, route_id=route,
+                                    estimated_cost=Decimal('1.23456789'), cost_unit='MOCK_CREDIT')
+    repo.set_dispatch_limit.assert_awaited_once_with(actor=actor, provider_id=provider, max_active_tasks=2)
+    repo.set_dispatch_cost.assert_awaited_once_with(actor=actor, route_id=route,
+                                                    estimated_cost=Decimal('1.23456789'), cost_unit='MOCK_CREDIT')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('policy', ['limit', 'cost'])
+@pytest.mark.parametrize('missing', [False, True])
+async def test_dispatch_policy_transaction(transaction, policy, missing):
+    actor, session, events, repo = transaction
+    resource_id = uuid4()
+    session.execute.side_effect = [scalar(None if missing else resource_id), MagicMock(), MagicMock()]
+    if policy == 'limit':
+        operation = repo.set_dispatch_limit(actor=actor, provider_id=resource_id, max_active_tasks=2)
+        lock, upsert = queries.LOCK_CATALOG_PROVIDER, queries.UPSERT_PROVIDER_DISPATCH_LIMIT
+        expected = {'provider_id': resource_id, 'max_active_tasks': 2}
+    else:
+        operation = repo.set_dispatch_cost(actor=actor, route_id=resource_id,
+                                           estimated_cost=Decimal('1.23456789'), cost_unit='MOCK_CREDIT')
+        lock, upsert = queries.LOCK_CATALOG_ROUTE, queries.UPSERT_ROUTE_DISPATCH_COST
+        expected = {'route_id': resource_id, 'estimated_cost': Decimal('1.23456789'), 'cost_unit': 'MOCK_CREDIT'}
+    if missing:
+        with pytest.raises(ResourceNotFound):
+            await operation
+        assert events == ['begin', 'rollback']
+        session.execute.assert_awaited_once_with(lock, {'id': resource_id})
+        return
+    await operation
+    calls = session.execute.await_args_list
+    assert calls[0].args == (lock, {'id': resource_id})
+    assert calls[1].args == (upsert, expected)
+    assert calls[2].args[0] is queries.AUDIT_CATALOG
+    assert calls[2].args[1]['action'] == 'catalog.set_dispatch_' + policy
+    assert events == ['begin', 'commit']
