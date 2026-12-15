@@ -18,20 +18,20 @@ class PostgreSQLSettlement:
     def __init__(self, *, session: AsyncSession) -> None:
         self._session = session
 
-    async def _require(self, statement: TextClause, params: dict) -> None:
+    async def _require(self, statement: TextClause, params: dict[str, object]) -> None:
         if (await self._session.execute(statement, params)).scalar_one_or_none() is None:
             raise BillingConflict()
 
     async def complete(self, *, candidate: SettlementCandidate) -> bool:
         # Caller must already hold the wallet lock (wallet -> generation -> attempt -> account).
-        params = {'generation_id': candidate.generation_id, 'user_id': candidate.user_id}
+        params: dict[str, object] = {'generation_id': candidate.generation_id, 'user_id': candidate.user_id}
         generation = (await self._session.execute(queries.SETTLEMENT_LOCK_GENERATION, params)).mappings().one_or_none()
         if generation is None or generation['status'] != 'uploading':
             return False
         attempt = (await self._session.execute(queries.SETTLEMENT_LOCK_ATTEMPT, params)).mappings().one_or_none()
         if attempt is None:
             return False
-        params.update(attempt)
+        params.update(dict(attempt))
         rows = (await self._session.execute(queries.SETTLEMENT_RECEIPTS, params)).mappings().all()
         if not rows:
             return False
@@ -64,7 +64,7 @@ class PostgreSQLSettlement:
     async def release(self, *, candidate: SettlementCandidate) -> bool:
         # An unknown submission is not evidence of failure. Require a current,
         # explicit terminal observation of a known external task instead.
-        params = {'generation_id': candidate.generation_id, 'user_id': candidate.user_id}
+        params: dict[str, object] = {'generation_id': candidate.generation_id, 'user_id': candidate.user_id}
         generation = (await self._session.execute(queries.SETTLEMENT_LOCK_GENERATION, params)).mappings().one_or_none()
         if generation is None or generation['status'] != 'needs_reconciliation':
             return False
@@ -77,7 +77,7 @@ class PostgreSQLSettlement:
                 or attempt['has_receipts'] or attempt['error_code'] != POLL_TRANSITIONS[state].error_code
                 or generation['error_code'] != attempt['error_code']):
             raise BillingConflict()
-        params.update(attempt, terminal_status=terminal.value)
+        params.update(dict(attempt), terminal_status=terminal.value)
         await self._require(queries.SETTLEMENT_LOCK_ACCOUNT, params)
         await self._require(queries.SETTLEMENT_RELEASE_RESERVATION, params)
         await self._require(queries.SETTLEMENT_RELEASE_ACCOUNT, params)

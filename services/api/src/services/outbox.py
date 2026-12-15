@@ -62,7 +62,7 @@ class OutboxRelay:
     @staticmethod
     def _delay(lease: OutboxLease) -> int:
         exponent = min(max(lease.publish_attempts - 1, 0), OUTBOX_MAX_BACKOFF_EXPONENT)
-        return min(OUTBOX_RETRY_BASE_SECONDS * 2 ** exponent, OUTBOX_RETRY_MAX_SECONDS)
+        return min(OUTBOX_RETRY_BASE_SECONDS * (1 << exponent), OUTBOX_RETRY_MAX_SECONDS)
 
     async def run_once(self) -> RelayResult:
         confirmed = deferred = lost = 0

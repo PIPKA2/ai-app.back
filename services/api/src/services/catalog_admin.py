@@ -72,7 +72,8 @@ class CatalogAdminService:
         self._require_admin(actor)
         if (not isinstance(estimated_cost, Decimal) or not estimated_cost.is_finite()
                 or not 0 <= estimated_cost < Decimal('10000000000000000')
-                or estimated_cost.as_tuple().exponent < -8
+                or not isinstance(exponent := estimated_cost.as_tuple().exponent, int)
+                or exponent < -8
                 or not re.fullmatch(r'[A-Z0-9_]{1,32}', cost_unit)):
             raise InvalidCatalogOperation()
         await self._catalog.set_dispatch_cost(actor=actor, route_id=route_id,

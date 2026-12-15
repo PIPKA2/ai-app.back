@@ -109,7 +109,7 @@ class GenerationService:
         if not cls._supported_schema(route):
             return False
         try:
-            return Draft202012Validator(route.input_schema).is_valid(payload)
+            return bool(Draft202012Validator(route.input_schema).is_valid(payload))
         except (ValueError, TypeError, ArithmeticError, RecursionError):
             return False
 

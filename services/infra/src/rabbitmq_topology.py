@@ -1,6 +1,7 @@
 import os
 import re
 from urllib.parse import quote, urlsplit
+from typing import Any
 
 import httpx
 
@@ -9,13 +10,14 @@ EVENTS = "generation.events.v1"
 DEAD = "generation.dead.v1"
 ANALYTICS = "generation.analytics.v1"
 DENY = r"(?!)"
+Operation = tuple[str, str, dict[str, Any]]
 
 
 def exact(*names: str) -> str:
     return "^(" + "|".join(re.escape(name) for name in names) + ")$"
 
 
-def topology(provider: str, vhost: str, publisher: str, worker: str):
+def topology(provider: str, vhost: str, publisher: str, worker: str) -> list[Operation]:
     if provider == "analytics" or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", provider):
         raise ValueError("Invalid provider")
     if not publisher or not worker or publisher == worker or not vhost:
@@ -24,23 +26,23 @@ def topology(provider: str, vhost: str, publisher: str, worker: str):
     dead_queue = queue + ".dead"
     v = quote(vhost, safe="")
 
-    def exchange(name, kind):
+    def exchange(name: str, kind: str) -> Operation:
         return ("PUT", f"/api/exchanges/{v}/{name}", {
             "type": kind, "durable": True, "auto_delete": False,
             "internal": False, "arguments": {},
         })
 
-    def declare(name, arguments):
+    def declare(name: str, arguments: dict[str, Any]) -> Operation:
         return ("PUT", f"/api/queues/{v}/{name}", {
             "durable": True, "auto_delete": False, "arguments": arguments,
         })
 
-    def bind(source, destination, key):
+    def bind(source: str, destination: str, key: str) -> Operation:
         return ("POST", f"/api/bindings/{v}/e/{source}/q/{destination}", {
             "routing_key": key, "arguments": {},
         })
 
-    def permissions(user, configure, write, read):
+    def permissions(user: str, configure: str, write: str, read: str) -> Operation:
         return ("PUT", f"/api/permissions/{v}/{quote(user, safe='')}", {
             "configure": configure, "write": write, "read": read,
         })

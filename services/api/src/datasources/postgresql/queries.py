@@ -6,7 +6,7 @@ from datetime import datetime
 from types import MappingProxyType
 from uuid import UUID
 
-from sqlalchemy import bindparam, func, or_, select, text, tuple_, update
+from sqlalchemy import bindparam, func, literal, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.dml import ReturningInsert, ReturningUpdate, Update
@@ -217,7 +217,7 @@ def ledger_history(*, wallet_id: UUID, cursor: LedgerCursor | None, limit: int) 
     if cursor is not None:
         stmt = stmt.where(
             tuple_(WalletLedgerModel.created_at, WalletLedgerModel.id)
-            < tuple_(cursor.created_at, cursor.id),
+            < tuple_(literal(cursor.created_at), literal(cursor.id)),
         )
     stmt = stmt.order_by(WalletLedgerModel.created_at.desc(), WalletLedgerModel.id.desc())
     return stmt.limit(limit)
@@ -300,7 +300,7 @@ def lock_provider_account(account_id: UUID) -> Select[tuple[ProviderAccountModel
     ).with_for_update()
 
 
-def latest_credential_version(account_id: UUID) -> Select[tuple[int | None]]:
+def latest_credential_version(account_id: UUID) -> Select[tuple[int]]:
     return select(func.max(ProviderCredentialModel.version)).where(
         ProviderCredentialModel.account_id == account_id,
         ProviderCredentialModel.purpose == 'generation',

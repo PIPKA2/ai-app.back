@@ -29,7 +29,7 @@ class PostgreSQLSubmitIntents:
                 if version is None:
                     raise SubmitIntentDenied()
                 key = (await session.execute(queries.INTENT_LOCK_ATTEMPT, params)).scalar_one_or_none()
-                if key is None:
+                if not isinstance(key, str):
                     raise SubmitIntentDenied()
                 if (await session.execute(queries.CLAIM_AUTHORIZE, params)).scalar_one_or_none() is None:
                     raise SubmitIntentDenied()

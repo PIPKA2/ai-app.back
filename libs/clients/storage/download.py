@@ -24,6 +24,8 @@ class S3DownloadSigner:
             }, ExpiresIn=expires_in, HttpMethod='GET')
         except (BotoCoreError, ClientError, ValueError):
             raise MediaStorageUnavailable() from None
+        if not isinstance(url, str):
+            raise MediaStorageUnavailable()
         parsed = urlsplit(url)
         if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
             raise MediaStorageUnavailable()

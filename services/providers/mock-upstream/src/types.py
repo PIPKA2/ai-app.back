@@ -18,7 +18,7 @@ class MockSubmit(SubmitPayload):
             raise ValueError('Invalid mock inputs')
         if 'duration' in self.payload:
             duration = self.payload['duration']
-            if (type(duration) not in (int, float) or not 1 <= duration <= 10
+            if (not isinstance(duration, (int, float)) or isinstance(duration, bool) or not 1 <= duration <= 10
                     or int(duration) != duration):
                 raise ValueError('Invalid mock duration')
         return self

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +7,7 @@ from ....config.constants import OUTBOX_EVENT_EXCHANGE
 from .. import queries
 
 
-async def append_attempt_event(session: AsyncSession, *, params: dict, version: int,
+async def append_attempt_event(session: AsyncSession, *, params: Mapping[str, object], version: int,
                  event_type: str, status: str) -> None:
     event_id = uuid4()
     event = {'event_id': str(event_id), 'schema_version': 1,
