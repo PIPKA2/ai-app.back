@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/m2-integration.yml'
       - 'tests/*_integration.py'
+      - 'services/api/src/datasources/postgresql/**'
+      - 'services/api/migrations/**'
+      - 'services/providers/common/**'
   workflow_dispatch:
 permissions:
   contents: read
