@@ -3,6 +3,7 @@
 import asyncio
 import os
 import subprocess
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import aio_pika
@@ -27,6 +28,8 @@ async def connect_after_restart(url):
 )
 async def test_confirmed_and_unacked_deliveries_survive_broker_restart():
     url = os.environ["TEST_OUTBOX_AMQP_URL"]
+    origin = urlsplit(url)
+    assert origin.hostname == "127.0.0.1" and origin.port == 5672
     name = f"m2.restart.{uuid4().hex}"
     first, second = uuid4(), uuid4()
     bodies = {str(first): b'{"sequence":1}', str(second): b'{"sequence":2}'}
@@ -81,7 +84,9 @@ async def test_confirmed_and_unacked_deliveries_survive_broker_restart():
                     await message.ack()
             assert recovered == bodies
             assert await queue.get(fail=False, timeout=5) is None
-            await queue.delete(if_unused=False, if_empty=True)
+            # Quorum queues do not support conditional deletion. The random
+            # test-only queue was just verified empty and has no other clients.
+            await queue.delete(if_unused=False, if_empty=False)
             exchange = await channel.get_exchange(name, ensure=True)
             await exchange.delete(if_unused=True)
     finally:
