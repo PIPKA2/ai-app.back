@@ -1,0 +1,219 @@
+"""Independent analytics ingestion; no PostgreSQL or Gateway dependency."""
+
+import asyncio
+import json
+import logging
+import signal
+from datetime import UTC
+from typing import TYPE_CHECKING
+
+from ai_clickhouse.connection import ClickHouseConnection
+from ai_config.base import BSettings
+from ai_config.options import ClickHouseOptions, RabbitMQOptions
+from ai_rabbitmq.connection import RabbitMQConnection
+from ai_types.dtos.v1.analytics import GenerationEvent
+from pydantic import Field, SecretStr
+
+if TYPE_CHECKING:
+    from aio_pika.abc import AbstractIncomingMessage, AbstractQueue
+
+logger = logging.getLogger(__name__)
+
+QUEUE = "generation.analytics.v1"
+EVENT_EXCHANGE = "generation.events.v1"
+TABLE = "analytics.domain_events"
+COLUMNS = (
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "generation_id",
+    "attempt_id",
+    "model_id",
+    "operation",
+    "status",
+    "state_version",
+)
+MAX_BODY_BYTES = 8192
+BATCH_SIZE = 500
+FLUSH_SECONDS = 1.0
+MAX_RETRY_SECONDS = 30
+
+
+class AnalyticsConfig(BSettings):
+    clickhouse_host: str = Field(min_length=1)
+    clickhouse_user: str = Field(min_length=1)
+    clickhouse_password: SecretStr = Field(min_length=1)
+    clickhouse_port: int = Field(default=8123, ge=1, le=65535)
+    clickhouse_secure: bool = False
+    rabbitmq_host: str = Field(min_length=1)
+    rabbitmq_user: str = Field(min_length=1)
+    rabbitmq_password: SecretStr = Field(min_length=1)
+    rabbitmq_port: int = Field(default=5672, ge=1, le=65535)
+    rabbitmq_vhost: str = "/"
+    rabbitmq_ssl: bool = False
+
+    @property
+    def clickhouse(self) -> ClickHouseOptions:
+        return ClickHouseOptions(
+            host=self.clickhouse_host,
+            port=self.clickhouse_port,
+            database="analytics",
+            username=self.clickhouse_user,
+            password=self.clickhouse_password,
+            secure=self.clickhouse_secure,
+        )
+
+    @property
+    def rabbitmq(self) -> RabbitMQOptions:
+        return RabbitMQOptions(
+            host=self.rabbitmq_host,
+            port=self.rabbitmq_port,
+            username=self.rabbitmq_user,
+            password=self.rabbitmq_password,
+            virtualhost=self.rabbitmq_vhost,
+            ssl=self.rabbitmq_ssl,
+        )
+
+
+def decode(message: "AbstractIncomingMessage") -> GenerationEvent:
+    if (
+        len(message.body) > MAX_BODY_BYTES
+        or message.content_type != "application/json"
+        or message.exchange != EVENT_EXCHANGE
+    ):
+        raise ValueError("Invalid analytics envelope")
+    payload = json.loads(message.body)
+    if (
+        not isinstance(payload, dict)
+        or type(payload.get("schema_version")) is not int
+        or not isinstance(payload.get("occurred_at"), str)
+    ):
+        raise ValueError("Invalid analytics schema")
+    event = GenerationEvent.model_validate(payload)
+    if message.message_id != str(event.event_id) or message.routing_key != event.event_type:
+        raise ValueError("Invalid analytics identity")
+    return event
+
+
+def row(event: GenerationEvent) -> list[object]:
+    return [
+        event.event_id,
+        event.event_type,
+        event.schema_version,
+        event.occurred_at.astimezone(UTC),
+        event.generation_id,
+        event.attempt_id,
+        event.model_id,
+        event.operation or "",
+        event.status,
+        event.state_version,
+    ]
+
+
+class AnalyticsWriter:
+    def __init__(self, *, connection: ClickHouseConnection) -> None:
+        self._connection = connection
+
+    async def insert(self, events: list[GenerationEvent]) -> None:
+        # A fresh connection after failure allows recovery from server restarts.
+        # No asynchronous insert: ACK depends on a synchronous insert response.
+        async with self._connection.open() as client:
+            await client.insert(
+                TABLE,
+                [row(event) for event in events],
+                column_names=list(COLUMNS),
+                settings={"async_insert": 0},
+            )
+
+
+class AnalyticsConsumer:
+    def __init__(self, *, writer: AnalyticsWriter) -> None:
+        self._writer = writer
+
+    async def collect(
+        self, queue: "AbstractQueue", stop: asyncio.Event
+    ) -> list[tuple["AbstractIncomingMessage", GenerationEvent]]:
+        batch: list[tuple[AbstractIncomingMessage, GenerationEvent]] = []
+        deadline = asyncio.get_running_loop().time() + FLUSH_SECONDS
+        for _ in range(BATCH_SIZE):
+            if stop.is_set() or asyncio.get_running_loop().time() >= deadline:
+                break
+            message = await queue.get(fail=False, no_ack=False, timeout=5)
+            if message is None:
+                break
+            try:
+                event = decode(message)
+            except (ValueError, TypeError, UnicodeError, RecursionError):
+                # Provision the quarantine DLQ before enabling this consumer.
+                # Never log raw message bodies or Pydantic error input values.
+                logger.warning("Invalid analytics event rejected")
+                await message.reject(requeue=False)
+            else:
+                batch.append((message, event))
+        return batch
+
+    async def flush(
+        self,
+        batch: list[tuple["AbstractIncomingMessage", GenerationEvent]],
+        stop: asyncio.Event,
+    ) -> None:
+        if not batch:
+            return
+        events = [event for _, event in batch]
+        delay = 1
+        while not stop.is_set():
+            try:
+                await self._writer.insert(events)
+            except Exception as error:
+                # Hold this bounded unacknowledged batch during a CH outage.
+                # No repeated NACK loop that exhausts quorum delivery limits.
+                logger.warning("Analytics insert deferred: %s", type(error).__name__)
+                await wait(stop, delay)
+                delay = min(delay * 2, MAX_RETRY_SECONDS)
+            else:
+                for message, _ in batch:
+                    await message.ack()
+                return
+        # Closing the channel returns unacknowledged messages to the broker.
+
+    async def run(self, queue: "AbstractQueue", stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            batch = await self.collect(queue, stop)
+            if batch:
+                await self.flush(batch, stop)
+            else:
+                await wait(stop, FLUSH_SECONDS)
+
+
+async def wait(stop: asyncio.Event, seconds: float) -> None:
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+    except TimeoutError:
+        pass
+
+
+async def run() -> None:
+    config = AnalyticsConfig()
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop.set)
+    consumer = AnalyticsConsumer(
+        writer=AnalyticsWriter(connection=ClickHouseConnection(options=config.clickhouse))
+    )
+    async with RabbitMQConnection(options=config.rabbitmq).open() as connection:
+        async with connection.channel() as channel:
+            queue = await channel.get_queue(QUEUE, ensure=False)
+            await consumer.run(queue, stop)
+
+
+def main() -> None:
+    try:
+        asyncio.run(run())
+    except Exception as error:
+        raise SystemExit(f"Analytics consumer stopped: {type(error).__name__}") from None
+
+
+if __name__ == "__main__":
+    main()

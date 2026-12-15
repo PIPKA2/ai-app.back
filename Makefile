@@ -63,3 +63,14 @@ prepare-lock:
 mock-acceptance:
 	@test -f uv.lock || (echo "Missing uv.lock; run make prepare-lock and review the result" >&2; exit 1)
 	uv run --locked --package ai-api python scripts/mock_acceptance.py
+
+
+ANALYTICS_COMPOSE = docker compose --env-file /dev/null -f docker-compose.yaml -f docker-compose.analytics.yaml --profile analytics
+
+.PHONY: analytics-provision analytics-up analytics-logs
+analytics-provision:
+	$(ANALYTICS_COMPOSE) run --rm --build analytics-rabbit-provision
+analytics-up:
+	$(ANALYTICS_COMPOSE) up -d --build analytics-consumer
+analytics-logs:
+	$(ANALYTICS_COMPOSE) logs --tail 100 analytics-consumer

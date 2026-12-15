@@ -1,0 +1,33 @@
+# Explicit analytics profile: core readiness never depends on this consumer.
+services:
+  analytics-consumer:
+    profiles: [analytics]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    command: [/app/.venv/bin/python, -m, ai_infra.analytics_ingest]
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ${CLICKHOUSE_INGEST_USER:?scoped insert identity required}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_INGEST_PASSWORD:?scoped insert secret required}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${ANALYTICS_RABBITMQ_USER:?scoped consumer identity required}
+      RABBITMQ_PASSWORD: ${ANALYTICS_RABBITMQ_PASSWORD:?scoped consumer secret required}
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+  analytics-rabbit-provision:
+    profiles: [analytics]
+    build:
+      context: .
+      dockerfile: services/infra/Dockerfile
+    command: [/app/.venv/bin/python, -m, ai_infra.analytics_provision]
+    environment:
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_MANAGEMENT_USER: ai_bootstrap
+      RABBITMQ_MANAGEMENT_PASSWORD: ${RABBITMQ_PASSWORD:?runtime bootstrap required}
+      ANALYTICS_RABBITMQ_USER: ${ANALYTICS_RABBITMQ_USER:?scoped consumer identity required}
+    networks: [data]
