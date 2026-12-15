@@ -347,11 +347,13 @@ actual successful run before declaring the sustained gate passed.
 ## Core availability during analytics outage
 
 The disposable mock acceptance launcher now stops ClickHouse before Gateway
-startup and configures a dedicated synthetic report-reader identity (no
-live ClickHouse connection is expected). The live HTTP scenario checks
+startup after applying ClickHouse migrations and provisioning a dedicated SELECT-only
+report reader. No live ClickHouse connection is expected during Gateway startup. The live HTTP scenario checks
 Gateway readiness and an authenticated analytics 503 before and after paid
 PNG/MP4 jobs, exact wallet/ledger settlement, private downloads and worker
 recovery. The container must remain stopped at both checks. This isolates
-the transactional pipeline from the analytics read path; it does not test
+the transactional pipeline from the analytics read path. After restarting ClickHouse,
+all four reports must return HTTP 200 without a Gateway restart (empty projections,
+as no consumer runs in this stack). It does not test
 projection catch-up, which is covered separately by the analytics workflow.
 Record a successful disposable mock acceptance run before closing this gate.

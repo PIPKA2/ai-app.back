@@ -6,12 +6,14 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 import httpx
-from e2e_mock import request, require
+from e2e_mock import login, request, require
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = [
@@ -210,7 +212,7 @@ def configuration(project, directory):
         "host": "clickhouse",
         "database": "analytics",
         "username": "mock-report-reader",
-        "password": secrets.token_urlsafe(32),
+        "password": secrets.token_hex(32),
         "timeout": 2,
     })
     env["E2E_CLICKHOUSE_STOPPED"] = "1"
@@ -238,6 +240,64 @@ def configuration(project, directory):
             }
         )
     return env
+
+
+def clickhouse_client(env):
+    return COMPOSE + [
+        "exec", "-T", "clickhouse", "clickhouse-client",
+        "--user", "ai_analytics", "--password", env["CLICKHOUSE_PASSWORD"],
+    ]
+
+
+def wait_clickhouse(env):
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        try:
+            command(clickhouse_client(env) + ["--query", "SELECT 1"], env, timeout=5)
+            return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            time.sleep(2)
+    raise RuntimeError("Disposable ClickHouse did not become ready")
+
+
+def prepare_analytics_reader(env):
+    wait_clickhouse(env)
+    command(COMPOSE + ["run", "--rm", "--build", "clickhouse-migrate"], env)
+    password = json.loads(env["MOCK_ANALYTICS_READ"])["password"]
+    # Generated hex only; no operator-provided SQL or credential literals in logs.
+    require(
+        len(password) == 64 and all(char in "0123456789abcdef" for char in password),
+        "Invalid disposable report password",
+    )
+    statements = [
+        f"CREATE USER `mock-report-reader` IDENTIFIED WITH sha256_password BY '{password}'"
+    ]
+    for table in (
+        "domain_events", "billing_events", "provider_cost_events", "provider_health_events"
+    ):
+        statements.append(f"GRANT SELECT ON analytics.{table} TO `mock-report-reader`")
+    command(
+        clickhouse_client(env) + ["--multiquery"],
+        env,
+        data=";\n".join(statements) + ";\n",
+        timeout=30,
+    )
+
+
+def verify_restored_analytics(env):
+    wait_clickhouse(env)
+    end = datetime.now(UTC) - timedelta(seconds=1)
+    params = {"start": (end - timedelta(days=1)).isoformat(), "end": end.isoformat()}
+    with httpx.Client(
+        base_url="http://127.0.0.1:8000", timeout=20, trust_env=False, follow_redirects=False
+    ) as client:
+        login(client, env["E2E_ADMIN_EMAIL"], env["E2E_ADMIN_PASSWORD"])
+        for report in ("generations", "billing", "provider-costs", "provider-health"):
+            result = request(client, "GET", f"/admin/v1/analytics/{report}", params=params)
+            # This stack deliberately does not start the analytics consumer.
+            require(result["items"] == [], "Unexpected unprojected analytics history")
+        request(client, "GET", "/health/ready")
+    print("PASS: configured read-only Analytics API recovers without Gateway restart", flush=True)
 
 
 def run():
@@ -290,6 +350,8 @@ def run():
                 stage = name
                 print(f"Running {name}", flush=True)
                 command(COMPOSE + ["run", "--rm", "--build", name], env)
+            stage = "Scoped analytics reader bootstrap"
+            prepare_analytics_reader(env)
             stage = "ClickHouse outage before API startup"
             command(COMPOSE + ["stop", "clickhouse"], env, timeout=60)
             print("ClickHouse stopped for paid generation acceptance", flush=True)
@@ -324,6 +386,9 @@ def run():
             subprocess.run(
                 [sys.executable, "scripts/e2e_mock.py"], cwd=ROOT, env=env, check=True, timeout=900
             )
+            stage = "Analytics API recovery"
+            command(COMPOSE + ["start", "clickhouse"], env, timeout=60)
+            verify_restored_analytics(env)
             stage = "disposable cleanup"
             command(COMPOSE + ["down", "--volumes"], env)
             command(["docker", "network", "rm", env["GENERATION_NETWORK_NAME"]], env)
