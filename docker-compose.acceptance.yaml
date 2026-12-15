@@ -1,0 +1,31 @@
+# Local disposable acceptance only; no public or production endpoints.
+services:
+  minio:
+    image: ${MOCK_MINIO_IMAGE:?trusted MinIO server image required}
+  minio-provision:
+    profiles: [migration]
+    image: ${MOCK_MINIO_MC_IMAGE:?trusted MinIO client image required}
+    entrypoint: [/bin/sh, /policies/provision.sh]
+    environment:
+      E2E_MOCK_CONFIRM: disposable
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?runtime bootstrap required}
+      MOCK_STAGING_PASSWORD: ${MOCK_STAGING_PASSWORD:?runtime bootstrap required}
+      MOCK_DOWNLOAD_PASSWORD: ${MOCK_DOWNLOAD_PASSWORD:?runtime bootstrap required}
+    volumes:
+      - ./services/infra/minio:/policies:ro
+    tmpfs: [/tmp]
+    networks: [data]
+  storage-https:
+    profiles: [pipeline]
+    image: nginx:1.28-alpine
+    volumes:
+      - ./services/infra/minio/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${MOCK_TLS_DIR:?local TLS directory required}:/tls:ro
+    ports: ['127.0.0.1:9443:443']
+    networks: [data, ingress]
+    depends_on: [minio]
+  rabbitmq-provision:
+    environment:
+      RABBITMQ_CREATE_RUNTIME_USERS: disposable
+      RUNTIME_RABBITMQ_PASSWORD: ${RUNTIME_RABBITMQ_PASSWORD:?runtime bootstrap required}
+      PROVIDER_RABBITMQ_PASSWORD: ${PROVIDER_RABBITMQ_PASSWORD:?runtime bootstrap required}
