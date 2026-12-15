@@ -8,6 +8,9 @@ on:
       - 'services/api/src/datasources/postgresql/**'
       - 'services/api/migrations/**'
       - 'services/providers/common/**'
+      - 'libs/clients/rabbitmq/**'
+      - 'services/api/src/cli/runtime.py'
+      - 'services/api/src/config/runtime.py'
   workflow_dispatch:
 permissions:
   contents: read

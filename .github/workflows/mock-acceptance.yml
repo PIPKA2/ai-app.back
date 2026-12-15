@@ -14,6 +14,7 @@ on:
       - 'services/api/src/cli/runtime.py'
       - 'services/api/src/config/runtime.py'
       - 'services/providers/common/**'
+      - 'libs/clients/rabbitmq/**'
       - 'services/providers/mock-upstream/src/**'
   workflow_dispatch:
     inputs:
