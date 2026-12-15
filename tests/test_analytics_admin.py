@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -103,3 +104,47 @@ def test_analytics_routes_only_on_gateway():
     assert not any(
         path.startswith("/admin/v1/analytics") for path in create_control().openapi()["paths"]
     )
+
+
+@pytest.mark.asyncio
+async def test_provider_report_http_preserves_nulls_and_exact_timestamps(configured, window):
+    app, _, reader = configured
+    provider, account = uuid4(), uuid4()
+    headers = {"Authorization": "Bearer fixture"}
+    observed = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=UTC)
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    elapsed = observed - epoch
+    micros = (elapsed.days * 86400 + elapsed.seconds) * 1_000_000 + elapsed.microseconds
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        reader.read.return_value = [{
+            "provider_id": provider,
+            "account_id": account,
+            "available": False,
+            "balance": None,
+            "unit": None,
+            "cooldown_until": micros + 60_000_000,
+            "observed_at": micros,
+        }]
+        result = await client.get(
+            "/admin/v1/analytics/provider-health", params=window, headers=headers
+        )
+        assert result.status_code == 200
+        item = result.json()["items"][0]
+        assert item["balance"] is None and item["unit"] is None
+        assert datetime.fromisoformat(item["observed_at"]) == observed
+        assert datetime.fromisoformat(item["cooldown_until"]) == observed + timedelta(seconds=60)
+
+        reader.read.return_value = [{
+            "provider_id": provider,
+            "unit": "VENDOR",
+            "cost_kind": "estimate",
+            "entries": 1,
+            "total": "0.00000001",
+        }]
+        result = await client.get(
+            "/admin/v1/analytics/provider-costs", params=window, headers=headers
+        )
+        assert result.status_code == 200
+        assert Decimal(result.json()["items"][0]["total"]) == Decimal("0.00000001")
